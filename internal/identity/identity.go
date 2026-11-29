@@ -1,4 +1,5 @@
-// Package identity manages native age X25519 identities without persisting them.
+// Package identity manages native age X25519 identities, with persistence only
+// through explicit recovery file operations.
 package identity
 
 import (

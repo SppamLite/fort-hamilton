@@ -208,9 +208,11 @@ func (m *model) detailBody() (title, subtitle string, rows, keys []string) {
 	submit := []string{"Enter Continue · Esc Back"}
 	switch m.screen {
 	case unlock:
-		return "Unlock secrets", path, m.prompt("Paste an authorized private identity. Fort does not save it."), submit
+		return "Unlock secrets", path, m.prompt("Paste an authorized private key. Fort does not save it."), []string{"Enter Unlock · Esc Back", "Ctrl+O Use a recovery file"}
+	case unlockFile:
+		return "Unlock from a recovery file", path, m.prompt("Enter the path to your private recovery key. Fort will not change the key file."), []string{"Enter Unlock · Esc Back", "Ctrl+O Paste a key instead"}
 	case newSecrets:
-		return "Create secrets", path, m.prompt("Enter public age recipients, comma-separated. Keep a recovery copy of a private identity."), submit
+		return "Create secrets", path, m.prompt("Fort will generate a key pair. Choose where to save the private recovery key; keep it outside the project and back it up."), []string{"Enter Generate and save key", "Esc Cancel"}
 	case identityInput:
 		return "Manage identities", "Inspect an existing age identity", m.prompt("Paste a private identity to see its public recipient. Fort does not save the identity."), submit
 	case identityResult:

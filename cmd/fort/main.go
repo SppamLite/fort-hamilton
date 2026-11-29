@@ -22,11 +22,13 @@ const usage = `Fort Hamilton — Your secrets. Your machine.
 
 Usage:
   fort [--file PATH] [--compose PATH]
+  fort init --save-key PATH [--file PATH]
   fort init --recipient AGE [--recipient AGE ...] [--file PATH]
   fort --help | --version
 
 Run fort to open the project home in the current directory.
-init creates an empty SOPS JSON file. Use public age recipients only.`
+init --save-key generates a private recovery key and creates an empty SOPS JSON file.
+Use --recipient only to encrypt for existing public age recipients.`
 
 func main() { os.Exit(run(os.Args[1:], os.Stdout, os.Stderr)) }
 
@@ -83,6 +85,7 @@ func initFile(args []string, stdout, stderr io.Writer) int {
 	// Flag errors can echo user input, including a mistaken private key.
 	flags.SetOutput(io.Discard)
 	path := flags.String("file", "sops.json", "encrypted file path")
+	keyPath := flags.String("save-key", "", "new private recovery key file")
 	var recipients []string
 	flags.Func("recipient", "public age recipient (repeatable)", func(input string) error {
 		recipients = append(recipients, input)
@@ -96,10 +99,41 @@ func initFile(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 
-	editor, err := app.NewEditor(secrets.NewFileStore(sops.Codec{}), *path, recipients)
-	if err != nil {
-		fmt.Fprintf(stderr, "fort init: %v\n", err)
+	keyFlag := false
+	flags.Visit(func(f *flag.Flag) { keyFlag = keyFlag || f.Name == "save-key" })
+	if keyFlag && len(recipients) != 0 {
+		fmt.Fprintln(stderr, "fort init: use --save-key PATH or --recipient, not both")
 		return 2
+	}
+	if keyFlag && (*keyPath == "" || strings.Contains(*keyPath, "AGE-SECRET-KEY-")) {
+		fmt.Fprintln(stderr, "fort init: --save-key needs a file path, not a private key")
+		return 2
+	}
+	if !keyFlag && len(recipients) == 0 {
+		fmt.Fprintln(stderr, "fort init: specify --save-key PATH, or run fort for interactive setup")
+		return 2
+	}
+
+	store := secrets.NewFileStore(sops.Codec{})
+	var editor *app.Editor
+	var err error
+	if keyFlag {
+		editor, err = app.NewEditorWithRecovery(store, *path, *keyPath)
+		if errors.Is(err, os.ErrExist) {
+			fmt.Fprintln(stderr, "fort init: file already exists; choose a different path with --file")
+			return 1
+		}
+		if err != nil {
+			fmt.Fprintf(stderr, "fort init: %v\n", err)
+			return 1
+		}
+		fmt.Fprintf(stdout, "Saved a private recovery key to %q. Keep it separate from the encrypted file.\n", *keyPath)
+	} else {
+		editor, err = app.NewEditor(store, *path, recipients)
+		if err != nil {
+			fmt.Fprintf(stderr, "fort init: %v\n", err)
+			return 2
+		}
 	}
 	if err := editor.Save(); err != nil {
 		if errors.Is(err, os.ErrExist) {

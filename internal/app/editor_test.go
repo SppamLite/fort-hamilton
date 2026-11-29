@@ -2,6 +2,7 @@ package app
 
 import (
 	"errors"
+	"os"
 	"path/filepath"
 	"slices"
 	"testing"
@@ -66,6 +67,24 @@ func TestNewEditorSavesDraftAndLocks(t *testing.T) {
 	}
 	if err := editor.Save(); !errors.Is(err, ErrLocked) {
 		t.Fatalf("save after lock: got %v, want ErrLocked", err)
+	}
+}
+
+func TestRecoveryMustNotShareEncryptedDestination(t *testing.T) {
+	dir := t.TempDir()
+	alias := filepath.Join(t.TempDir(), "alias")
+	if err := os.Symlink(dir, alias); err != nil {
+		t.Fatal(err)
+	}
+	store := &memoryStore{}
+	path := filepath.Join(dir, "sops.json")
+	for _, candidate := range []string{path, filepath.Join(alias, "sops.json")} {
+		if _, err := NewEditorWithRecovery(store, path, candidate); err == nil {
+			t.Fatal("a private key must not be written to the encrypted file path")
+		}
+	}
+	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("refused generation changed the encrypted destination: %v", err)
 	}
 }
 

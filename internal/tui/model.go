@@ -32,6 +32,7 @@ type screen uint8
 const (
 	home screen = iota
 	unlock
+	unlockFile
 	newSecrets
 	identityInput
 	identityResult
@@ -56,19 +57,20 @@ const (
 var actionTitles = [...]string{"Edit secrets", "Manage identities", "Launch containers", "Container status", "Stop containers"}
 
 type model struct {
-	ctx       context.Context
-	config    Config
-	store     app.Store
-	screen    screen
-	width     int
-	height    int
-	action    homeAction
-	provider  project.ProviderStatus
-	probing   bool
-	notice    string
-	warning   bool
-	busyLabel string
-	publicKey string
+	ctx          context.Context
+	config       Config
+	store        app.Store
+	screen       screen
+	width        int
+	height       int
+	action       homeAction
+	provider     project.ProviderStatus
+	probing      bool
+	notice       string
+	warning      bool
+	busyLabel    string
+	publicKey    string
+	recoveryPath string
 
 	input       textinput.Model
 	value       textinput.Model
@@ -125,9 +127,11 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.podman == m.config.Project.Podman {
 			m.provider = msg.status
 		}
+	case draftWithRecoveryMsg:
+		return m, m.finishDraft(msg)
 	case openedMsg:
 		if msg.err != nil {
-			return m, m.failedOpen(msg.err)
+			return m, m.failedOpen(msg.err, msg.keyPath)
 		}
 		m.session = msg.session
 		m.screen, m.query, m.selected = editor, "", 0
@@ -198,7 +202,7 @@ func (m *model) homeKey(key string) tea.Cmd {
 			case project.FileRegular:
 				return m.beginInput(unlock, "Paste a private age identity", true)
 			case project.FileMissing:
-				return m.beginInput(newSecrets, "age1…", false)
+				return m.beginRecovery(newSecrets, m.defaultRecoveryPath())
 			default:
 				m.setNotice("Use --file with a regular file.", true)
 			}

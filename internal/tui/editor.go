@@ -4,7 +4,6 @@ import (
 	"errors"
 	"strconv"
 	"strings"
-	"unicode"
 
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
@@ -17,6 +16,7 @@ import (
 
 type openedMsg struct {
 	session *app.Editor
+	keyPath string
 	err     error
 }
 
@@ -58,7 +58,7 @@ func (m *model) resetForm() {
 
 func (m *model) updateInput(msg tea.Msg) tea.Cmd {
 	switch m.screen {
-	case unlock, identityInput, searchForm, newSecrets:
+	case unlock, unlockFile, identityInput, searchForm, newSecrets:
 	case rowForm:
 		if m.valueFocus {
 			if paste, ok := msg.(tea.PasteMsg); ok {
@@ -76,9 +76,9 @@ func (m *model) updateInput(msg tea.Msg) tea.Cmd {
 	}
 	var cmd tea.Cmd
 	m.input, cmd = m.input.Update(msg)
-	if m.screen == newSecrets && strings.Contains(m.input.Value(), "AGE-SECRET-KEY-") {
+	if (m.screen == newSecrets || m.screen == unlockFile) && strings.Contains(m.input.Value(), "AGE-SECRET-KEY-") {
 		m.input.Reset()
-		m.setNotice("Use the public age1 recipient, not the private identity.", true)
+		m.setNotice("Enter a file path, not the contents of a private key.", true)
 	}
 	return cmd
 }
@@ -94,6 +94,9 @@ func insertEscaped(input *textinput.Model, text string) {
 func (m *model) inputKey(msg tea.KeyPressMsg) tea.Cmd {
 	switch msg.String() {
 	case "esc":
+		if m.screen == unlockFile {
+			return m.beginInput(unlock, "Paste a private age identity", true)
+		}
 		if m.screen == rowForm || m.screen == searchForm {
 			m.screen = editor
 		} else {
@@ -103,10 +106,10 @@ func (m *model) inputKey(msg tea.KeyPressMsg) tea.Cmd {
 		m.setNotice("", false)
 	case "enter":
 		switch m.screen {
-		case unlock:
+		case unlock, unlockFile:
 			return m.open()
 		case newSecrets:
-			m.startDraft()
+			return m.startDraft()
 		case identityInput:
 			m.inspectIdentity()
 		case rowForm:
@@ -115,6 +118,17 @@ func (m *model) inputKey(msg tea.KeyPressMsg) tea.Cmd {
 			m.query, m.selected = m.input.Value(), 0
 			m.screen = editor
 			m.resetForm()
+		}
+	case "ctrl+o":
+		switch m.screen {
+		case unlock:
+			path := m.recoveryPath
+			if path == "" {
+				path = m.defaultRecoveryPath()
+			}
+			return m.beginRecovery(unlockFile, path)
+		case unlockFile:
+			return m.beginInput(unlock, "Paste a private age identity", true)
 		}
 	case "tab", "shift+tab":
 		if m.screen == rowForm {
@@ -142,41 +156,50 @@ func (m *model) inputKey(msg tea.KeyPressMsg) tea.Cmd {
 }
 
 func (m *model) open() tea.Cmd {
-	pasted := m.input.Value()
+	var pasted, keyPath string
+	if m.screen == unlockFile {
+		var err error
+		keyPath, err = m.keyFilePath()
+		if err != nil {
+			m.setNotice(err.Error(), true)
+			return nil
+		}
+	} else {
+		pasted = m.input.Value()
+	}
 	m.resetForm()
 	m.screen, m.busyLabel = busy, "Unlocking encrypted file…"
 	m.setNotice("", false)
 	path, store, ctx := m.config.Project.Encrypted.Path, m.store, m.ctx
 	return func() tea.Msg {
-		id, err := identity.Parse(pasted)
+		var id *identity.Identity
+		var err error
+		if keyPath != "" {
+			id, err = identity.ReadRecovery(keyPath)
+		} else {
+			id, err = identity.Parse(pasted)
+		}
 		if err != nil {
-			return openedMsg{err: err}
+			return openedMsg{err: err, keyPath: keyPath}
 		}
 		session, err := app.OpenEditor(store, path, id)
 		if ctx.Err() != nil && session != nil {
 			_ = session.Close(true)
 			return nil
 		}
-		return openedMsg{session: session, err: err}
+		return openedMsg{session: session, keyPath: keyPath, err: err}
 	}
 }
 
-func (m *model) failedOpen(err error) tea.Cmd {
-	cmd := m.beginInput(unlock, "Paste a private age identity", true)
+func (m *model) failedOpen(err error, keyPath string) tea.Cmd {
+	var cmd tea.Cmd
+	if keyPath == "" {
+		cmd = m.beginInput(unlock, "Paste a private age identity", true)
+	} else {
+		cmd = m.beginRecovery(unlockFile, keyPath)
+	}
 	m.setNotice(err.Error(), true)
 	return cmd
-}
-
-func (m *model) startDraft() {
-	recipients := strings.FieldsFunc(m.input.Value(), func(r rune) bool { return r == ',' || unicode.IsSpace(r) })
-	session, err := app.NewEditor(m.store, m.config.Project.Encrypted.Path, recipients)
-	if err != nil {
-		m.setNotice(err.Error(), true)
-		return
-	}
-	m.resetForm()
-	m.setNotice("", false)
-	m.session, m.screen, m.query, m.selected = session, editor, "", 0
 }
 
 func (m *model) inspectIdentity() {

@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"errors"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -101,14 +102,42 @@ func TestHomeFitsTerminal(t *testing.T) {
 	}
 }
 
+func TestRecoveryPathUsesHomeShortcut(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	m := fixture(t, project.FileMissing, nil)
+	press(m, tea.KeyEnter, 0)
+	if !strings.HasPrefix(m.input.Value(), "~/") || !strings.HasSuffix(m.input.Value(), ".agekey") {
+		t.Fatal("the recovery form should suggest a short, readable path in the home directory")
+	}
+	if path, err := m.keyFilePath(); err != nil || filepath.Dir(path) != home {
+		t.Fatalf("the suggested path did not resolve to the home directory: %v", err)
+	}
+}
+
 func TestNewSecretsPasteSaveAndReturnHome(t *testing.T) {
-	store, id := &memoryStore{}, testIdentity(t)
+	store := &memoryStore{}
 	m := fixture(t, project.FileMissing, store)
+	keyPath := filepath.Join(t.TempDir(), "recovery.agekey")
 	press(m, tea.KeyEnter, 0)
-	m.Update(tea.PasteMsg{Content: id.Recipient()})
-	press(m, tea.KeyEnter, 0)
-	if m.screen != editor {
-		t.Fatal("a valid recipient should open the unsaved editor")
+	m.input.SetValue(keyPath)
+	if _, err := os.Stat(keyPath); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("before confirming, no recovery key should be written")
+	}
+	if strings.Contains(m.View().Content, "age1") {
+		t.Fatal("creation should not ask for a public age recipient")
+	}
+	cmd := press(m, tea.KeyEnter, 0)
+	if m.screen != busy || cmd == nil {
+		t.Fatal("key generation and export must run as a confirmed command")
+	}
+	m.Update(cmd())
+	id, err := identity.ReadRecovery(keyPath)
+	if err != nil || m.screen != editor {
+		t.Fatalf("a saved recovery key should open the unsaved editor: %v", err)
+	}
+	if view := m.View().Content; strings.Contains(view, id.Recipient()) || strings.Contains(view, id.ExportPrivate()) {
+		t.Fatal("the creation workflow must not render either half of the key pair")
 	}
 	press(m, 'n', tea.ModCtrl)
 	m.Update(tea.PasteMsg{Content: "DEMO"})
@@ -123,13 +152,42 @@ func TestNewSecretsPasteSaveAndReturnHome(t *testing.T) {
 	if err != nil || row != (secrets.Entry{Key: "DEMO", Value: value}) {
 		t.Fatalf("pasting changed exact whitespace or escapes: %v", err)
 	}
-	cmd := press(m, 's', tea.ModCtrl)
+	cmd = press(m, 's', tea.ModCtrl)
 	if m.screen != busy || m.session != nil || cmd == nil {
 		t.Fatal("the save command must own the session while writing")
 	}
 	m.Update(cmd())
 	if m.screen != home || m.session != nil || m.config.Project.Encrypted.Status != project.FileRegular || store.writes != 1 || !slices.Equal(store.recipients, []string{id.Recipient()}) {
 		t.Fatal("creating an encrypted file should lock and return to the project home")
+	}
+	store.principal = id.Recipient()
+	press(m, tea.KeyEnter, 0)
+	press(m, 'o', tea.ModCtrl)
+	if m.screen != unlockFile || m.input.Value() != keyPath {
+		t.Fatal("the recovery file picker should remember the path just saved")
+	}
+	m.Update(press(m, tea.KeyEnter, 0)())
+	if m.screen != editor || strings.Contains(m.View().Content, id.ExportPrivate()) {
+		t.Fatal("the recovery file should unlock without rendering its private key")
+	}
+}
+
+func TestExistingRecoveryFileDoesNotOpenDraft(t *testing.T) {
+	store, id := &memoryStore{}, testIdentity(t)
+	m := fixture(t, project.FileMissing, store)
+	keyPath := filepath.Join(t.TempDir(), "recovery.agekey")
+	if err := id.WriteRecovery(keyPath); err != nil {
+		t.Fatal(err)
+	}
+	press(m, tea.KeyEnter, 0)
+	m.input.SetValue(keyPath)
+	m.Update(press(m, tea.KeyEnter, 0)())
+	if m.screen != newSecrets || m.session != nil || !m.warning || !strings.Contains(m.notice, "already exists") || store.writes != 0 {
+		t.Fatal("an existing key must be preserved and the user asked for another path")
+	}
+	got, err := identity.ReadRecovery(keyPath)
+	if err != nil || got.Recipient() != id.Recipient() {
+		t.Fatalf("existing recovery key was changed: %v", err)
 	}
 }
 

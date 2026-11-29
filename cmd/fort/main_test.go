@@ -56,6 +56,32 @@ func TestInitCreatesEncryptedFile(t *testing.T) {
 	}
 }
 
+func TestInitGeneratesRecoveryKey(t *testing.T) {
+	dir := t.TempDir()
+	keyPath, path := filepath.Join(dir, "recovery.agekey"), filepath.Join(dir, "sops.json")
+	var stdout, stderr bytes.Buffer
+	if code := run([]string{"init", "--save-key", keyPath, "--file", path}, &stdout, &stderr); code != 0 {
+		t.Fatalf("fort init with a generated key exited %d: %s", code, stderr.String())
+	}
+	id, err := identity.ReadRecovery(keyPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if output := stdout.String() + stderr.String(); strings.Contains(output, id.Recipient()) || strings.Contains(output, id.ExportPrivate()) {
+		t.Fatal("fort init displayed part of the generated key pair")
+	}
+	if doc, _, err := secrets.NewFileStore(sops.Codec{}).Open(path, id); err != nil || len(doc) != 0 {
+		t.Fatalf("the recovery file could not unlock the empty encrypted document: %v", err)
+	}
+	unused := filepath.Join(dir, "unused.agekey")
+	if code := run([]string{"init", "--save-key", unused, "--file", path}, &stdout, &stderr); code != 1 {
+		t.Fatal("fort init did not reject the existing encrypted file")
+	}
+	if _, err := os.Stat(unused); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("an existing encrypted file should not trigger key generation: %v", err)
+	}
+}
+
 func TestInitRejectsPrivateKeyWithoutEcho(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "custom.json")
 	id := newIdentity(t)

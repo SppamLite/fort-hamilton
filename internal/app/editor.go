@@ -3,6 +3,7 @@ package app
 
 import (
 	"errors"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -57,6 +58,56 @@ func NewEditor(store Store, path string, recipients []string) (*Editor, error) {
 		return nil, err
 	}
 	return &Editor{store: store, state: drafting, path: abs, recipients: canonical}, nil
+}
+
+// NewEditorWithRecovery generates an identity, explicitly exports its private
+// key, then returns a draft that holds only the corresponding public recipient.
+func NewEditorWithRecovery(store Store, path, recoveryPath string) (*Editor, error) {
+	if path == "" || recoveryPath == "" {
+		return nil, errors.New("an encrypted file path and a recovery key path are required")
+	}
+	path, err := filepath.Abs(path)
+	if err != nil {
+		return nil, errors.New("could not resolve the encrypted file path")
+	}
+	recoveryPath, err = filepath.Abs(recoveryPath)
+	if err != nil {
+		return nil, errors.New("could not resolve the recovery key path")
+	}
+	if sameDestination(path, recoveryPath) {
+		return nil, errors.New("choose a recovery key path different from the encrypted file")
+	}
+	if _, err := os.Lstat(path); err == nil {
+		return nil, os.ErrExist
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return nil, errors.New("could not check the encrypted file path")
+	}
+	if parent, err := os.Stat(filepath.Dir(path)); err != nil || !parent.IsDir() {
+		return nil, errors.New("choose an encrypted file path in an existing directory")
+	}
+	id, err := identity.Generate()
+	if err != nil {
+		return nil, err
+	}
+	if err := id.WriteRecovery(recoveryPath); errors.Is(err, os.ErrExist) {
+		return nil, errors.New("the recovery key file already exists; choose a different path")
+	} else if err != nil {
+		return nil, err
+	}
+	return NewEditor(store, path, []string{id.Recipient()})
+}
+
+// Paths can refer to the same destination through symlinked parents.
+func sameDestination(a, b string) bool {
+	if a == b {
+		return true
+	}
+	if filepath.Base(a) != filepath.Base(b) {
+		return false
+	}
+	first, errA := os.Stat(filepath.Dir(a))
+	second, errB := os.Stat(filepath.Dir(b))
+	return errA == nil && errB == nil && os.SameFile(first, second)
 }
 
 // OpenEditor authenticates the file before exposing any editable rows.
