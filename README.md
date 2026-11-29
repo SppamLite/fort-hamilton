@@ -2,7 +2,7 @@
 
 **Your secrets. Your machine.**
 
-Fort Hamilton (`fort`) is a local-first terminal editor for environment secrets. Create, search, and edit key–value pairs, then save them as standard [SOPS](https://getsops.io/) JSON encrypted for [age](https://age-encryption.org/) recipients. You can open supported files with either Fort or the official SOPS CLI.
+Fort Hamilton (`fort`) is a local-first terminal editor for secrets used by applications that read configuration from environment variables, regardless of language or framework. It stores the key–value pairs you’d normally keep in a `.env` file as standard [SOPS](https://getsops.io/) JSON encrypted for [age](https://age-encryption.org/) recipients. You can open supported files with either Fort or the official SOPS CLI.
 
 ![Fort’s secrets editor showing three example environment variables with their values hidden](docs/fort-editor.png)
 
@@ -88,6 +88,7 @@ Stock SOPS v3.13.3 reads `/etc/sops/audit.yaml` during package initialization, w
 
 If `/etc/sops/audit.yaml` exists, `make test` and `make test-interop` refuse to run with the host’s SOPS CLI. Use `make test-sops-patch` to exercise the patched CLI in isolation with fixture configuration and no network access during the tests.
 
-## Roadmap
+## Project docs
 
-Next: launch Podman Compose projects with secrets scoped to the Compose process, then add container status and stop actions. See the [product and implementation brief](fort-hamilton.md) for scope and design decisions.
+- [Roadmap and session handoff](docs/roadmap.md) — what’s implemented and what to pick up next: GitHub Actions builds first, then Podman Compose launch.
+- [Product and implementation brief](docs/product-brief.md) — project scope, architecture, and security decisions.

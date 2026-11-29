@@ -1,0 +1,84 @@
+# Fort Hamilton — Product and implementation brief
+
+**Executable:** `fort` · **Tagline:** Your secrets. Your machine.
+
+This brief defines the intended product and its design constraints, not the state of the code. See the [README](../README.md) for usage and the [roadmap and session handoff](roadmap.md) for what’s implemented and what’s next.
+
+## Purpose
+
+Fort is for applications that read configuration from environment variables. It doesn’t depend on a particular application language or framework. It manages the same kind of key–value pairs you’d keep in a `.env` file, but stores them as encrypted SOPS JSON rather than dotenv.
+
+The intended workflow is to edit a collection of environment variables, save it as standard SOPS-encrypted JSON, then open the project on another machine and unlock it with an authorized age private key. From there, Fort will be able to start the project’s Compose services. The same encrypted file should work with the official SOPS CLI for the supported subset.
+
+Fort is local-first: no telemetry, cloud account, remote secret storage, daemon, or systemd dependency. It ships as one executable with age and SOPS built in. Container operations require Podman and a compatible Compose provider, but editing secrets must not.
+
+## Product scope
+
+- **Project home:** Show the current project, selected encrypted and Compose files, Podman availability, and provider status. Discover `sops.json` and conventional Compose filenames, with explicit path overrides. Checking provider availability must not start containers.
+- **Secrets editor:** Create, add, edit, rename, search, and remove entries in a flat key–value document. Enforce environment-variable names (`^[A-Za-z_][A-Za-z0-9_]*$`); reject duplicates, reserved SOPS names, and NUL bytes. Preserve empty strings, whitespace, and multiline values. Show unsaved changes and confirm removal or discard.
+- **Identities:** Generate native age X25519 key pairs, accept a pasted private key or a recovery file to unlock, and derive a public recipient from a private key. Support one or more public recipients for new documents. Private key export requires an explicit action and recovery guidance; losing all authorized identities makes recovery impossible. Ordinary edits must not rotate recipients. Future rotation must explain that removing a recipient does not revoke access to historical ciphertext.
+- **Compose:** Confirm the project and operation before running it. Launch via `podman compose -f <path> up -d` in the project directory. Show sanitized progress and distinguish a successful launch from application health. Status and Stop should work without unlocking where the provider allows it. No forced removal or volume deletion by default.
+
+Compose definitions opt in to individual variables, for example:
+
+```yaml
+services:
+  app:
+    image: example/app:1.0.0
+    environment:
+      DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is required}
+```
+
+## Terminal design
+
+Use Go with Charm’s Bubble Tea, Bubbles, and Lip Gloss. Keep the UI keyboard-first, with a dark charcoal base, purple accents, and semantic green, amber, and red. Pair color with text or symbols. Use the existing [TUI styles](../internal/tui/view.go) as the reference; preserve readable spacing and clear focus on small terminals and after resize.
+
+Keep values and pasted private keys masked by default. Let users reveal them explicitly to check what they entered, only in the active alternate-screen view. Handle paste and horizontal navigation without echoing the input in errors. Consistent shortcuts matter more than adding new controls: `Ctrl+R` reveals, `Ctrl+S` saves, and `Esc` backs out or cancels.
+
+## Architecture
+
+| Boundary | Responsibility |
+| --- | --- |
+| [`cmd/fort`](../cmd/fort) | Parse CLI arguments and wire the TUI, store, and project discovery. |
+| [`internal/tui`](../internal/tui) | Views, keyboard handling, and UI state. Side effects run in Bubble Tea commands that report typed messages. |
+| [`internal/app`](../internal/app) | Editor use cases and session lifecycle, testable without a terminal. |
+| [`internal/secrets`](../internal/secrets) | Flat string document validation and encrypted file storage. |
+| [`internal/secrets/sops`](../internal/secrets/sops) | SOPS adapter and supported format/policy checks. Keep upstream types at this boundary. |
+| [`internal/identity`](../internal/identity) | Native age identities and explicit recovery-file handling. |
+| [`internal/project`](../internal/project) | Project discovery and the opt-in Compose provider probe. |
+| Planned runtime boundary | Small, independently testable Compose operations over subprocesses. No direct Podman API client or custom orchestration engine. |
+
+Use the official `filippo.io/age` and `github.com/getsops/sops/v3` packages rather than reimplementing formats or cryptography. Only SOPS’s decryption package has a stable API; pin and review the dependency used for editing and verify interoperability in both directions. See [the SOPS patch](../README.md#the-sops-patch) for the current build constraint.
+
+Pass the identity directly to the adapter without changing process-wide environment variables. If a future upstream API cannot avoid process-wide configuration, use a private helper subprocess of the same binary with a narrowly scoped environment, not an external encryption tool.
+
+## Security contract
+
+Fort is an encrypted configuration editor and launcher, **not** a runtime vault.
+
+- Keep the canonical document in authenticated SOPS ciphertext. Write ciphertext to a restricted temporary file in the same directory, sync it, and replace atomically; check for concurrent changes. The [README](../README.md#compatibility-and-recovery) documents the storage and SOPS integrity limits.
+- Reject unsupported nested data, non-string values, backends, key groups or thresholds, and selective-encryption policies instead of flattening them or weakening encryption. Preserve recipient policy on normal saves. Fail closed on decryption, integrity, or validation errors.
+- Do not write plaintext temporary files for ordinary editing or launch. Do not put keys or values in argv, logs, errors, crash reports, or telemetry. Never persist pasted keys. Clear unlocked state on exit, lock, or cancellation and minimize plaintext lifetime; do not promise memory zeroization in Go. Screen sharing or recording can still capture an explicitly revealed field.
+- Run subprocesses with `exec.CommandContext`, explicit argv, and a deliberately constructed environment. Keep the private identity out of Podman and its descendants. Allow only necessary inherited runtime settings and validated project variables. Reject control variables such as `PATH`, `LD_PRELOAD`, `SOPS_AGE_KEY`, `CONTAINER_HOST`, `DOCKER_HOST`, and `COMPOSE_FILE`, and avoid overriding provider settings.
+- Do not log raw provider output, rendered Compose configuration, or process environments. Use sanitized diagnostics, support rootless Podman, and never auto-elevate or invoke `sudo`. Make users aware when they are about to run Compose definitions that can grant host access.
+- Environment injection is an MVP compatibility mode. Injected values can persist in container metadata and be visible to authorized inspection and processes. Unlocking gates Fort’s decryption, not future restarts of existing containers. Mounted Podman secrets are a future option, not a guarantee of encrypted storage.
+- Recommend protected private-key backups, keeping recovery files out of the project, and distinct files and identities for sandbox and production where appropriate. Use only dummy credentials in tests, examples, and screenshots.
+
+## Distribution
+
+Target Linux amd64 and arm64 first; consider macOS after testing. Aim for a CGO-disabled binary and verify actual linkage and runtime behavior on Debian and Alpine before claiming portability. Keep dependencies pinned and use the Make targets for builds and verification. Ship checksums, dependency/license notices, and supported Compose provider information with releases.
+
+## Out of scope for v0.1
+
+Docker, Kubernetes, cloud KMS, centralized secrets or team accounts, remote management, a daemon, structured YAML editing, custom cryptography, automatic private-key persistence, and deployment orchestration.
+
+Later candidates include dotenv import/export (never silently modify the source), explicit recipient rotation, mounted Podman secrets, profiles, more headless commands, and encrypted backups.
+
+## References
+
+- [age Go API](https://pkg.go.dev/filippo.io/age)
+- [SOPS documentation](https://getsops.io/docs/) and [decryption API](https://pkg.go.dev/github.com/getsops/sops/v3/decrypt)
+- [Podman Compose](https://docs.podman.io/en/latest/markdown/podman-compose.1.html) and [Podman secrets](https://docs.podman.io/en/latest/markdown/podman-secret-create.1.html)
+- [Charm](https://charm.land/)
+
+**Guiding principle:** Fort Hamilton owns the user experience, not the encryption format or container runtime.
