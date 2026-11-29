@@ -1,0 +1,93 @@
+# Fort Hamilton
+
+**Your secrets. Your machine.**
+
+Fort Hamilton (`fort`) is a local-first terminal editor for environment secrets. Create, search, and edit key–value pairs, then save them as standard [SOPS](https://getsops.io/) JSON encrypted for [age](https://age-encryption.org/) recipients. You can open supported files with either Fort or the official SOPS CLI.
+
+![Fort’s secrets editor showing three example environment variables with their values hidden](docs/fort-editor.png)
+
+> **Current status:** The secrets editor and age recovery workflows work today. Fort can discover Compose files and check for a Podman Compose provider, but Launch, Status, and Stop aren’t implemented yet.
+
+## Installation
+
+Build from a Linux checkout with Go 1.27.4 or newer, Make, and Git:
+
+```sh
+make build
+./fort --help
+```
+
+This creates `./fort` with age and SOPS built in. You don’t need `age`, `sops`, or Podman installed to edit secrets. To run `fort` from any project, install the binary to a directory on your `PATH`, for example:
+
+```sh
+install -Dm755 ./fort "$HOME/.local/bin/fort"
+```
+
+Use `make build` rather than plain `go build`; Fort requires a [small patch to its pinned SOPS dependency](#the-sops-patch).
+
+## The TUI
+
+Run `fort` from the directory where you keep your project. Fort looks for `sops.json` there by default.
+
+- **Create secrets** if there’s no encrypted file yet. Choose a path for the private recovery key outside the project, then add entries and save with `Ctrl+S`. Keep a separate backup of the recovery key.
+- **Edit secrets** to unlock an existing file. Paste the private age key, or press `Ctrl+O` to open a recovery file. A key file from `age-keygen` works if it contains a single native X25519 identity.
+- **Manage identities** to derive the public recipient from a pasted private key without saving the key.
+
+Pasted private keys and secret values start hidden. Press `Ctrl+R` to reveal or hide them, and use `Home` or `End` to see either end of a long key. Avoid revealing keys or values while sharing or recording your terminal.
+
+| In the editor | Key |
+| --- | --- |
+| Move between rows | `↑` / `↓` |
+| Edit the selected row, including its name | `Enter` |
+| Add a row | `Ctrl+N` |
+| Find by variable name | `/` |
+| Remove the selected row | `d` |
+| Show or hide the selected value | `Ctrl+R` |
+| Save changes | `Ctrl+S` |
+| Go back | `Esc` |
+
+For multiline values, paste the text as-is, or type `\n` for a newline.
+
+Fort also looks for `compose.yaml`, `compose.yml`, `docker-compose.yaml`, or `docker-compose.yml`. Press `r` on the home screen to refresh discovery and run `podman compose version` from outside the project. This check does not start containers. Use `--file` and `--compose` to override the detected paths.
+
+## The CLI
+
+Create an empty encrypted `sops.json` without opening the TUI:
+
+```sh
+# Generate a new age key pair and save the private recovery key.
+fort init --save-key "$HOME/my-project.agekey"
+
+# Or encrypt for an existing public age recipient instead.
+fort init --file staging.sops.json --recipient "$AGE_RECIPIENT"
+```
+
+Set `AGE_RECIPIENT` to an existing **public** age recipient and repeat `--recipient` to authorize more than one. `init` never overwrites either output. To open a file at a non-default path, run `fort --file staging.sops.json`.
+
+## Compatibility and recovery
+
+- **Supported SOPS files:** A flat JSON object of environment variable names and string values, with one or more native age X25519 recipients in the default key group. Fort preserves empty strings, whitespace, and multiline values. It rejects nested data, non-string values, selective encryption, active non-age backends, explicit key groups or thresholds, and unknown policy fields. The default `_unencrypted` rule is supported only when no key matches it. Encrypted files must be regular files, not symlinks, and at most 16 MiB.
+- **Encrypted saves:** Fort checks the SOPS MAC when opening a file and preserves its recipient policy on ordinary edits. It writes only ciphertext to a `0600` temporary file and replaces the destination atomically. Fort checks for concurrent changes, but an external writer can still race the final replacement. If syncing the directory fails after replacement, the new file is visible but may not survive a crash.
+- **Recovery keys:** Fort never saves a pasted key. It writes a generated private key only when you confirm a recovery path, and it won’t overwrite an existing file. That recovery file is plaintext with mode `0600`. Keep it outside the project, back it up separately, and never pass a private key on the command line. Discarding a draft doesn’t delete an exported key. If you lose every authorized private key, you can’t recover the secrets.
+- **What’s visible:** SOPS leaves variable names readable. The MAC is not a signature over the whole file; it doesn’t authenticate recipient labels or the presence of empty-string entries. Treat project files as trusted configuration, not as signed manifests.
+
+## Development
+
+Run these commands from the repository root:
+
+| Command | What it checks |
+| --- | --- |
+| `make check` | Go tests, `go vet`, and module verification |
+| `make test-interop` | Interoperability in both directions; requires the official `sops` CLI on `PATH` |
+| `make test-sops-patch` | Audit isolation and interoperability; requires `bwrap` with mount and network namespace support |
+| `make vuln` | Vulnerability scan; requires `govulncheck` on `PATH` |
+
+### The SOPS patch
+
+Stock SOPS v3.13.3 reads `/etc/sops/audit.yaml` during package initialization, with no supported opt-out. Fort’s Make targets [patch the pinned SOPS module](patches/sops-v3.13.3-cli-audit.patch) so the official SOPS CLI still loads and validates the audit config, but embedding SOPS in Fort does not. The patch is applied to a temporary module copy; it does not modify `go.mod`, the module cache source, or host configuration.
+
+If `/etc/sops/audit.yaml` exists, `make test` and `make test-interop` refuse to run with the host’s SOPS CLI. Use `make test-sops-patch` to exercise the patched CLI in isolation with fixture configuration and no network access during the tests.
+
+## Roadmap
+
+Next: launch Podman Compose projects with secrets scoped to the Compose process, then add container status and stop actions. See the [product and implementation brief](fort-hamilton.md) for scope and design decisions.
