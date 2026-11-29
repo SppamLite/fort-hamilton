@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -205,16 +206,15 @@ func indicator(mark, label, value string, style lipgloss.Style) string {
 func (m *model) detailBody() (title, subtitle string, rows, keys []string) {
 	path := m.displayPath(m.config.Project.Encrypted.Path)
 	w := m.innerWidth()
-	submit := []string{"Enter Continue · Esc Back"}
 	switch m.screen {
 	case unlock:
-		return "Unlock secrets", path, m.prompt("Paste an authorized private key. Fort does not save it."), []string{"Enter Unlock · Esc Back", "Ctrl+O Use a recovery file"}
+		return "Unlock secrets", path, m.prompt("Paste an authorized private key. Fort does not save it."), append(m.privateKeyHints("Unlock"), "Ctrl+O Use a recovery file")
 	case unlockFile:
 		return "Unlock from a recovery file", path, m.prompt("Enter the path to your private recovery key. Fort will not change the key file."), []string{"Enter Unlock · Esc Back", "Ctrl+O Paste a key instead"}
 	case newSecrets:
 		return "Create secrets", path, m.prompt("Fort will generate a key pair. Choose where to save the private recovery key; keep it outside the project and back it up."), []string{"Enter Generate and save key", "Esc Cancel"}
 	case identityInput:
-		return "Manage identities", "Inspect an existing age identity", m.prompt("Paste a private identity to see its public recipient. Fort does not save the identity."), submit
+		return "Manage identities", "Inspect an existing age identity", m.prompt("Paste a private key to see its public recipient. Fort does not save the key."), m.privateKeyHints("Inspect")
 	case identityResult:
 		return "Public recipient", "Share this public key, not your private identity.", wrap(m.publicKey, w), []string{"Enter or Esc Back"}
 	case editor:
@@ -247,6 +247,17 @@ func (m *model) detailBody() (title, subtitle string, rows, keys []string) {
 	default:
 		return m.busyLabel, path, nil, nil
 	}
+}
+
+func (m *model) privateKeyHints(action string) []string {
+	keys := []string{"Enter " + action + " · Esc Back", "Ctrl+R Show private key"}
+	if m.input.EchoMode == textinput.EchoNormal {
+		keys[1] = "Ctrl+R Hide private key"
+		if ansi.StringWidth(m.input.Value()) > m.input.Width() {
+			keys = append(keys, "Home/End See start/end of key")
+		}
+	}
+	return keys
 }
 
 func (m *model) prompt(help string) []string {

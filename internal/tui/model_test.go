@@ -231,6 +231,69 @@ func TestUnlockRevealAndDiscard(t *testing.T) {
 	}
 }
 
+func TestPrivateKeyVisibility(t *testing.T) {
+	id := testIdentity(t)
+	private := id.ExportPrivate()
+	for _, action := range []homeAction{editSecrets, manageIdentities} {
+		t.Run(actionTitles[action], func(t *testing.T) {
+			m := fixture(t, project.FileRegular, &memoryStore{principal: id.Recipient()})
+			m.Update(tea.WindowSizeMsg{Width: 32, Height: 15})
+			m.action = action
+			press(m, tea.KeyEnter, 0)
+			prompt := m.screen
+			contents := func() string { return ansi.Strip(m.View().Content) }
+			typo := "X" + private
+			m.Update(tea.PasteMsg{Content: typo})
+			press(m, tea.KeyHome, 0)
+			if view := contents(); !strings.Contains(view, "Ctrl+R Show private key") || !strings.Contains(view, "••••") || strings.Contains(view, "AGE-SECRET-KEY-") {
+				t.Fatal("the key should start hidden with a visible show shortcut")
+			}
+			press(m, 'r', tea.ModCtrl)
+			if view := contents(); !strings.Contains(view, "XAGE-SECRET-KEY-") || !strings.Contains(view, "Ctrl+R Hide private key") || !strings.Contains(view, "Home/End See start/end of key") || !m.View().AltScreen {
+				t.Fatal("explicit reveal should show the key with navigation hints in the alternate screen")
+			}
+			press(m, tea.KeyEnd, 0)
+			if !strings.Contains(contents(), private[len(private)-10:]) {
+				t.Fatal("End should make the tail of the long key visible")
+			}
+			press(m, 'r', tea.ModCtrl)
+			if strings.Contains(contents(), private[len(private)-10:]) || m.input.Value() != typo || m.input.Position() != len(typo) {
+				t.Fatal("hiding should preserve the input and cursor without displaying the key")
+			}
+			press(m, 'r', tea.ModCtrl)
+			if cmd := press(m, tea.KeyEnter, 0); cmd != nil || m.screen != prompt || !m.warning || m.input.Value() != typo || strings.Contains(contents(), private[len(private)-10:]) {
+				t.Fatal("invalid input should remain editable but be hidden after submission")
+			}
+			press(m, 'r', tea.ModCtrl)
+			press(m, tea.KeyHome, 0)
+			press(m, tea.KeyDelete, 0)
+			cmd := press(m, tea.KeyEnter, 0)
+			if action == editSecrets && cmd != nil {
+				m.Update(cmd())
+			}
+			if action == editSecrets && m.screen != editor || action == manageIdentities && (m.screen != identityResult || m.publicKey != id.Recipient()) {
+				t.Fatal("the corrected key should unlock the file or show its public recipient")
+			}
+			if m.input.Value() != "" || strings.Contains(contents(), "AGE-SECRET-KEY-") {
+				t.Fatal("valid submission should clear the private input")
+			}
+
+			press(m, tea.KeyEscape, 0)
+			press(m, tea.KeyEnter, 0)
+			m.Update(tea.PasteMsg{Content: private})
+			press(m, 'r', tea.ModCtrl)
+			press(m, tea.KeyEscape, 0)
+			if m.screen != home || m.input.Value() != "" {
+				t.Fatal("leaving a revealed prompt should clear the private input")
+			}
+			press(m, tea.KeyEnter, 0)
+			if m.screen != prompt || !strings.Contains(contents(), "Ctrl+R Show private key") {
+				t.Fatal("reopening the prompt should start hidden")
+			}
+		})
+	}
+}
+
 func press(m *model, code rune, mod tea.KeyMod) tea.Cmd {
 	_, cmd := m.Update(tea.KeyPressMsg(tea.Key{Code: code, Mod: mod}))
 	return cmd

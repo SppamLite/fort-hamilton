@@ -142,12 +142,12 @@ func (m *model) inputKey(msg tea.KeyPressMsg) tea.Cmd {
 		}
 		return m.updateInput(msg)
 	case "ctrl+r":
-		if m.screen == rowForm {
-			m.reveal = !m.reveal
-			m.value.EchoMode = textinput.EchoPassword
-			if m.reveal {
-				m.value.EchoMode = textinput.EchoNormal
-			}
+		switch m.screen {
+		case unlock, identityInput:
+			toggleVisibility(&m.input)
+		case rowForm:
+			toggleVisibility(&m.value)
+			m.reveal = m.value.EchoMode == textinput.EchoNormal
 		}
 	default:
 		return m.updateInput(msg)
@@ -155,8 +155,27 @@ func (m *model) inputKey(msg tea.KeyPressMsg) tea.Cmd {
 	return nil
 }
 
+func toggleVisibility(input *textinput.Model) {
+	if input.EchoMode == textinput.EchoPassword {
+		input.EchoMode = textinput.EchoNormal
+	} else {
+		input.EchoMode = textinput.EchoPassword
+	}
+}
+
+func (m *model) parsePastedIdentity() *identity.Identity {
+	m.input.EchoMode = textinput.EchoPassword
+	id, err := identity.Parse(m.input.Value())
+	if err != nil {
+		m.setNotice("Use a native age X25519 key. Ctrl+R to check your paste.", true)
+		return nil
+	}
+	return id
+}
+
 func (m *model) open() tea.Cmd {
-	var pasted, keyPath string
+	var id *identity.Identity
+	var keyPath string
 	if m.screen == unlockFile {
 		var err error
 		keyPath, err = m.keyFilePath()
@@ -165,24 +184,25 @@ func (m *model) open() tea.Cmd {
 			return nil
 		}
 	} else {
-		pasted = m.input.Value()
+		id = m.parsePastedIdentity()
+		if id == nil {
+			return nil
+		}
 	}
 	m.resetForm()
 	m.screen, m.busyLabel = busy, "Unlocking encrypted file…"
 	m.setNotice("", false)
 	path, store, ctx := m.config.Project.Encrypted.Path, m.store, m.ctx
 	return func() tea.Msg {
-		var id *identity.Identity
-		var err error
+		key := id
 		if keyPath != "" {
-			id, err = identity.ReadRecovery(keyPath)
-		} else {
-			id, err = identity.Parse(pasted)
+			var err error
+			key, err = identity.ReadRecovery(keyPath)
+			if err != nil {
+				return openedMsg{err: err, keyPath: keyPath}
+			}
 		}
-		if err != nil {
-			return openedMsg{err: err, keyPath: keyPath}
-		}
-		session, err := app.OpenEditor(store, path, id)
+		session, err := app.OpenEditor(store, path, key)
 		if ctx.Err() != nil && session != nil {
 			_ = session.Close(true)
 			return nil
@@ -203,10 +223,8 @@ func (m *model) failedOpen(err error, keyPath string) tea.Cmd {
 }
 
 func (m *model) inspectIdentity() {
-	id, err := identity.Parse(m.input.Value())
-	m.input.Reset()
-	if err != nil {
-		m.setNotice(err.Error(), true)
+	id := m.parsePastedIdentity()
+	if id == nil {
 		return
 	}
 	m.publicKey = id.Recipient()
