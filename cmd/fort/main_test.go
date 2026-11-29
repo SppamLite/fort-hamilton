@@ -13,6 +13,16 @@ import (
 	"fort-hamilton.sppamlitte.us/internal/secrets/sops"
 )
 
+func TestHomeRequiresTerminal(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	if code := run(nil, &stdout, &stderr); code != 1 || !strings.Contains(stderr.String(), "interactive terminal") {
+		t.Fatal("bare fort should explain why a redirected session cannot open the project home")
+	}
+	if code := run([]string{"--help"}, &stdout, &stderr); code != 0 || !strings.Contains(stdout.String(), "fort [--file PATH] [--compose PATH]") {
+		t.Fatal("help should remain available when stdout is redirected")
+	}
+}
+
 func TestInitCreatesEncryptedFile(t *testing.T) {
 	t.Chdir(t.TempDir())
 	first, second, wrong := newIdentity(t), newIdentity(t), newIdentity(t)
