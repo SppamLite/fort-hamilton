@@ -10,6 +10,23 @@ Fort Hamilton (`fort`) is a local-first terminal editor for secrets used by appl
 
 ## Installation
 
+### Linux release download
+
+On [GitHub Releases](https://github.com/SppamLite/fort-hamilton/releases), choose a version and download its `SHA256SUMS` and the archive for your machine: `fort-linux-amd64.tar.gz` for `x86_64`, or `fort-linux-arm64.tar.gz` for `aarch64`.
+
+From the download directory, verify the archive before extracting it (set `archive` to the file you downloaded):
+
+```sh
+archive=fort-linux-amd64.tar.gz
+awk -v archive="$archive" '$2 == archive' SHA256SUMS | sha256sum --strict -c - &&
+  tar -xzf "$archive" &&
+  install -Dm755 fort "$HOME/.local/bin/fort"
+```
+
+Use the checksum file from the same release. It verifies the download against the published SHA-256 digest; it is not a signature. Make sure `$HOME/.local/bin` is on your `PATH` to run `fort` from any project. If no release is available yet, build from source.
+
+### Build from source
+
 Build from a Linux checkout with Go 1.27.4 or newer, Make, and Git:
 
 ```sh
@@ -17,7 +34,7 @@ make build
 ./fort --help
 ```
 
-This creates `./fort` with age and SOPS built in. You don’t need `age`, `sops`, or Podman installed to edit secrets. To run `fort` from any project, install the binary to a directory on your `PATH`, for example:
+Fort has age and SOPS built in. You don’t need `age`, `sops`, or Podman installed to edit secrets. To install your local build:
 
 ```sh
 install -Dm755 ./fort "$HOME/.local/bin/fort"
@@ -90,5 +107,6 @@ If `/etc/sops/audit.yaml` exists, `make test` and `make test-interop` refuse to 
 
 ## Project docs
 
-- [Roadmap and session handoff](docs/roadmap.md) — what’s implemented and what to pick up next: GitHub Actions builds first, then Podman Compose launch.
+- [Roadmap and session handoff](docs/roadmap.md) — what’s implemented and what to pick up next.
+- [Release process](docs/releases.md) — how tags build and publish downloads.
 - [Product and implementation brief](docs/product-brief.md) — project scope, architecture, and security decisions.

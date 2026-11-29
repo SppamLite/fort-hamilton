@@ -30,6 +30,8 @@ Run fort to open the project home in the current directory.
 init --save-key generates a private recovery key and creates an empty SOPS JSON file.
 Use --recipient only to encrypt for existing public age recipients.`
 
+var version = "development"
+
 func main() { os.Exit(run(os.Args[1:], os.Stdout, os.Stderr)) }
 
 func run(args []string, stdout, stderr io.Writer) int {
@@ -37,7 +39,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	case len(args) == 1 && (args[0] == "--help" || args[0] == "-h"):
 		fmt.Fprintln(stdout, usage)
 	case len(args) == 1 && args[0] == "--version":
-		fmt.Fprintln(stdout, "fort (development)")
+		fmt.Fprintf(stdout, "fort (%s)\n", version)
 	case len(args) != 0 && args[0] == "init":
 		return initFile(args[1:], stdout, stderr)
 	case len(args) == 0 || strings.HasPrefix(args[0], "-"):
