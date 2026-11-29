@@ -3,6 +3,7 @@ package identity
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 
 	"filippo.io/age"
@@ -36,6 +37,29 @@ func (i *Identity) Recipient() string {
 		return ""
 	}
 	return i.key.Recipient().String()
+}
+
+// ParseRecipients validates and canonicalizes a non-empty set of native
+// public recipients. Errors never echo input, which may be a private key.
+func ParseRecipients(inputs []string) ([]string, error) {
+	if len(inputs) == 0 {
+		return nil, errors.New("at least one age recipient is required")
+	}
+	seen := make(map[string]bool, len(inputs))
+	recipients := make([]string, 0, len(inputs))
+	for index, input := range inputs {
+		recipient, err := age.ParseX25519Recipient(strings.TrimSpace(input))
+		if err != nil {
+			return nil, fmt.Errorf("recipient %d: expected a native age X25519 public recipient", index+1)
+		}
+		canonical := recipient.String()
+		if seen[canonical] {
+			return nil, fmt.Errorf("recipient %d: duplicate age recipient", index+1)
+		}
+		seen[canonical] = true
+		recipients = append(recipients, canonical)
+	}
+	return recipients, nil
 }
 
 // ExportPrivate returns the recovery key. Call only for an explicit export.

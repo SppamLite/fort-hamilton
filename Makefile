@@ -4,7 +4,7 @@ PATCHED_SOPS = sh scripts/with-patched-sops.sh "$(GO)"
 .PHONY: build test test-interop test-sops-patch vet verify check check-test-env vuln clean
 
 build:
-	CGO_ENABLED=0 $(PATCHED_SOPS) "$(GO)" build -trimpath -o fort ./cmd/fort
+	CGO_ENABLED=0 $(PATCHED_SOPS) "$(GO)" build -mod=readonly -trimpath -o fort ./cmd/fort
 
 check-test-env:
 	@if [ -e /etc/sops/audit.yaml ] || [ -L /etc/sops/audit.yaml ]; then \

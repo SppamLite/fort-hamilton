@@ -30,6 +30,8 @@ func (d Document) Validate() error {
 			return fmt.Errorf("row %d: key must match %s", row, keyName)
 		case entry.Key == "sops":
 			return fmt.Errorf("row %d: key is reserved for SOPS metadata", row)
+		case strings.HasSuffix(entry.Key, "_unencrypted"):
+			return fmt.Errorf("row %d: SOPS would leave this key unencrypted", row)
 		case strings.ContainsRune(entry.Value, '\x00'):
 			return fmt.Errorf("row %d: value contains a NUL byte", row)
 		case !utf8.ValidString(entry.Value):

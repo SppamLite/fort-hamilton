@@ -18,6 +18,7 @@ mkdir "$scratch/bin"
 "$go_cmd" build -o "$scratch/bin/sops" github.com/getsops/sops/v3/cmd/sops
 "$go_cmd" build -trimpath -o "$scratch/bin/fort" ./cmd/fort
 "$go_cmd" test -c -o "$scratch/adapter.test" ./internal/secrets/sops
+"$go_cmd" test -c -o "$scratch/fort.test" ./cmd/fort
 
 mkdir -p "$scratch/clean-etc" "$scratch/malformed-etc/sops" "$scratch/backend-etc/sops"
 printf 'backends: [\n' > "$scratch/malformed-etc/sops/audit.yaml"
@@ -51,8 +52,9 @@ cli_rejects() {
     fi
 }
 
-echo 'Checking Fort startup with a malformed host audit configuration'
+echo 'Checking Fort startup and encrypted file creation with a malformed host audit configuration'
 isolated "$scratch/malformed-etc" "$scratch/bin/fort" --help > /dev/null
+isolated "$scratch/malformed-etc" "$scratch/fort.test" -test.run '^TestInit'
 echo 'Checking Fort library tests with a malformed host audit configuration'
 isolated "$scratch/malformed-etc" "$scratch/adapter.test" -test.skip '^TestCLIInterop$'
 echo 'Checking Fort library round trip with a configured audit backend'

@@ -4,12 +4,10 @@ package sops
 import (
 	"encoding/json"
 	"errors"
-	"fmt"
 	"strings"
 	"time"
 	"unicode/utf8"
 
-	"filippo.io/age"
 	upstream "github.com/getsops/sops/v3"
 	"github.com/getsops/sops/v3/aes"
 	sopsage "github.com/getsops/sops/v3/age"
@@ -40,25 +38,16 @@ type Codec struct{}
 
 // Encrypt creates a document that any of the supplied native recipients can open.
 func (Codec) Encrypt(doc secrets.Document, recipients []string) ([]byte, error) {
-	if err := validateDocument(doc); err != nil {
+	if err := doc.Validate(); err != nil {
 		return nil, err
 	}
-	if len(recipients) == 0 {
-		return nil, errors.New("at least one age recipient is required")
+	canonical, err := identity.ParseRecipients(recipients)
+	if err != nil {
+		return nil, err
 	}
-	group := make(upstream.KeyGroup, 0, len(recipients))
-	seen := make(map[string]bool, len(recipients))
-	for index, input := range recipients {
-		recipient, err := age.ParseX25519Recipient(strings.TrimSpace(input))
-		if err != nil {
-			return nil, fmt.Errorf("recipient %d: expected a native age X25519 public recipient", index+1)
-		}
-		canonical := recipient.String()
-		if seen[canonical] {
-			return nil, fmt.Errorf("recipient %d: duplicate age recipient", index+1)
-		}
-		seen[canonical] = true
-		key, err := sopsage.MasterKeyFromRecipient(canonical)
+	group := make(upstream.KeyGroup, 0, len(canonical))
+	for _, recipient := range canonical {
+		key, err := sopsage.MasterKeyFromRecipient(recipient)
 		if err != nil {
 			return nil, errors.New("could not prepare a SOPS age recipient")
 		}
@@ -86,7 +75,7 @@ func (Codec) Decrypt(ciphertext []byte, id *identity.Identity) (secrets.Document
 // Reencrypt authenticates the original before sealing the replacement using
 // the original wrapped data keys. Editing cannot change who can decrypt it.
 func (Codec) Reencrypt(ciphertext []byte, replacement secrets.Document, id *identity.Identity) ([]byte, error) {
-	if err := validateDocument(replacement); err != nil {
+	if err := replacement.Validate(); err != nil {
 		return nil, err
 	}
 	_, metadata, dataKey, err := open(ciphertext, id)
@@ -179,7 +168,7 @@ func open(ciphertext []byte, id *identity.Identity) (_ secrets.Document, _ upstr
 		}
 		doc = append(doc, secrets.Entry{Key: key, Value: value})
 	}
-	if err := validateDocument(doc); err != nil {
+	if err := doc.Validate(); err != nil {
 		return nil, empty, nil, err
 	}
 	return doc, metadata, dataKey, nil
@@ -208,18 +197,6 @@ func unwrap(metadata upstream.Metadata, id *identity.Identity) ([]byte, error) {
 		clear(dataKey)
 	}
 	return nil, ErrUnlock
-}
-
-func validateDocument(doc secrets.Document) error {
-	if err := doc.Validate(); err != nil {
-		return err
-	}
-	for index, entry := range doc {
-		if strings.HasSuffix(entry.Key, upstream.DefaultUnencryptedSuffix) {
-			return fmt.Errorf("row %d: SOPS would leave this key unencrypted", index+1)
-		}
-	}
-	return nil
 }
 
 // Only string payloads are supported. Check the tag before calling the SOPS
