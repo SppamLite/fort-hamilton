@@ -1,0 +1,145 @@
+diff --git a/audit/audit.go b/audit/audit.go
+--- a/audit/audit.go
++++ b/audit/audit.go
+@@ -1,72 +1,18 @@
+ package audit
+ 
+ import (
+ 	"database/sql"
+-	"flag"
+ 	"fmt"
+-	"os"
+ 	"os/user"
+ 
+-	"github.com/pkg/errors"
+-
+ 	// empty import as per https://godoc.org/github.com/lib/pq
+ 	_ "github.com/lib/pq"
+ 
+ 	"github.com/getsops/sops/v3/logging"
+-	"github.com/sirupsen/logrus"
+-	"go.yaml.in/yaml/v3"
+ )
+ 
+-var log *logrus.Logger
+-
+-func init() {
+-	log = logging.NewLogger("AUDIT")
+-	confBytes, err := os.ReadFile(configFile)
+-	if err != nil {
+-		log.WithField("error", err).Debugf("Error reading config")
+-		return
+-	}
+-	var conf config
+-	err = yaml.Unmarshal(confBytes, &conf)
+-	if err != nil {
+-		log.WithField("error", err).Panicf("Error unmarshalling config")
+-	}
+-	// If we are running test, then don't create auditors.
+-	// This is pretty hacky, but doing it The Right Way would require
+-	// restructuring SOPS to use dependency injection instead of just using
+-	// globals everywhere.
+-	if flag.Lookup("test.v") != nil {
+-		return
+-	}
+-	var auditErrors []error
+-
+-	for _, pgConf := range conf.Backends.Postgres {
+-		auditDb, err := NewPostgresAuditor(pgConf.ConnStr)
+-		if err != nil {
+-			auditErrors = append(auditErrors, errors.Wrap(err, fmt.Sprintf("connectStr: %s, err", pgConf.ConnStr)))
+-		}
+-		auditors = append(auditors, auditDb)
+-	}
+-	if len(auditErrors) > 0 {
+-		log.Errorf("connecting to audit database, defined in %s", configFile)
+-		for _, err := range auditErrors {
+-			log.Error(err)
+-		}
+-		log.Fatal("one or more audit backends reported errors, exiting")
+-	}
+-}
+-
+-// TODO: Make platform agnostic
+-const configFile = "/etc/sops/audit.yaml"
+-
+-type config struct {
+-	Backends struct {
+-		Postgres []struct {
+-			ConnStr string `yaml:"connection_string"`
+-		} `yaml:"postgres"`
+-	} `yaml:"backends"`
+-}
++var log = logging.NewLogger("AUDIT")
+ 
+ var auditors []Auditor
+ 
+ // SubmitEvent handles an event for all auditors
+diff --git a/cmd/sops/audit.go b/cmd/sops/audit.go
+new file mode 100644
+--- /dev/null
++++ b/cmd/sops/audit.go
+@@ -0,0 +1,42 @@
++package main
++
++import (
++	"fmt"
++	"os"
++
++	"github.com/getsops/sops/v3/audit"
++	"go.yaml.in/yaml/v3"
++)
++
++// configureAudit opts the SOPS CLI into system-configured audit logging.
++// Importing SOPS as a library does not load any audit configuration.
++func configureAudit() error {
++	// TODO: Make platform agnostic
++	const path = "/etc/sops/audit.yaml"
++	confBytes, err := os.ReadFile(path)
++	if os.IsNotExist(err) {
++		return nil
++	}
++	if err != nil {
++		return fmt.Errorf("read SOPS audit configuration: %w", err)
++	}
++	var conf struct {
++		Backends struct {
++			Postgres []struct {
++				ConnStr string `yaml:"connection_string"`
++			} `yaml:"postgres"`
++		} `yaml:"backends"`
++	}
++	if err := yaml.Unmarshal(confBytes, &conf); err != nil {
++		return fmt.Errorf("invalid SOPS audit configuration in %s", path)
++	}
++	for i, pgConf := range conf.Backends.Postgres {
++		auditor, err := audit.NewPostgresAuditor(pgConf.ConnStr)
++		if err != nil {
++			// Do not expose connection strings or credentials in startup errors.
++			return fmt.Errorf("could not connect to SOPS audit database %d configured in %s", i+1, path)
++		}
++		audit.Register(auditor)
++	}
++	return nil
++}
+diff --git a/cmd/sops/main.go b/cmd/sops/main.go
+--- a/cmd/sops/main.go
++++ b/cmd/sops/main.go
+@@ -22,7 +22,6 @@ import (
+ 	"github.com/getsops/sops/v3"
+ 	"github.com/getsops/sops/v3/aes"
+ 	"github.com/getsops/sops/v3/age"
+-	_ "github.com/getsops/sops/v3/audit"
+ 	"github.com/getsops/sops/v3/azkv"
+ 	"github.com/getsops/sops/v3/cmd/sops/codes"
+ 	"github.com/getsops/sops/v3/cmd/sops/common"
+@@ -75,6 +74,9 @@ func warnMoreThanOnePositionalArgument(c *cli.Context) {
+ }
+ 
+ func main() {
++	if err := configureAudit(); err != nil {
++		log.Fatal(err)
++	}
+ 	cli.VersionPrinter = version.PrintVersion
+ 	app := cli.NewApp()
+ 
