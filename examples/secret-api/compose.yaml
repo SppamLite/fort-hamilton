@@ -1,5 +1,6 @@
 services:
   api:
+    container_name: fort-secret-api
     image: localhost/fort-secret-api:demo
     pull_policy: never
     ports:

@@ -29,7 +29,9 @@ make image
 
 Use `fort up` instead if the binary is on `PATH`. `make image` builds `localhost/fort-secret-api:demo` from a static Linux binary and `scratch`; it pulls no base image. Compose only uses that pre-built image. At the confirmation prompt, type `y` and press Enter, then enter `@demo.agekey` or paste the demo key above at the hidden unlock prompt. Note the `fort-…` project name Fort prints; you’ll use it for cleanup.
 
-The host port is `8080` on `127.0.0.1`. If that port is busy, edit the **host** port in [`compose.yaml`](compose.yaml) (for example, `127.0.0.1:8081:8080`) and update the curl URLs below.
+In Podman Desktop, the container appears as `fort-secret-api`. Its parent pod still uses Fort’s generated project name. If you already launched this example before it had a fixed name, identify the old container using the project label in [Clean up](#clean-up), then run `podman rename OLD_CONTAINER_ID fort-secret-api` once before the next `fort up`. No image rebuild is needed.
+
+The host port is `8080` on `127.0.0.1`. If that port is busy, edit the **host** port in [`compose.yaml`](compose.yaml) (for example, `127.0.0.1:8081:8080`) and update the curl URLs below. To run another copy in the same Podman store, give it a different `container_name` and host port.
 
 ```sh
 curl -i http://127.0.0.1:8080/healthz
