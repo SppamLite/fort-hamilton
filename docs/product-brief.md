@@ -6,9 +6,9 @@ This brief defines the intended product and its design constraints, not the stat
 
 ## Purpose
 
-Fort is for applications that read configuration from environment variables. It doesn’t depend on a particular application language or framework. It manages the same kind of key–value pairs you’d keep in a `.env` file, but stores them as encrypted SOPS JSON rather than dotenv.
+Fort is for applications that read configuration from environment variables or mounted secret files. It doesn’t depend on a particular application language or framework. It manages the same kind of key–value pairs you’d keep in a `.env` file, but stores them as encrypted SOPS JSON rather than dotenv.
 
-The intended workflow is to edit a collection of environment variables, save it as standard SOPS-encrypted JSON, then open the project on another machine and unlock it with an authorized age private key. From there, Fort will be able to start the project’s Compose services. The same encrypted file should work with the official SOPS CLI for the supported subset.
+The intended workflow is to edit a collection of environment variables, save it as standard SOPS-encrypted JSON, then open the project on another machine and unlock it with an authorized age private key. From there, `fort up` starts the project’s Compose services with only the secrets they opt into. The same encrypted file should work with the official SOPS CLI for the supported subset.
 
 Fort is local-first: no telemetry, cloud account, remote secret storage, daemon, or systemd dependency. It ships as one executable with age and SOPS built in. Container operations target Podman with `podman-compose` as its provider, but editing secrets must not require either.
 
@@ -16,7 +16,7 @@ Fort is local-first: no telemetry, cloud account, remote secret storage, daemon,
 
 1. On the Debian stable server, pull the trusted prebuilt image with Cockpit or Podman. Pull and launch as the same rootless Linux user: Podman image and secret stores are separate per user and from rootful Podman. Fort should fail if the selected image is missing instead of building or pulling it implicitly.
 2. Copy the trusted `compose.yaml` and one encrypted file (`*.sops.json` or `sops.json`) to a dedicated project directory on the server. Keep the age identity separate; do not put it in the project or on the command line.
-3. In an interactive server terminal, change to the project directory and run `fort up`. Review and confirm the files, then paste the masked age key or enter a visible recovery-file path prefixed with `@`. Use `Ctrl+R` to reveal or hide the input. Fort stages only the values the services opt in to and starts the stack detached through `podman-compose`.
+3. In an interactive server terminal, change to the project directory and run `fort up`. Review and confirm the files, then paste the age key (hidden by default) or enter a visible recovery-file path prefixed with `@`. Use `Ctrl+R` to reveal or hide the input. Fort stages only the values the services opt in to and starts the stack detached through `podman-compose`.
 
 The CLI workflow is verified locally on Fedora; the Debian deployment target still needs verification. Cockpit is optional and is not part of Fort’s runtime boundary.
 
@@ -33,19 +33,19 @@ Compose definitions [opt in to individual keys](compose-secrets.md). Fort uses e
 
 Use Go with Charm’s Bubble Tea, Bubbles, and Lip Gloss. Keep the UI keyboard-first, with a dark charcoal base, purple accents, and semantic green, amber, and red. Pair color with text or symbols. Use the existing [TUI styles](../internal/tui/view.go) as the reference; preserve readable spacing and clear focus on small terminals and after resize.
 
-Keep values and pasted private keys masked by default. Let users reveal them explicitly to check what they entered, only in the active alternate-screen view. Handle paste and horizontal navigation without echoing the input in errors. Consistent shortcuts matter more than adding new controls: `Ctrl+R` reveals, `Ctrl+S` saves, and `Esc` backs out or cancels.
+Keep values and pasted private keys masked by default. Recovery-file paths are visible as typed; the `fort up` prompt recognizes them by the `@` prefix. Let users reveal hidden inputs explicitly, only in the active alternate-screen view. Handle paste and horizontal navigation without echoing the input in errors. Consistent shortcuts matter more than adding new controls: `Ctrl+R` reveals, `Ctrl+S` saves, and `Esc` backs out or cancels.
 
 ## Architecture
 
 | Boundary | Responsibility |
 | --- | --- |
-| [`cmd/fort`](../cmd/fort) | Parse CLI arguments and wire the TUI, store, and project discovery. |
-| [`internal/tui`](../internal/tui) | Views, keyboard handling, and UI state. Side effects run in Bubble Tea commands that report typed messages. |
+| [`cmd/fort`](../cmd/fort) | Parse CLI arguments and wire discovery, the store, and interactive `fort up`. |
+| [`internal/tui`](../internal/tui) | Editor and project home, plus the standalone `fort up` unlock prompt. Owns views, keyboard handling, and UI state. |
 | [`internal/app`](../internal/app) | Editor use cases and session lifecycle, testable without a terminal. |
 | [`internal/secrets`](../internal/secrets) | Flat string document validation and encrypted file storage. |
 | [`internal/secrets/sops`](../internal/secrets/sops) | SOPS adapter and supported format/policy checks. Keep upstream types at this boundary. |
 | [`internal/identity`](../internal/identity) | Native age identities and explicit recovery-file handling. |
-| [`internal/project`](../internal/project) | Project discovery, the opt-in provider probe, and Compose operations over subprocesses. `podman-compose`, not Fort, interprets the Compose file and orchestrates services. |
+| [`internal/project`](../internal/project) | Project discovery, the opt-in provider probe, and Compose operations over subprocesses. Fort validates and rewrites the opt-in secret references in memory; `podman-compose` interprets the resulting Compose definition and orchestrates services. |
 
 Use the official `filippo.io/age` and `github.com/getsops/sops/v3` packages rather than reimplementing formats or cryptography. Only SOPS’s decryption package has a stable API; pin and review the dependency used for editing and verify interoperability in both directions. See [the SOPS patch](../README.md#the-sops-patch) for the current build constraint.
 
@@ -63,7 +63,7 @@ Fort is an encrypted configuration editor and launcher, **not** a runtime vault.
 
 - Keep the canonical document in authenticated SOPS ciphertext. Write ciphertext to a restricted temporary file in the same directory, sync it, and replace atomically; check for concurrent changes. The [README](../README.md#compatibility-and-recovery) documents the storage and SOPS integrity limits.
 - Reject unsupported nested data, non-string values, backends, key groups or thresholds, and selective-encryption policies instead of flattening them or weakening encryption. Preserve recipient policy on normal saves. Fail closed on decryption, integrity, or validation errors.
-- Do not write plaintext temporary files for ordinary editing or launch. Do not put keys or values in argv, logs, errors, crash reports, or telemetry. Never persist pasted keys. Clear unlocked state on exit, lock, or cancellation and minimize plaintext lifetime; do not promise memory zeroization in Go. Screen sharing or recording can still capture an explicitly revealed field.
+- Do not write decrypted secret values to temporary files for ordinary editing or launch. Do not put keys or values in argv, logs, errors, crash reports, or telemetry. Never persist pasted keys. Clear unlocked state on exit, lock, or cancellation and minimize plaintext lifetime; do not promise memory zeroization in Go. Screen sharing or recording can still capture an explicitly revealed field.
 - Run subprocesses with `exec.CommandContext`, explicit argv, and an allowlist of necessary inherited runtime settings. Never pass the age identity to Podman or its descendants, or decrypted values to the provider’s environment. Prevent project values from overriding runtime controls such as `PATH`, `LD_PRELOAD`, `SOPS_AGE_KEY`, `CONTAINER_HOST`, `DOCKER_HOST`, and `COMPOSE_FILE`. Verify the handoff and secret lifecycle before supporting another provider version.
 - Do not log raw provider output, rendered Compose configuration, or process environments. Use sanitized diagnostics, support rootless Podman, and never auto-elevate or invoke `sudo`. Make users aware when they are about to run Compose definitions that can grant host access.
 - Ordinary Compose environment interpolation of decrypted values stays disabled while it leaks into argv. For native Podman secrets, stream values to `podman secret create <name> -` and pass names only to Compose. Podman’s default runtime secret store is access-controlled, not encrypted. A value exposed to a container may be read by authorized processes; unlocking gates Fort’s decryption, not future restarts. Follow the [ownership, replacement, and cleanup rules](compose-secrets.md); never overwrite or delete an unrelated user secret.

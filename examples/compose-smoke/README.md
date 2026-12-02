@@ -10,7 +10,7 @@ From the repository root:
 make test-compose-argv
 ```
 
-This opt-in check uses `podman-compose` from `PATH` and gives it a stub Podman executable. It checks the arguments the provider sends to the stub; it does not call the real Podman, pull an image, or run the checker container. `podman-compose` 1.6.0 is expected to **fail** for both environment entries. A passing result only covers the recorded arguments; it is not proof that the values reach a real container or that Fort’s Launch is supported.
+This opt-in check uses `podman-compose` from `PATH` and gives it a stub Podman executable. It checks the arguments the provider sends to the stub; it does not call the real Podman, pull an image, or run the checker container. `podman-compose` 1.6.0 is expected to **fail** for both environment entries. A passing result only covers the recorded arguments; it is not proof of delivery to a real container. Fort’s launcher does not use these environment forms for SOPS values.
 
 ## Run the container with dummy values
 
@@ -31,4 +31,4 @@ This runs the fixture directly, not through Fort. It may pull the BusyBox image 
 )
 ```
 
-Expect `PASS` and exit status 0. This direct run tests delivery to the container, **not** whether the provider avoids putting the dummy values in argv. Never substitute real secrets. Fort’s encrypted Launch stays disabled until the provider checks and rootless launch verification are complete.
+Expect `PASS` and exit status 0. This direct run tests delivery to the container, **not** whether the provider avoids putting the dummy values in argv. Never substitute real secrets. `fort up` supports encrypted launch through [native Podman secrets](../../docs/compose-secrets.md), not this interpolation path.

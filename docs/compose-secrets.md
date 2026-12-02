@@ -23,9 +23,14 @@ Use long-form service entries with a literal `source` and `target` for Fort-mana
 
 This launch mode supports a single YAML document (up to 2 MiB) with literal, unique mapping keys. It does not support YAML anchors, aliases, merge keys, custom tags, Compose `include` or `extends`, service profiles, or builds. All image names must be literal. Fort checks that all images are already in the local rootless Podman store and disables pulling and building. Use trusted Compose files: services can still grant host access. The supported provider is `podman-compose` 1.6.0, verified locally with Podman 6.2.1; there is no Docker Compose fallback. Pass the original Compose file to Fort, not directly to the provider.
 
+## Launch
+
+From the directory containing `compose.yaml` and exactly one `*.sops.json` (or `sops.json`), run `fort up`. Review and confirm the files, then enter a visible `@/path/to/recovery.agekey` or paste the private age key. Pasted keys start hidden; `Ctrl+R` toggles visibility, and `Esc` cancels the unlock. Services start detached. For a runnable example, see [Secret API](../examples/secret-api/).
+
 ## Naming and replacement
 
 - The canonical Compose file path determines the scope and an explicit `fort-…` Compose project name. A symlink to the same file uses the same scope; moving or renaming it creates a different stack. Fort does not adopt a stack started outside that name. A directory lock prevents concurrent Fort launches against the same Compose directory.
+- An explicit Compose `container_name` changes the displayed container name, not Fort’s project or secret scope. The name must be unique in the local Podman store. See the [Secret API example](../examples/secret-api/#build-and-run) for migrating an already-named container.
 - Every attempt stages a fresh random generation. Fort assigns a Podman name of the form `<project>-<generation>-<slot>` to each selected alias and labels the secret with the scope and generation. It never uses Podman `--replace` or `--ignore` on create. A conflict fails staging rather than adopting or overwriting an existing secret.
 - Only `podman secret create … -` reads decrypted bytes, via stdin. Fort sends a rewritten Compose definition to the provider via stdin; it contains generated external names and container targets, not SOPS values. Relative paths are resolved from the canonical Compose file’s directory. Fort supplies a filtered runtime environment and disables implicit `.env` loading.
 - New references make `podman-compose` recreate affected containers. This can interrupt service. A successful command means Compose exited successfully, not that services are healthy. Podman’s default secret store is access-controlled, not encrypted; existing containers can restart without Fort or the age identity.

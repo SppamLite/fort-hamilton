@@ -20,7 +20,7 @@ AGE-SECRET-KEY-16JLAVLV35C84L3LQAV89KPM9LS4L6M0EAN8JT6MLQ9XT59Q30M5SJDKYRP
 
 ## Build and run
 
-From `examples/secret-api/`, use Go 1.27.4 or newer, Make, a working local rootless Podman, the Fort-supported `podman-compose` provider, and a built Fort binary. Build and launch as the same rootless user:
+From `examples/secret-api/`, use Go 1.27.4 or newer, Make, a working local rootless Podman, `podman-compose` 1.6.0, and a [built Fort binary](../../README.md#build-from-source). Build and launch as the same rootless user:
 
 ```sh
 make image
@@ -29,7 +29,7 @@ make image
 
 Use `fort up` instead if the binary is on `PATH`. `make image` builds `localhost/fort-secret-api:demo` from a static Linux binary and `scratch`; it pulls no base image. Compose only uses that pre-built image. At the confirmation prompt, type `y` and press Enter, then enter `@demo.agekey` or paste the demo key above at the unlock prompt. The recovery-file path is visible as you type; press `Ctrl+R` if you want to check a pasted key. Note the `fort-…` project name Fort prints; you’ll use it for cleanup.
 
-In Podman Desktop, the container appears as `fort-secret-api`. Its parent pod still uses Fort’s generated project name. If you already launched this example before it had a fixed name, identify the old container using the project label in [Clean up](#clean-up), then run `podman rename OLD_CONTAINER_ID fort-secret-api` once before the next `fort up`. No image rebuild is needed.
+In Podman Desktop, the container appears as `fort-secret-api`. Its parent pod uses `pod_<project>`, where `<project>` is Fort’s generated project name. If you already launched this example before it had a fixed name, identify the old container using the project label in [Clean up](#clean-up), then run `podman rename OLD_CONTAINER_ID fort-secret-api` once before the next `fort up`. No image rebuild is needed.
 
 The host port is `8080` on `127.0.0.1`. If that port is busy, edit the **host** port in [`compose.yaml`](compose.yaml) (for example, `127.0.0.1:8081:8080`) and update the curl URLs below. To run another copy in the same Podman store, give it a different `container_name` and host port.
 
@@ -45,7 +45,7 @@ curl -i -H 'Authorization: Bearer not-a-real-token' http://127.0.0.1:8080/api/me
 # 200 OK, {"message":"Hello from Fort!"}
 ```
 
-In Podman Desktop’s **Logs** tab, you’ll see when the API starts and stops, plus the route and status for health checks and message requests. The startup log shows `demo_api_token=not-a-real-token` only when the mounted token matches the original public demo value. It always shows a `token_fingerprint` (the first 16 hex characters of its SHA-256 hash), so you can cross-check a rotated demo token without logging its value. The API never logs request headers or query strings.
+In Podman Desktop’s **Logs** tab (or with `podman logs fort-secret-api`), you’ll see when the API starts and stops, plus the route and status for health checks and message requests. The startup log shows `demo_api_token=not-a-real-token` only when the mounted token matches the original public demo value. It always shows a `token_fingerprint` (the first 16 hex characters of its SHA-256 hash), so you can cross-check a rotated demo token without logging its value. The API never logs request headers or query strings.
 
 ```sh
 # Compare this output to token_fingerprint after rotating to this dummy value.
@@ -85,6 +85,6 @@ podman secret inspect "$secret_id"
 podman secret rm "$secret_id"
 ```
 
-If Compose created a network, list it with `podman network ls --filter "label=io.podman.compose.project=$project"` and remove the listed project network by name with `podman network rm`.
+If the demo’s pod is still present, confirm it is empty with `podman pod inspect "pod_$project"`, then remove it with `podman pod rm "pod_$project"`. If Compose created a network, list it with `podman network ls --filter "label=io.podman.compose.project=$project"` and remove the listed project network by name with `podman network rm`.
 
 The image can be reused; remove it with `podman image rm localhost/fort-secret-api:demo` if you no longer need it.

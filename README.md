@@ -46,7 +46,7 @@ Use `make build` rather than plain `go build`; Fort requires a [small patch to i
 
 - [Secrets demo](examples/secrets/): edit dummy SOPS data in Fort or decrypt it with the official SOPS CLI. The example’s private key is intentionally public; never use it for real secrets.
 - [Podman Compose smoke fixture](examples/compose-smoke/): check a provider for argument leaks without starting containers.
-- [Secret API](examples/secret-api/): build and launch a small Go web service with a mounted SOPS token. Try a public health check, a protected endpoint, and token rotation with dummy credentials.
+- [Secret API](examples/secret-api/): build and launch a small Go web service with a mounted SOPS token. The example includes its own public demo recovery file. Try a health check, a protected endpoint, and token rotation.
 - [Podman runtime secrets smoke tests](examples/podman-secrets-smoke/): exercise `fort up`, rotation, and cleanup with a pre-pulled BusyBox image and dummy values.
 
 ## One directory per project
@@ -88,14 +88,13 @@ For multiline values, paste the text as-is, or type `\n` for a newline.
 
 ### Check Podman Compose
 
-
 [`podman compose`](https://docs.podman.io/en/latest/markdown/podman-compose.1.html) delegates to a separate provider. Install `podman-compose` if your Podman package does not include it. Press `r` to refresh discovery and check it. Fort runs `podman compose version` from outside the project with `podman-compose` explicitly selected; it never starts containers or falls back to Docker Compose. Neither package is needed to edit secrets.
 
 The TUI check only reports provider availability. Use `fort up` to launch. Fort does not pass decrypted values into ordinary Compose interpolation, which can expose them in subprocess arguments.
 
 ## The CLI
 
-Create an empty encrypted `sops.json` without opening the TUI:
+Create an empty encrypted file without opening the TUI. Choose one of these commands per project directory:
 
 ```sh
 # Generate a new age key pair and save the private recovery key.
@@ -116,7 +115,7 @@ cd projects/bath-beach
 fort up
 ```
 
-Review the discovered files and confirm. At the unlock prompt, type `@/path/to/project.agekey` to see the recovery-file path as you enter it, or paste your private age key. Keys start hidden; press `Ctrl+R` to reveal or hide the input. Fort does not save the input.
+Review the discovered files and confirm. At the unlock prompt, type `@/path/to/project.agekey` to see the recovery-file path as you enter it, or paste your private age key. Keys start hidden; press `Ctrl+R` to reveal or hide the input, `Enter` to unlock, or `Esc` to cancel. Fort does not save the input. Revealed text stays in the temporary terminal view, but can still appear in screen recordings.
 
 Services always start detached; `-d` is no longer needed. Launch targets local rootless Podman with `podman-compose` 1.6.0 and images that have already been built or pulled. It can recreate containers; it does not check application health. Podman keeps runtime secrets in its access-controlled, unencrypted store so containers can restart without the age identity.
 
@@ -140,7 +139,7 @@ by default. Put that directory on `PATH` or set `GOLANGCI_LINT` to the executabl
 | `make fmt` | Applies the configured `gofumpt` and `goimports` formatters |
 | `make test-interop` | Interoperability in both directions, including decryption of the committed demo; requires the official `sops` CLI on `PATH` |
 | `make test-compose-argv` | Opt-in check of `podman-compose` with a stub Podman; fails if dummy values reach Podman’s argv (including on `podman-compose` 1.6.0) |
-| `make test-fort-up` | Builds Fort and smoke-tests launch, rotation, and cleanup with rootless Podman; requires `podman-compose` 1.6.0, Python, `sops`, and pre-pulled BusyBox |
+| `make test-fort-up` | [Smoke-tests discovery, unlock, launch, and rotation](examples/podman-secrets-smoke/); requires rootless Podman, `podman-compose` 1.6.0, Python 3, `sops`, and pre-pulled BusyBox |
 | `make test-sops-patch` | Audit isolation and interoperability; requires `bwrap` with mount and network namespace support |
 | `make vuln` | Vulnerability scan; requires `govulncheck` on `PATH` |
 
@@ -154,6 +153,7 @@ If `/etc/sops/audit.yaml` exists, `make test` and `make test-interop` refuse to 
 
 ## Project docs
 
+- [Compose secrets guide](docs/compose-secrets.md) — opt-in syntax, runtime secret ownership, and cleanup.
 - [Roadmap and session handoff](docs/roadmap.md) — what’s implemented and what to pick up next.
 - [Release process](docs/releases.md) — how tags build and publish downloads.
 - [Product and implementation brief](docs/product-brief.md) — project scope, architecture, and security decisions.
