@@ -75,7 +75,7 @@ Fort looks for `compose.yaml`, `compose.yml`, `docker-compose.yaml`, or `docker-
 
 [`podman compose`](https://docs.podman.io/en/latest/markdown/podman-compose.1.html) delegates to a separate provider. Install `podman-compose` if your Podman package does not include it. Press `r` to refresh discovery and check it. Fort runs `podman compose version` from outside the project with `podman-compose` explicitly selected; it never starts containers or falls back to Docker Compose. Neither package is needed to edit secrets.
 
-Encrypted Launch remains disabled even when the check succeeds: `podman-compose` 1.6.0 can pass resolved values as subprocess arguments. Fort won’t enable it until a supported provider path keeps decrypted values out of command lines.
+Encrypted Launch remains disabled even when the check succeeds: `podman-compose` 1.6.0 can pass resolved values as subprocess arguments. Fort won’t enable it until a supported provider path keeps decrypted values out of command lines. The [roadmap](docs/roadmap.md#next-product-milestone-safe-podman-compose-launch) describes the verification needed before Launch can be enabled.
 
 ## The CLI
 

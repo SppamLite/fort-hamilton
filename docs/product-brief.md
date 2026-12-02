@@ -45,11 +45,17 @@ Keep values and pasted private keys masked by default. Let users reveal them exp
 | [`internal/secrets`](../internal/secrets) | Flat string document validation and encrypted file storage. |
 | [`internal/secrets/sops`](../internal/secrets/sops) | SOPS adapter and supported format/policy checks. Keep upstream types at this boundary. |
 | [`internal/identity`](../internal/identity) | Native age identities and explicit recovery-file handling. |
-| [`internal/project`](../internal/project) | Project discovery, the opt-in provider probe, and Compose operations over subprocesses. No direct Podman API client or custom orchestration engine. |
+| [`internal/project`](../internal/project) | Project discovery, the opt-in provider probe, and Compose operations over subprocesses. `podman-compose`, not Fort, interprets the Compose file and orchestrates services. |
 
 Use the official `filippo.io/age` and `github.com/getsops/sops/v3` packages rather than reimplementing formats or cryptography. Only SOPS’s decryption package has a stable API; pin and review the dependency used for editing and verify interoperability in both directions. See [the SOPS patch](../README.md#the-sops-patch) for the current build constraint.
 
 Pass the identity directly to the adapter without changing process-wide environment variables. If a future upstream API cannot avoid process-wide configuration, use a private helper subprocess of the same binary with a narrowly scoped environment, not an external encryption tool.
+
+### Podman integration decision
+
+For v0.1, use the local Podman CLI with `podman-compose`. Do not add Docker Compose, the Podman Go bindings, or a Podman API socket requirement. The [official Go bindings](https://pkg.go.dev/go.podman.io/podman/v6/pkg/bindings) are a client for the Podman API service; they do not interpret Compose files or change how `podman-compose` passes values to Podman.
+
+Revisit the bindings only when a specific direct operation benefits from typed API access, such as inspecting known project containers or managing mounted Podman secrets. Keep any local rootless socket requirement scoped to that feature. Editing secrets must remain independent of Podman and its API service.
 
 ## Security contract
 

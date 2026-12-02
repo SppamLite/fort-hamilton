@@ -20,10 +20,13 @@ Local baseline: `make check`, `make test-interop`, and `make build` passed. The 
 
 ## Next product milestone: safe Podman Compose Launch
 
-- [ ] Verify a `podman-compose` path that keeps resolved values out of **every** subprocess argument. Version 1.6.0 puts `KEY=value` in Podman arguments for both explicit and name-only service environment entries. Fort's own argument filtering does not prevent that. Do not use Docker Compose as a prerelease fallback.
-- [ ] Add a regression test with the real provider and dummy values, inspect the Podman arguments it generates, and smoke-test a rootless launch before connecting the existing confirmation and unlock flow.
+**Start here: add a provider compatibility test, not another launcher.** The existing tests use fakes and verify only what Fort sends to the provider. `podman-compose` 1.6.0 puts resolved values in Podman’s argv for both `${VAR}` mappings and name-only service environment entries. Fort’s argument filtering can’t prevent that.
 
-Then implement **Status** and **Stop** over the same provider boundary. Prefer operations that don’t need an identity. If the provider requires secrets for Compose interpolation, explain why before asking for the key. Never request volume deletion or forced removal by default.
+1. **Reproduce the blocker.** Run the real `podman-compose` against a disposable Compose fixture and a stub Podman executable that records argv. Use distinct dummy values for an explicit `${VAR}` mapping and a name-only entry. Record the provider version and confirm that the current provider fails the no-secrets-in-argv check. This step must not start containers.
+2. **Verify a supported path.** Run the same check against a candidate `podman-compose` version or upstream fix. Pass only if no dummy value appears in any captured subprocess arguments. If no candidate passes, leave Launch disabled and track the provider fix. No Docker Compose fallback or Podman Go bindings for v0.1; see the [integration decision](product-brief.md#podman-integration-decision).
+3. **Smoke-test before enabling Launch.** With the verified provider, run a disposable rootless stack and check that the expected dummy values reach the service without the age identity, ambient secrets, or the default `.env`. Confirm cancellation stops the delegated process, then wire up the existing confirmation and one-shot unlock flow. Document exactly which provider versions were verified.
+
+After Launch, implement **Status** and **Stop** over the same provider boundary. Prefer operations that don’t need an identity. If the provider requires secrets for Compose interpolation, explain why before asking for the key. Never request volume deletion or forced removal by default.
 
 ## Release prep
 
