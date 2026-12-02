@@ -1,11 +1,15 @@
 package main
 
 import (
+	"bytes"
 	"crypto/sha256"
+	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -44,7 +48,8 @@ func TestReadToken(t *testing.T) {
 }
 
 func TestRoutes(t *testing.T) {
-	handler := newHandler(sha256.Sum256([]byte("unit-test-token")))
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	handler := newHandler(sha256.Sum256([]byte("unit-test-token")), logger)
 	const (
 		health  = "/healthz"
 		message = "/api/message"
@@ -83,5 +88,36 @@ func TestRoutes(t *testing.T) {
 				t.Error("protected response must not be cached")
 			}
 		})
+	}
+}
+
+func TestRequestLogsUseOnlyKnownRoutesAndStatus(t *testing.T) {
+	var logs bytes.Buffer
+	logger := slog.New(slog.NewTextHandler(&logs, nil))
+	handler := newHandler(sha256.Sum256([]byte("unit-test-token")), logger)
+	for _, tc := range []struct {
+		path, auth, want string
+	}{
+		{"/healthz", "", "route=/healthz status=200"},
+		{"/api/message", "Bearer unit-test-token", "route=/api/message status=200"},
+		{"/api/message", "Bearer invalid-test-token", "route=/api/message status=401"},
+		{"/unknown-path-value", "Bearer unit-test-token", ""},
+	} {
+		logs.Reset()
+		r := httptest.NewRequest(http.MethodGet, tc.path+"?q=query-value", nil)
+		r.Header.Set("Authorization", tc.auth)
+		r.Header.Set("X-Example", "header-value")
+		handler.ServeHTTP(httptest.NewRecorder(), r)
+		got := logs.String()
+		if tc.want != "" && !strings.Contains(got, tc.want) {
+			t.Errorf("missing request log fields %q", tc.want)
+		} else if tc.want == "" && got != "" {
+			t.Error("an unknown route should not be logged")
+		}
+		for _, private := range []string{"unit-test-token", "invalid-test-token", "query-value", "header-value", "unknown-path-value"} {
+			if strings.Contains(got, private) {
+				t.Error("request input reached the log")
+			}
+		}
 	}
 }

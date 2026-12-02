@@ -2,7 +2,21 @@
 
 A small Go HTTP service with one public route and one route that requires a bearer token. Fort mounts the `API_TOKEN` entry from [`sandbox.sops.json`](sandbox.sops.json) at `/run/secrets/api-token`. The service reads it once, at startup; it never logs it or includes it in a response.
 
-**Public demo only.** The committed [`../secrets/demo.agekey`](../secrets/demo.agekey) can decrypt this fixture, and the initial token is `not-a-real-token`. Do not put real credentials in this sample, or reuse the demo recipient for real secrets. The sample serves plain HTTP on a loopback-only published port.
+The sample serves plain HTTP on a loopback-only published port.
+
+## Demo credentials
+
+**Public demo only.** Anyone can decrypt this fixture. Never put real credentials in this sample or use its age key or recipient for real secrets.
+
+- Initial `API_TOKEN`: `not-a-real-token`
+- Recovery file: [`demo.agekey`](demo.agekey), in this directory
+- Public age recipient: `age160c0nmtp5hhpqjem63aadulu9f2cuw57g00lgd0e7y7rr7fwru4sf45ur3`
+
+To unlock by pasting rather than using the recovery file, copy this **public demo private key** into Fort’s hidden prompt:
+
+```text
+AGE-SECRET-KEY-16JLAVLV35C84L3LQAV89KPM9LS4L6M0EAN8JT6MLQ9XT59Q30M5SJDKYRP
+```
 
 ## Build and run
 
@@ -13,7 +27,7 @@ make image
 ../../fort up
 ```
 
-Use `fort up` instead if the binary is on `PATH`. `make image` builds `localhost/fort-secret-api:demo` from a static Linux binary and `scratch`; it pulls no base image. Compose only uses that pre-built image. At the confirmation prompt, type `y` and press Enter, then enter `@../secrets/demo.agekey` at the hidden unlock prompt. Note the `fort-…` project name Fort prints; you’ll use it for cleanup.
+Use `fort up` instead if the binary is on `PATH`. `make image` builds `localhost/fort-secret-api:demo` from a static Linux binary and `scratch`; it pulls no base image. Compose only uses that pre-built image. At the confirmation prompt, type `y` and press Enter, then enter `@demo.agekey` or paste the demo key above at the hidden unlock prompt. Note the `fort-…` project name Fort prints; you’ll use it for cleanup.
 
 The host port is `8080` on `127.0.0.1`. If that port is busy, edit the **host** port in [`compose.yaml`](compose.yaml) (for example, `127.0.0.1:8081:8080`) and update the curl URLs below.
 
@@ -29,11 +43,13 @@ curl -i -H 'Authorization: Bearer not-a-real-token' http://127.0.0.1:8080/api/me
 # 200 OK, {"message":"Hello from Fort!"}
 ```
 
-Run `go test ./...` from this directory to test token loading and HTTP behavior without Podman.
+In Podman Desktop’s **Logs** tab, you’ll see when the API starts and stops, plus the route and status for health checks and message requests. The API does not log tokens, headers, or query strings. To update a running demo after changing the Go code, run `make image` and then `../../fort up` again to recreate the container.
+
+Run `go test ./...` from this directory to test token loading, HTTP behavior, and log redaction without Podman.
 
 ## Rotate the token
 
-1. Run `../../fort` (or `fort`) from this directory. Select **Edit secrets** to open `sandbox.sops.json` and unlock it with the public demo recovery file `../secrets/demo.agekey` (`Ctrl+O` at the editor’s unlock prompt).
+1. Run `../../fort` (or `fort`) from this directory. Select **Edit secrets** to open `sandbox.sops.json` and unlock it with the local `demo.agekey` file (`Ctrl+O` at the editor’s unlock prompt).
 2. Select `API_TOKEN`, press Enter, give it another nonempty dummy token such as `another-demo-token`, and save with `Ctrl+S`. Exit the editor.
 3. Run `../../fort up` again and confirm and unlock as before. Fort stages a new secret and recreates the service, so expect a brief interruption. Once `/healthz` responds again, the original token should get `401`; the new token should get `200`. No image rebuild is needed.
 
