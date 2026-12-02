@@ -12,6 +12,14 @@ The intended workflow is to edit a collection of environment variables, save it 
 
 Fort is local-first: no telemetry, cloud account, remote secret storage, daemon, or systemd dependency. It ships as one executable with age and SOPS built in. Container operations target Podman with `podman-compose` as its provider, but editing secrets must not require either.
 
+### Home-server deployment target
+
+1. On the Debian stable server, pull the trusted prebuilt image with Cockpit or Podman. Pull and launch as the same rootless Linux user: Podman image and secret stores are separate per user and from rootful Podman. Fort should fail if the selected image is missing instead of building or pulling it implicitly.
+2. Copy the trusted Compose definition and encrypted `sops.json` from development to the server. Keep the age identity separate; do not put it in the project or on the command line.
+3. In an interactive server terminal, run the planned `fort up -d` command. Review the project and Compose paths, then unlock with a masked age prompt. `-d` detaches the services; it does not bypass confirmation or unlock. Fort stages only the values the services opt in to and starts the stack through `podman-compose`.
+
+This is a target workflow, not a shipped command. Cockpit is optional and is not part of Fort’s runtime boundary.
+
 ## Product scope
 
 - **Project home:** Show the current project, selected encrypted and Compose files, Podman availability, and provider status. Discover `sops.json` and conventional Compose filenames, with explicit path overrides. Checking provider availability must not start containers.
@@ -19,15 +27,7 @@ Fort is local-first: no telemetry, cloud account, remote secret storage, daemon,
 - **Identities:** Generate native age X25519 key pairs, accept a pasted private key or a recovery file to unlock, and derive a public recipient from a private key. Support one or more public recipients for new documents. Private key export requires an explicit action and recovery guidance; losing all authorized identities makes recovery impossible. Ordinary edits must not rotate recipients. Future rotation must explain that removing a recipient does not revoke access to historical ciphertext.
 - **Compose:** Select `podman-compose` explicitly, without relying on Podman's default provider order. Confirm the project and operation before running it. For Launch, suppress implicit `.env` loading, show sanitized progress, and distinguish a successful launch from application health. Status and Stop should work without unlocking where the provider allows it. No forced removal or volume deletion by default.
 
-Compose definitions opt in to individual variables, for example:
-
-```yaml
-services:
-  app:
-    image: example/app:1.0.0
-    environment:
-      DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is required}
-```
+Compose definitions must opt in to individual values. The [Podman runtime secrets experiment](../examples/podman-secrets-smoke/) uses external secret references instead of interpolating decrypted values in `environment:`. A mounted file suits apps that can read one; the `podman-compose`-specific `type: env` option is a candidate for prebuilt images that only read environment variables.
 
 ## Terminal design
 
@@ -64,9 +64,9 @@ Fort is an encrypted configuration editor and launcher, **not** a runtime vault.
 - Keep the canonical document in authenticated SOPS ciphertext. Write ciphertext to a restricted temporary file in the same directory, sync it, and replace atomically; check for concurrent changes. The [README](../README.md#compatibility-and-recovery) documents the storage and SOPS integrity limits.
 - Reject unsupported nested data, non-string values, backends, key groups or thresholds, and selective-encryption policies instead of flattening them or weakening encryption. Preserve recipient policy on normal saves. Fail closed on decryption, integrity, or validation errors.
 - Do not write plaintext temporary files for ordinary editing or launch. Do not put keys or values in argv, logs, errors, crash reports, or telemetry. Never persist pasted keys. Clear unlocked state on exit, lock, or cancellation and minimize plaintext lifetime; do not promise memory zeroization in Go. Screen sharing or recording can still capture an explicitly revealed field.
-- Run subprocesses with `exec.CommandContext`, explicit argv, and a deliberately constructed environment. Keep the private identity out of Podman and its descendants. Allow only necessary inherited runtime settings and validated project variables. Reject control variables such as `PATH`, `LD_PRELOAD`, `SOPS_AGE_KEY`, `CONTAINER_HOST`, `DOCKER_HOST`, and `COMPOSE_FILE`, and prevent project variables from overriding provider settings. Keep Launch disabled until the supported `podman-compose` path keeps resolved secrets out of subprocess arguments, including arguments passed to Podman by the provider.
+- Run subprocesses with `exec.CommandContext`, explicit argv, and an allowlist of necessary inherited runtime settings. Never pass the age identity to Podman or its descendants, or decrypted values to the provider’s environment. Prevent project values from overriding runtime controls such as `PATH`, `LD_PRELOAD`, `SOPS_AGE_KEY`, `CONTAINER_HOST`, `DOCKER_HOST`, and `COMPOSE_FILE`. Keep Launch disabled until the handoff and secret lifecycle are verified with the supported provider.
 - Do not log raw provider output, rendered Compose configuration, or process environments. Use sanitized diagnostics, support rootless Podman, and never auto-elevate or invoke `sudo`. Make users aware when they are about to run Compose definitions that can grant host access.
-- Environment injection is an MVP compatibility mode. Injected values can persist in container metadata and be visible to authorized inspection and processes. Unlocking gates Fort’s decryption, not future restarts of existing containers. Mounted Podman secrets are a future option, not a guarantee of encrypted storage.
+- Ordinary Compose environment interpolation of decrypted values stays disabled while it leaks into argv. For native Podman secrets, stream values to `podman secret create <name> -` and pass names only to Compose. Podman’s default runtime secret store is access-controlled, not encrypted. A value exposed to a container may be read by authorized processes; unlocking gates Fort’s decryption, not future restarts. Define secret ownership, replacement, and cleanup before shipping; never overwrite or delete an unrelated user secret.
 - Recommend protected private-key backups, keeping recovery files out of the project, and distinct files and identities for sandbox and production where appropriate. Use only dummy credentials in tests, examples, and screenshots.
 
 ## Distribution
@@ -77,7 +77,7 @@ Target Linux amd64 and arm64 first; consider macOS after testing. Aim for a CGO-
 
 Docker Engine, Docker Compose (including as a Podman provider), Kubernetes, cloud KMS, centralized secrets or team accounts, remote management, a daemon, structured YAML editing, custom cryptography, automatic private-key persistence, and deployment orchestration.
 
-Later candidates include dotenv import/export (never silently modify the source), explicit recipient rotation, mounted Podman secrets, profiles, more headless commands, and encrypted backups.
+Later candidates include dotenv import/export (never silently modify the source), explicit recipient rotation, profiles, more headless commands, and encrypted backups.
 
 ## References
 

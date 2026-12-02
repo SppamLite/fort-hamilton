@@ -1,0 +1,22 @@
+services:
+  check:
+    image: docker.io/library/busybox:1.38.0
+    pull_policy: never
+    container_name: fort-native-smoke-check
+    network_mode: none
+    working_dir: /fort-smoke
+    volumes:
+      - ./check.sh:/fort-smoke/check.sh:ro,Z
+    secrets:
+      - source: fort-native-smoke-file
+        target: app-token
+      - source: fort-native-smoke-env
+        type: env
+        target: FORT_SMOKE_TOKEN
+    command: ["/bin/sh", "./check.sh"]
+
+secrets:
+  fort-native-smoke-file:
+    external: true
+  fort-native-smoke-env:
+    external: true

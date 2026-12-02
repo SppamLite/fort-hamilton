@@ -45,7 +45,8 @@ Use `make build` rather than plain `go build`; Fort requires a [small patch to i
 ## Try the examples
 
 - [Secrets demo](examples/secrets/): edit dummy SOPS data in Fort or decrypt it with the official SOPS CLI. The example’s private key is intentionally public; never use it for real secrets.
-- [Podman Compose smoke fixture](examples/compose-smoke/): check a provider without starting containers, or run a small BusyBox checker directly with dummy values.
+- [Podman Compose smoke fixture](examples/compose-smoke/): check a provider for argument leaks without starting containers.
+- [Podman runtime secrets smoke test](examples/podman-secrets-smoke/): try mounted and environment secrets with a pre-pulled BusyBox image and dummy values. This experiment does not use Fort.
 
 ## The TUI
 
