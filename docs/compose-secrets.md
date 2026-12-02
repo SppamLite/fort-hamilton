@@ -33,7 +33,7 @@ This launch mode supports a single YAML document (up to 2 MiB) with literal, uni
 ## Cleanup and recovery
 
 - If staging fails or is canceled before Compose starts, Fort makes a bounded cleanup attempt for that generation, including a create interrupted before its result was known.
-- If Compose fails or is canceled once it may have started, Fort leaves the generation in place: some containers may have been created, replaced, or started. It does not attempt to roll back containers or delete their data. Fix the cause and rerun `fort up -d`.
+- If Compose fails or is canceled once it may have started, Fort leaves the generation in place: some containers may have been created, replaced, or started. It does not attempt to roll back containers or delete their data. Fix the cause and rerun `fort up`.
 - After a successful launch, Fort retains the current generation and prunes older owned secrets only if no container, including a stopped container or an orphan, has their generation label. Removal is by Podman secret ID, not name. Do not use Fort-generated names or labels outside Fort; they are private to this lifecycle. Cleanup failures are reported separately from launch success.
 - A hard crash may leave secrets behind. A later successful launch can prune unused generations. Until Fort supports stopping a stack, use the displayed project name to find its containers and secrets:
 

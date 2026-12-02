@@ -18,21 +18,23 @@ func TestHomeRequiresTerminal(t *testing.T) {
 	if code := run(nil, &stdout, &stderr); code != 1 || !strings.Contains(stderr.String(), "interactive terminal") {
 		t.Fatal("bare fort should explain why a redirected session cannot open the project home")
 	}
-	if code := run([]string{"--help"}, &stdout, &stderr); code != 0 || !strings.Contains(stdout.String(), "fort [--file PATH] [--compose PATH]") {
+	if code := run([]string{"--help"}, &stdout, &stderr); code != 0 || !strings.Contains(stdout.String(), "fort up\n") || strings.Contains(stdout.String(), "--compose") {
 		t.Fatal("help should remain available when stdout is redirected")
 	}
 }
 
-func TestUpRequiresDetachedModeAndInteractiveConfirmation(t *testing.T) {
+func TestUpKeepsInteractiveConfirmationWithoutOptions(t *testing.T) {
 	for _, tc := range []struct {
 		args []string
 		code int
 		want string
 	}{
-		{[]string{"up", "--help"}, 0, "fort up -d"},
-		{[]string{"up"}, 2, "fort up -d"},
-		{[]string{"up", "-d", "--key-file", "AGE-SECRET-KEY-dummy"}, 2, "needs a file path"},
+		{[]string{"up", "--help"}, 0, "fort up\n"},
+		{[]string{"up"}, 1, "interactive terminal"},
 		{[]string{"up", "-d"}, 1, "interactive terminal"},
+		{[]string{"up", "--key-file", "AGE-SECRET-KEY-dummy"}, 2, "run fort up from the project directory"},
+		{[]string{"up", "--compose", "other.yaml"}, 2, "run fort up from the project directory"},
+		{[]string{"--file", "other.json"}, 2, "unsupported arguments"},
 	} {
 		var stdout, stderr bytes.Buffer
 		code := run(tc.args, &stdout, &stderr)
@@ -73,6 +75,22 @@ func TestInitCreatesEncryptedFile(t *testing.T) {
 	}
 	if after, err := os.ReadFile("sops.json"); err != nil || !bytes.Equal(file, after) {
 		t.Fatalf("fort init changed the existing file: %v", err)
+	}
+}
+
+func TestInitDoesNotCreateDefaultBesideNamedSOPSFile(t *testing.T) {
+	t.Chdir(t.TempDir())
+	if err := os.WriteFile("sandbox.sops.json", []byte("existing"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var stdout, stderr bytes.Buffer
+	if code := run([]string{"init", "--save-key", "new.agekey"}, &stdout, &stderr); code != 1 || !strings.Contains(stderr.String(), "already exists") {
+		t.Fatalf("init did not protect the existing project: exit %d, %q", code, stderr.String())
+	}
+	for _, path := range []string{"sops.json", "new.agekey"} {
+		if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("unexpected output at %q: %v", path, err)
+		}
 	}
 }
 

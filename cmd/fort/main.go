@@ -21,13 +21,14 @@ import (
 const usage = `Fort Hamilton — Your secrets. Your machine.
 
 Usage:
-  fort [--file PATH] [--compose PATH]
+  fort
   fort init --save-key PATH [--file PATH]
   fort init --recipient AGE [--recipient AGE ...] [--file PATH]
-  fort up -d [--file PATH] [--compose PATH] [--key-file PATH]
+  fort up
   fort --help | --version
 
 Run fort to open the project home in the current directory.
+Run fort up to start services detached. It needs compose.yaml and one *.sops.json or sops.json.
 init --save-key generates a private recovery key and creates an empty SOPS JSON file.
 Use --recipient only to encrypt for existing public age recipients.`
 
@@ -47,8 +48,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return initFile(args[1:], stdout, stderr)
 	case len(args) != 0 && args[0] == "up":
 		return up(args[1:], stdout, stderr)
-	case len(args) == 0 || strings.HasPrefix(args[0], "-"):
-		return openHome(args, stdout, stderr)
+	case len(args) == 0:
+		return openHome(stdout, stderr)
 	default:
 		_, _ = fmt.Fprintln(stderr, "fort: unsupported arguments; see fort --help")
 		return 2
@@ -56,29 +57,18 @@ func run(args []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
-func openHome(args []string, stdout, stderr io.Writer) int {
-	flags := flag.NewFlagSet("fort", flag.ContinueOnError)
-	flags.SetOutput(io.Discard)
-	file := flags.String("file", "", "encrypted file path")
-	compose := flags.String("compose", "", "Compose file path")
-	if err := flags.Parse(args); errors.Is(err, flag.ErrHelp) {
-		_, _ = fmt.Fprintln(stdout, usage)
-		return 0
-	} else if err != nil || flags.NArg() != 0 {
-		_, _ = fmt.Fprintln(stderr, "fort: invalid arguments; see fort --help")
-		return 2
-	}
+func openHome(stdout, stderr io.Writer) int {
 	out, isFile := stdout.(*os.File)
 	if !isFile || !term.IsTerminal(int(os.Stdin.Fd())) || !term.IsTerminal(int(out.Fd())) {
 		_, _ = fmt.Fprintln(stderr, "fort: the project home needs an interactive terminal; see fort --help")
 		return 1
 	}
-	local, err := project.Discover("", *file, *compose)
+	local, err := project.Discover("")
 	if err != nil {
 		_, _ = fmt.Fprintln(stderr, "fort: could not open the current project directory")
 		return 1
 	}
-	config := tui.Config{Project: local, FileOverride: *file, ComposeOverride: *compose}
+	config := tui.Config{Project: local}
 	store := secrets.NewFileStore(sops.Codec{})
 	if err := tui.Run(context.Background(), config, store, os.Stdin, stdout); err != nil {
 		_, _ = fmt.Fprintln(stderr, "fort: terminal session ended unexpectedly")
@@ -91,7 +81,7 @@ func initFile(args []string, stdout, stderr io.Writer) int {
 	flags := flag.NewFlagSet("fort init", flag.ContinueOnError)
 	// Flag errors can echo user input, including a mistaken private key.
 	flags.SetOutput(io.Discard)
-	path := flags.String("file", "sops.json", "encrypted file path")
+	path := flags.String("file", project.DefaultEncryptedName, "encrypted file path")
 	keyPath := flags.String("save-key", "", "new private recovery key file")
 	var recipients []string
 	flags.Func("recipient", "public age recipient (repeatable)", func(input string) error {
@@ -117,8 +107,20 @@ func initFile(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	if !keyFlag && len(recipients) == 0 {
-		_, _ = fmt.Fprintln(stderr, "fort init: specify --save-key PATH, or run fort for interactive setup")
+		_, _ = fmt.Fprintln(stderr, "fort init: specify --save-key PATH or --recipient, or run fort for interactive setup")
 		return 2
+	}
+
+	if *path == project.DefaultEncryptedName {
+		local, err := project.Discover("")
+		if err != nil {
+			_, _ = fmt.Fprintln(stderr, "fort init: could not read the current project directory")
+			return 1
+		}
+		if local.Encrypted.Status != project.FileMissing {
+			_, _ = fmt.Fprintln(stderr, "fort init: a SOPS file already exists here; keep one file per project directory")
+			return 1
+		}
 	}
 
 	store := secrets.NewFileStore(sops.Codec{})

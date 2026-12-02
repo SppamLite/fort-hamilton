@@ -3,11 +3,11 @@ package main
 import (
 	"context"
 	"errors"
-	"flag"
 	"fmt"
 	"io"
 	"os"
 	"os/signal"
+	"slices"
 	"strings"
 	"syscall"
 
@@ -21,26 +21,19 @@ import (
 )
 
 func up(args []string, stdout, stderr io.Writer) int {
-	flags := flag.NewFlagSet("fort up", flag.ContinueOnError)
-	flags.SetOutput(io.Discard)
-	detach := flags.Bool("d", false, "detach services")
-	file := flags.String("file", "", "encrypted file path")
-	compose := flags.String("compose", "", "Compose file path")
-	keyFile := flags.String("key-file", "", "private age recovery file path")
-	if err := flags.Parse(args); errors.Is(err, flag.ErrHelp) {
+	if slices.Equal(args, []string{"--help"}) || slices.Equal(args, []string{"-h"}) {
 		_, _ = fmt.Fprintln(stdout, usage)
 		return 0
-	} else if err != nil || flags.NArg() != 0 || !*detach {
-		return upError(stderr, 2, errors.New("use fort up -d [--file PATH] [--compose PATH] [--key-file PATH]"))
 	}
-	if strings.Contains(*keyFile, "AGE-SECRET-KEY-") {
-		return upError(stderr, 2, errors.New("--key-file needs a file path, not a private key"))
+	// Keep the old spelling working; there is no foreground launch mode.
+	if len(args) != 0 && !slices.Equal(args, []string{"-d"}) {
+		return upError(stderr, 2, errors.New("run fort up from the project directory"))
 	}
 	out, ok := stdout.(*os.File)
 	if !ok || !term.IsTerminal(int(os.Stdin.Fd())) || !term.IsTerminal(int(out.Fd())) {
 		return upError(stderr, 1, errors.New("launch needs an interactive terminal for confirmation and unlock"))
 	}
-	local, err := project.Discover("", *file, *compose)
+	local, err := project.Discover("")
 	if err != nil {
 		return upError(stderr, 1, errors.New("could not open the current project directory"))
 	}
@@ -53,7 +46,7 @@ func up(args []string, stdout, stderr io.Writer) int {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	defer stop()
-	id, err := confirmAndUnlock(ctx, os.Stdin, out, *keyFile)
+	id, err := confirmAndUnlock(ctx, os.Stdin, out)
 	if err != nil {
 		return upError(stderr, 1, err)
 	}
@@ -79,7 +72,7 @@ func upError(stderr io.Writer, status int, err error) int {
 	return status
 }
 
-func confirmAndUnlock(ctx context.Context, in, out *os.File, keyFile string) (*identity.Identity, error) {
+func confirmAndUnlock(ctx context.Context, in, out *os.File) (*identity.Identity, error) {
 	fd := int(in.Fd())
 	state, err := term.MakeRaw(fd)
 	if err != nil {
@@ -94,12 +87,12 @@ func confirmAndUnlock(ctx context.Context, in, out *os.File, keyFile string) (*i
 	if err != nil || !strings.EqualFold(strings.TrimSpace(answer), "y") || ctx.Err() != nil {
 		return nil, errors.New("launch canceled; no services were started")
 	}
-	if keyFile != "" {
-		return identity.ReadRecovery(keyFile)
-	}
-	key, err := tty.ReadPassword("Private age identity (hidden): ")
+	key, err := tty.ReadPassword("Age key or @recovery-file (hidden): ")
 	if err != nil || ctx.Err() != nil {
 		return nil, errors.New("launch canceled; no services were started")
+	}
+	if path, ok := strings.CutPrefix(key, "@"); ok {
+		return identity.ReadRecovery(path)
 	}
 	return identity.Parse(key)
 }

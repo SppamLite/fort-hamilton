@@ -53,23 +53,25 @@ func fixture(t *testing.T, status project.FileStatus, store *memoryStore) *model
 	return newModel(context.Background(), Config{Project: p}, store)
 }
 
-func TestHomeDiscoveryAndUnavailableActions(t *testing.T) {
+func TestHomeShowsOnlyAvailableActions(t *testing.T) {
 	m := fixture(t, project.FileMissing, nil)
 	view := m.View()
 	if !view.AltScreen {
 		t.Fatal("the project home must use the alternate screen")
 	}
-	for _, label := range []string{"FORT HAMILTON", "sops.json", "compose.yaml", "Not on PATH", "Needs Podman", "Create secrets", "Manage identities", "Launch containers", "Container status", "Stop containers"} {
+	for _, label := range []string{"FORT HAMILTON", "sops.json", "compose.yaml", "Not on PATH", "Needs Podman", "Create secrets", "Manage identities"} {
 		if !strings.Contains(ansi.Strip(view.Content), label) {
 			t.Fatalf("home is missing %q", label)
 		}
 	}
-	press(m, tea.KeyUp, 0)
-	if m.action != stopContainers {
-		t.Fatal("expected the menu to wrap to the last entry")
+	for _, title := range []string{"Launch containers", "Container status", "Stop containers"} {
+		if strings.Contains(ansi.Strip(view.Content), title) {
+			t.Fatalf("home shows an unavailable action: %s", title)
+		}
 	}
-	if cmd := press(m, tea.KeyEnter, 0); cmd != nil || m.screen != home || !m.warning {
-		t.Fatal("an unavailable container action must not run a command")
+	press(m, tea.KeyUp, 0)
+	if m.action != manageIdentities {
+		t.Fatal("expected the menu to wrap to Manage identities")
 	}
 	press(m, tea.KeyDown, 0)
 	press(m, tea.KeyEnter, 0)
@@ -78,16 +80,26 @@ func TestHomeDiscoveryAndUnavailableActions(t *testing.T) {
 	}
 }
 
+func TestHomeDoesNotOfferUnlockOrCreateForAmbiguousFiles(t *testing.T) {
+	m := fixture(t, project.FileAmbiguous, nil)
+	if !strings.Contains(ansi.Strip(m.View().Content), "Multiple SOPS files") {
+		t.Fatal("home did not explain the ambiguous file state")
+	}
+	if cmd := press(m, tea.KeyEnter, 0); cmd != nil || m.screen != home || !strings.Contains(m.notice, "Keep just one") {
+		t.Fatal("a project with multiple SOPS files must not select or create one")
+	}
+}
+
 func TestHomeFitsTerminal(t *testing.T) {
 	m := fixture(t, project.FileRegular, nil)
-	m.action = stopContainers
-	m.setNotice("Container actions not available.", true)
+	m.action = manageIdentities
+	m.setNotice("Example warning.", true)
 	for _, size := range []tea.WindowSizeMsg{
 		{Width: 80, Height: 24}, {Width: 46, Height: 23}, {Width: 38, Height: 16}, {Width: 32, Height: 15}, {Width: 24, Height: 8},
 	} {
 		m.Update(size)
 		content := m.View().Content
-		if !m.tooSmall() && !strings.Contains(ansi.Strip(content), "› Stop containers") {
+		if !m.tooSmall() && !strings.Contains(ansi.Strip(content), "› Manage identities") {
 			t.Fatalf("selection disappeared at %d×%d", size.Width, size.Height)
 		}
 		lines := strings.Split(content, "\n")

@@ -40,9 +40,7 @@ secrets:
 
 def confirm_up(project, env, key=None, expected_error=None):
     master, slave = pty.openpty()
-    args = [REPO / "fort", "up", "-d"]
-    if key is None:
-        args += ["--key-file", "demo.agekey"]
+    args = [REPO / "fort", "up"]
     process = subprocess.Popen(args, cwd=project, env=env, stdin=slave, stdout=slave, stderr=slave)
     os.close(slave)
     captured = bytearray()
@@ -59,8 +57,8 @@ def confirm_up(project, env, key=None, expected_error=None):
             if not confirmed and b"Continue? [y/N]" in captured:
                 os.write(master, b"y\r")
                 confirmed = True
-            if key and not unlocked and b"Private age identity (hidden):" in captured:
-                os.write(master, key + b"\r")
+            if not unlocked and b"Age key or @recovery-file (hidden):" in captured:
+                os.write(master, (key or b"@demo.agekey") + b"\r")
                 unlocked = True
         code = process.wait(timeout=1)
         assert b"private-sample-" not in captured and b"AGE-SECRET-KEY-" not in captured
@@ -96,8 +94,9 @@ def main():
         compose = project / "compose.yaml"
         compose.write_text(COMPOSE)
         scope = "fort-" + hashlib.sha256(os.fsencode(compose)).hexdigest()[:32]
-        for name in ("demo.agekey", "sops.json"):
-            shutil.copyfile(DEMO / name, project / name)
+        encrypted = project / "sandbox.sops.json"
+        shutil.copyfile(DEMO / "sops.json", encrypted)
+        shutil.copyfile(DEMO / "demo.agekey", project / "demo.agekey")
         (project / "demo.agekey").chmod(0o600)
         (project / ".env").write_text("FORT_SMOKE_TOKEN=do-not-load\n")
         key = next(line for line in (DEMO / "demo.agekey").read_bytes().splitlines() if line.startswith(b"AGE-SECRET-KEY-"))
@@ -122,7 +121,7 @@ os.execv({real!r}, [{real!r}, *args])
         recorder.chmod(0o700)
 
         def set_key(name, value):
-            subprocess.run(["sops", "set", "--value-stdin", "sops.json", f'["{name}"]'], input=json.dumps(value.decode()).encode(), cwd=project, env=sops_env, check=True)
+            subprocess.run(["sops", "set", "--value-stdin", encrypted, f'["{name}"]'], input=json.dumps(value.decode()).encode(), cwd=project, env=sops_env, check=True)
 
         def ids():
             return set(runtime("secret", "ls", "-q", "--filter", f"name=^{scope}-").split())
@@ -139,6 +138,19 @@ os.execv({real!r}, [{real!r}, *args])
             return container
 
         try:
+            compose.unlink()
+            confirm_up(project, test_env, expected_error=b"needs a regular compose.yaml")
+            compose.write_text(COMPOSE)
+
+            encrypted.rename(path / encrypted.name)
+            confirm_up(project, test_env, expected_error=b"needs one *.sops.json or sops.json")
+            (path / encrypted.name).rename(encrypted)
+
+            duplicate = project / "production.sops.json"
+            shutil.copyfile(encrypted, duplicate)
+            confirm_up(project, test_env, expected_error=b"multiple SOPS files found")
+            assert not ids() and not containers(), "failed project discovery started the stack"
+            duplicate.unlink()
             set_key("APP_ENV", VALUES[0])
             set_key("API_TOKEN", VALUES[1])
             confirm_up(project, test_env, key)

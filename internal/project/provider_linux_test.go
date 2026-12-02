@@ -43,7 +43,7 @@ test "$PODMAN_COMPOSE_PROVIDER" = "$HOME/bin/podman-compose"
 exec "$PODMAN_COMPOSE_PROVIDER" "$2"
 `, 0o700)
 
-	p, err := Discover("", "", "")
+	p, err := Discover("")
 	if err != nil {
 		t.Fatal(err)
 	}

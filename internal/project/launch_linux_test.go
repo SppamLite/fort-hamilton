@@ -39,9 +39,9 @@ func launchFixture(t *testing.T) *LaunchPlan {
 	t.Helper()
 	dir, podman := t.TempDir(), stubPodmanPath(t)
 	writeTestFile(t, podman, "#!/bin/sh\nexit 88\n", 0o700)
-	writeTestFile(t, filepath.Join(dir, "sops.json"), "fixture", 0o600)
-	writeTestFile(t, filepath.Join(dir, "compose config.yaml"), launchYAML, 0o600)
-	p, err := Discover(dir, "", "compose config.yaml")
+	writeTestFile(t, filepath.Join(dir, "sandbox.sops.json"), "fixture", 0o600)
+	writeTestFile(t, filepath.Join(dir, "compose.yaml"), launchYAML, 0o600)
+	p, err := Discover(dir)
 	if err != nil {
 		t.Fatal(err)
 	}

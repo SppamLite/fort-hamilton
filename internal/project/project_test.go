@@ -11,7 +11,7 @@ func TestDiscoverDefaultsToWorkingDirectory(t *testing.T) {
 	t.Chdir(dir)
 	t.Setenv("PATH", "")
 
-	p, err := Discover("", "", "")
+	p, err := Discover("")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -22,39 +22,49 @@ func TestDiscoverDefaultsToWorkingDirectory(t *testing.T) {
 	checkFile(t, p.Compose, filepath.Join(dir, "compose.yaml"), FileMissing)
 
 	writeTestFile(t, filepath.Join(dir, "sops.json"), "not parsed during discovery", 0o600)
-	p, err = Discover(".", "", "")
+	p, err = Discover(".")
 	if err != nil {
 		t.Fatal(err)
 	}
 	checkFile(t, p.Encrypted, filepath.Join(dir, "sops.json"), FileRegular)
 }
 
-func TestDiscoverComposePrecedence(t *testing.T) {
+func TestDiscoverUsesOnlyProjectDirectory(t *testing.T) {
 	dir := t.TempDir()
-	for _, name := range []string{"docker-compose.yml", "docker-compose.yaml", "compose.yml", "compose.yaml"} {
-		path := filepath.Join(dir, name)
-		writeTestFile(t, path, "", 0o600)
-		p, err := Discover(dir, "", "")
-		if err != nil {
-			t.Fatal(err)
-		}
-		checkFile(t, p.Compose, path, FileRegular)
+	child := filepath.Join(dir, "nested")
+	if err := os.Mkdir(child, 0o700); err != nil {
+		t.Fatal(err)
 	}
-}
+	writeTestFile(t, filepath.Join(child, "production.sops.json"), "", 0o600)
+	writeTestFile(t, filepath.Join(dir, "compose.yml"), "", 0o600)
+	writeTestFile(t, filepath.Join(dir, "arbitrary.json"), "", 0o600)
 
-func TestDiscoverOverrides(t *testing.T) {
-	dir := t.TempDir()
-	writeTestFile(t, filepath.Join(dir, "sops.json"), "", 0o600)
-	writeTestFile(t, filepath.Join(dir, "compose.yaml"), "", 0o600)
-	compose := filepath.Join(t.TempDir(), "custom.yaml")
-	writeTestFile(t, compose, "", 0o600)
-
-	p, err := Discover(dir, "custom.json", compose)
+	p, err := Discover(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	checkFile(t, p.Encrypted, filepath.Join(dir, "custom.json"), FileMissing)
+	checkFile(t, p.Encrypted, filepath.Join(dir, "sops.json"), FileMissing)
+	checkFile(t, p.Compose, filepath.Join(dir, "compose.yaml"), FileMissing)
+
+	encrypted := filepath.Join(dir, "sandbox.sops.json")
+	compose := filepath.Join(dir, "compose.yaml")
+	writeTestFile(t, encrypted, "", 0o600)
+	writeTestFile(t, compose, "", 0o600)
+	p, err = Discover(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkFile(t, p.Encrypted, encrypted, FileRegular)
 	checkFile(t, p.Compose, compose, FileRegular)
+
+	if err := os.Symlink("missing", filepath.Join(dir, "sops.json")); err != nil {
+		t.Fatal(err)
+	}
+	p, err = Discover(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkFile(t, p.Encrypted, "", FileAmbiguous)
 }
 
 func TestDiscoverUnusablePaths(t *testing.T) {
@@ -71,32 +81,26 @@ func TestDiscoverUnusablePaths(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	p, err := Discover(dir, "", "")
+	p, err := Discover(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
 	checkFile(t, p.Encrypted, encrypted, FileUnusable)
 	checkFile(t, p.Compose, compose, FileUnusable)
 
-	p, err = Discover(dir, regular, "sops.json")
+	if err := os.Remove(compose); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(regular, compose); err != nil {
+		t.Fatal(err)
+	}
+	p, err = Discover(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	checkFile(t, p.Encrypted, regular, FileRegular)
-	checkFile(t, p.Compose, encrypted, FileRegular)
+	checkFile(t, p.Compose, compose, FileRegular)
 
-	dangling := filepath.Join(dir, "dangling")
-	if err := os.Symlink("missing", dangling); err != nil {
-		t.Fatal(err)
-	}
-	p, err = Discover(dir, dangling, dangling)
-	if err != nil {
-		t.Fatal(err)
-	}
-	checkFile(t, p.Encrypted, dangling, FileUnusable)
-	checkFile(t, p.Compose, dangling, FileUnusable)
-
-	if _, err := Discover(regular, "", ""); err == nil {
+	if _, err := Discover(regular); err == nil {
 		t.Fatal("Discover accepted a file as the project directory")
 	}
 }

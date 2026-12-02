@@ -14,9 +14,7 @@ import (
 )
 
 type Config struct {
-	Project         project.Project
-	FileOverride    string
-	ComposeOverride string
+	Project project.Project
 }
 
 func Run(ctx context.Context, config Config, store app.Store, input io.Reader, output io.Writer) error {
@@ -54,17 +52,22 @@ const (
 	launchResult
 )
 
-type homeAction uint8
+type homeAction int
 
 const (
 	editSecrets homeAction = iota
 	manageIdentities
 	launchContainers
-	containerStatus
-	stopContainers
 )
 
-var actionTitles = [...]string{"Edit secrets", "Manage identities", "Launch containers", "Container status", "Stop containers"}
+var actionTitles = [...]string{"Edit secrets", "Manage identities", "Launch containers"}
+
+func (m *model) homeActions() []string {
+	if m.prepareLaunch == nil {
+		return actionTitles[:launchContainers]
+	}
+	return actionTitles[:]
+}
 
 type model struct {
 	ctx          context.Context //nolint:containedctx // Bubble Tea commands inherit the lifetime of this terminal session.
@@ -82,7 +85,7 @@ type model struct {
 	publicKey    string
 	recoveryPath string
 
-	// Intentionally unset in production until a provider passes the launch policy.
+	// The TUI launcher is not wired in production; use fort up.
 	prepareLaunch   func(context.Context, project.Project) (launchRunner, error)
 	launchSelection project.Project
 	launchRun       launchRunner
@@ -223,10 +226,11 @@ func (m *model) homeKey(key string) tea.Cmd {
 	case "esc", "q":
 		return tea.Quit
 	case "up", "k", "shift+tab":
-		m.action = (m.action + homeAction(len(actionTitles)) - 1) % homeAction(len(actionTitles))
+		n := homeAction(len(m.homeActions()))
+		m.action = (m.action + n - 1) % n
 		m.setNotice("", false)
 	case "down", "j", "tab":
-		m.action = (m.action + 1) % homeAction(len(actionTitles))
+		m.action = (m.action + 1) % homeAction(len(m.homeActions()))
 		m.setNotice("", false)
 	case "r":
 		if !m.probing {
@@ -245,23 +249,24 @@ func (m *model) homeKey(key string) tea.Cmd {
 			case project.FileMissing:
 				return m.beginRecovery(newSecrets, m.defaultRecoveryPath())
 			case project.FileUnusable:
-				m.setNotice("Use --file with a regular file.", true)
+				m.setNotice("Replace it with a regular SOPS file.", true)
+			case project.FileAmbiguous:
+				m.setNotice("Keep just one SOPS file here, then press r.", true)
 			}
 		case manageIdentities:
 			return m.beginInput(identityInput, "Paste a private age identity", true)
 		case launchContainers:
 			m.reviewLaunch()
-		case containerStatus, stopContainers:
-			m.setNotice("Container actions not available.", true)
+
 		}
 	}
 	return nil
 }
 
 func (m *model) refresh(checkProvider bool) tea.Cmd {
-	config := m.config
+	dir := m.config.Project.Dir
 	return func() tea.Msg {
-		p, err := project.Discover(config.Project.Dir, config.FileOverride, config.ComposeOverride)
+		p, err := project.Discover(dir)
 		return refreshedMsg{project: p, probe: checkProvider, err: err}
 	}
 }

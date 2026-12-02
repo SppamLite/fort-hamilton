@@ -1,0 +1,17 @@
+services:
+  api:
+    image: localhost/fort-secret-api:demo
+    pull_policy: never
+    ports:
+      - "127.0.0.1:8080:8080"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    secrets:
+      - source: api-token
+        target: api-token
+        type: mount
+
+secrets:
+  api-token:
+    x-fort-sops: API_TOKEN

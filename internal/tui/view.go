@@ -143,22 +143,19 @@ func (m *model) homeBody() []string {
 	if m.framed() {
 		body = append(body, "")
 	}
-	for i, name := range actionTitles {
+	for i, name := range m.homeActions() {
 		action := homeAction(i)
 		if action == editSecrets && p.Encrypted.Status == project.FileMissing {
 			name = "Create secrets"
 		}
-		unavailable := action >= containerStatus || (action == launchContainers && m.prepareLaunch == nil)
-		if unavailable {
-			name += "  ·  Unavailable"
-		}
 		if action == m.action {
 			body = append(body, focus.Render("› "+name))
-		} else if unavailable {
-			body = append(body, muted.Render("  "+name))
 		} else {
 			body = append(body, text.Render("  "+name))
 		}
+	}
+	if m.prepareLaunch == nil && p.Compose.Status == project.FileRegular && p.Encrypted.Status == project.FileRegular {
+		body = append(body, muted.Render("Launch in this directory: fort up"))
 	}
 	return body
 }
@@ -173,6 +170,8 @@ func (m *model) fileRow(label string, file project.File) string {
 		return indicator("!", label, "Unusable · "+name, bad)
 	case project.FileMissing:
 		return indicator("○", label, "Missing · "+name, warn)
+	case project.FileAmbiguous:
+		return indicator("!", label, "Multiple SOPS files", bad)
 	}
 	return indicator("!", label, "Unknown status · "+name, warn)
 }

@@ -4,7 +4,7 @@ Both checks use dummy values only. Pre-pull `docker.io/library/busybox:1.38.0` w
 
 ## Fort launch and rotation
 
-From the repository root, run `make test-fort-up` with `podman-compose` 1.6.0, Python 3, and the official SOPS CLI on `PATH`. This builds Fort, rewrites a disposable copy of the public demo's encrypted file, and drives the built `fort up -d` command through a PTY. It verifies that only the two selected values arrive in BusyBox, delegated Podman argv and environment contain no values, missing images do not disrupt the stack, and a second launch rotates the secrets and prunes the old generation. The fixture also restarts the container without unlocking and removes its test containers and secrets.
+From the repository root, run `make test-fort-up` with `podman-compose` 1.6.0, Python 3, and the official SOPS CLI on `PATH`. This builds Fort, rewrites a disposable copy of the public demo's encrypted file, and drives the built `fort up` command through a PTY. It verifies that only the two selected values arrive in BusyBox, delegated Podman argv and environment contain no values, missing images do not disrupt the stack, and a second launch rotates the secrets and prunes the old generation. The fixture also restarts the container without unlocking and removes its test containers and secrets.
 
 ## Native Podman fixture
 

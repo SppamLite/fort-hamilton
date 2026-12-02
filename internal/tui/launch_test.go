@@ -20,11 +20,13 @@ import (
 func TestLaunchDisabledByDefault(t *testing.T) {
 	fixture, store := launchModel(t)
 	m := newModel(t.Context(), fixture.config, store)
-	m.action, m.provider = launchContainers, project.ProviderAvailable
-	if !strings.Contains(ansi.Strip(m.View().Content), "Launch containers  ·  Unavailable") {
-		t.Fatal("project home must mark Launch unavailable even with a provider installed")
+	m.provider = project.ProviderAvailable
+	view := ansi.Strip(m.View().Content)
+	if strings.Contains(view, "Launch containers") || !strings.Contains(view, "fort up") {
+		t.Fatal("project home must point to the CLI instead of showing a disabled Launch action")
 	}
-	if cmd := press(m, tea.KeyEnter, 0); cmd != nil || m.screen != home || m.launchSelection.Dir != "" || !strings.Contains(m.notice, "disabled") {
+	m.reviewLaunch()
+	if m.screen != home || m.launchSelection.Dir != "" || !strings.Contains(m.notice, "disabled") {
 		t.Fatal("the default model must not start a command or request an identity for Launch")
 	}
 }

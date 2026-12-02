@@ -44,6 +44,19 @@ type LaunchPlan struct {
 
 // PrepareLaunch reads the trusted configuration but does not run any commands.
 func PrepareLaunch(local Project) (*LaunchPlan, error) {
+	if local.Compose.Status != FileRegular || !filepath.IsAbs(local.Compose.Path) {
+		return nil, errors.New("launch needs a regular compose.yaml in the current directory")
+	}
+	//exhaustive:enforce
+	switch local.Encrypted.Status {
+	case FileRegular:
+	case FileAmbiguous:
+		return nil, errors.New("multiple SOPS files found; leave exactly one *.sops.json or sops.json in the current directory")
+	case FileMissing:
+		return nil, errors.New("launch needs one *.sops.json or sops.json in the current directory")
+	case FileUnusable:
+		return nil, errors.New("the SOPS file must be regular, not a directory or symlink")
+	}
 	if !filepath.IsAbs(local.Podman) {
 		return nil, errors.New("launch needs Podman on an absolute PATH entry")
 	}
@@ -51,9 +64,7 @@ func PrepareLaunch(local Project) (*LaunchPlan, error) {
 	if env == nil {
 		return nil, errors.New("launch needs podman-compose on an absolute PATH entry")
 	}
-	if local.Encrypted.Status != FileRegular || local.Compose.Status != FileRegular || !filepath.IsAbs(local.Compose.Path) {
-		return nil, errors.New("launch needs regular Compose and encrypted files")
-	}
+
 	path, err := filepath.EvalSymlinks(local.Compose.Path)
 	if err != nil {
 		return nil, errors.New("could not resolve the Compose path")

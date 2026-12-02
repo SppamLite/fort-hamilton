@@ -6,7 +6,7 @@ Fort Hamilton (`fort`) is a local-first terminal editor for secrets used by appl
 
 ![Fort’s secrets editor showing three example environment variables with their values hidden](docs/fort-editor.png)
 
-> **Current status:** Fort edits SOPS secrets, manages age recovery keys, and launches opted-in Compose projects with `fort up -d`. The TUI Launch, Status, and Stop actions are not yet wired.
+> **Current status:** Fort edits SOPS secrets, manages age recovery keys, and launches opted-in Compose projects with `fort up`. Launch is CLI-only, and Fort does not yet manage status or shutdown.
 
 ## Installation
 
@@ -46,11 +46,26 @@ Use `make build` rather than plain `go build`; Fort requires a [small patch to i
 
 - [Secrets demo](examples/secrets/): edit dummy SOPS data in Fort or decrypt it with the official SOPS CLI. The example’s private key is intentionally public; never use it for real secrets.
 - [Podman Compose smoke fixture](examples/compose-smoke/): check a provider for argument leaks without starting containers.
-- [Podman runtime secrets smoke tests](examples/podman-secrets-smoke/): try native Podman secrets directly or exercise `fort up -d`, rotation, and cleanup with a pre-pulled BusyBox image and dummy values.
+- [Secret API](examples/secret-api/): build and launch a small Go web service with a mounted SOPS token. Try a public health check, a protected endpoint, and token rotation with dummy credentials.
+- [Podman runtime secrets smoke tests](examples/podman-secrets-smoke/): exercise `fort up`, rotation, and cleanup with a pre-pulled BusyBox image and dummy values.
+
+## One directory per project
+
+```text
+projects/
+├── bath-beach/
+│   ├── compose.yaml
+│   └── sandbox.sops.json
+└── north-forest/
+    ├── compose.yaml
+    └── production.sops.json
+```
+
+Run `fort` or `fort up` from the project directory. Fort looks only in that directory for `compose.yaml` and exactly one `*.sops.json` or `sops.json`. If more than one filename matches, Fort won't choose between them. Keep different environments in separate directories. Rename older Compose filenames such as `compose.yml` to `compose.yaml`.
 
 ## The TUI
 
-Run `fort` from the directory where you keep your project. Fort looks for `sops.json` there by default.
+Run `fort` to edit the project's secrets. The editor also works without `compose.yaml` or Podman.
 
 - **Create secrets** if there’s no encrypted file yet. Choose a path for the private recovery key outside the project, then add entries and save with `Ctrl+S`. Keep a separate backup of the recovery key.
 - **Edit secrets** to unlock an existing file. Paste the private age key, or press `Ctrl+O` to open a recovery file. A key file from `age-keygen` works if it contains a single native X25519 identity.
@@ -73,11 +88,10 @@ For multiline values, paste the text as-is, or type `\n` for a newline.
 
 ### Check Podman Compose
 
-Fort looks for `compose.yaml`, `compose.yml`, `docker-compose.yaml`, or `docker-compose.yml`. Use `--file` and `--compose` to override the detected paths.
 
 [`podman compose`](https://docs.podman.io/en/latest/markdown/podman-compose.1.html) delegates to a separate provider. Install `podman-compose` if your Podman package does not include it. Press `r` to refresh discovery and check it. Fort runs `podman compose version` from outside the project with `podman-compose` explicitly selected; it never starts containers or falls back to Docker Compose. Neither package is needed to edit secrets.
 
-The TUI check only reports provider availability. Use `fort up -d` to launch. Fort does not pass decrypted values into ordinary Compose interpolation, which can expose them in subprocess arguments.
+The TUI check only reports provider availability. Use `fort up` to launch. Fort does not pass decrypted values into ordinary Compose interpolation, which can expose them in subprocess arguments.
 
 ## The CLI
 
@@ -91,19 +105,18 @@ fort init --save-key "$HOME/my-project.agekey"
 fort init --file staging.sops.json --recipient "$AGE_RECIPIENT"
 ```
 
-Set `AGE_RECIPIENT` to an existing **public** age recipient and repeat `--recipient` to authorize more than one. `init` never overwrites either output. To open a file at a non-default path, run `fort --file staging.sops.json`.
+Set `AGE_RECIPIENT` to an existing **public** age recipient and repeat `--recipient` to authorize more than one. `init` never overwrites either output. `--file` names the new output; use the `.sops.json` suffix so `fort` and `fort up` can discover it in its directory.
 
-### Launch with `fort up -d`
+### Launch with `fort up`
 
 In a trusted Compose file, give each Fort-managed top-level secret an `x-fort-sops: KEY_NAME` declaration. A service opts in by referencing that alias under `secrets:` with an explicit target. The [Compose secrets guide](docs/compose-secrets.md) has a full example and explains naming, replacement, and cleanup.
 
 ```sh
-fort up -d
-# Or use a recovery file rather than pasting the key into the masked prompt:
-fort up -d --key-file "$HOME/my-project.agekey"
+cd projects/bath-beach
+fort up
 ```
 
-Use `--file` or `--compose` after `up` to override the detected paths. Both forms require an interactive confirmation. `-d` detaches services, not Fort’s confirmation or unlock. Launch targets local rootless Podman with `podman-compose` 1.6.0 and pre-pulled images. It can recreate containers; it does not check application health. Podman keeps runtime secrets in its access-controlled, unencrypted store so containers can restart without the age identity.
+Review the discovered files, confirm, then paste the private age key or enter `@/path/to/project.agekey` at the hidden prompt. Services always start detached; `-d` is no longer needed. Launch targets local rootless Podman with `podman-compose` 1.6.0 and images that have already been built or pulled. It can recreate containers; it does not check application health. Podman keeps runtime secrets in its access-controlled, unencrypted store so containers can restart without the age identity.
 
 ## Compatibility and recovery
 

@@ -15,14 +15,14 @@ Fort is local-first: no telemetry, cloud account, remote secret storage, daemon,
 ### Home-server deployment target
 
 1. On the Debian stable server, pull the trusted prebuilt image with Cockpit or Podman. Pull and launch as the same rootless Linux user: Podman image and secret stores are separate per user and from rootful Podman. Fort should fail if the selected image is missing instead of building or pulling it implicitly.
-2. Copy the trusted Compose definition and encrypted `sops.json` from development to the server. Keep the age identity separate; do not put it in the project or on the command line.
-3. In an interactive server terminal, run `fort up -d`. Review the project and Compose paths, then unlock with a masked age prompt. `-d` detaches the services; it does not bypass confirmation or unlock. Fort stages only the values the services opt in to and starts the stack through `podman-compose`.
+2. Copy the trusted `compose.yaml` and one encrypted file (`*.sops.json` or `sops.json`) to a dedicated project directory on the server. Keep the age identity separate; do not put it in the project or on the command line.
+3. In an interactive server terminal, change to the project directory and run `fort up`. Review and confirm the files, then paste the age key or enter `@` followed by the recovery file path at the masked prompt. Fort stages only the values the services opt in to and starts the stack detached through `podman-compose`.
 
 The CLI workflow is verified locally on Fedora; the Debian deployment target still needs verification. Cockpit is optional and is not part of Fort’s runtime boundary.
 
 ## Product scope
 
-- **Project home:** Show the current project, selected encrypted and Compose files, Podman availability, and provider status. Discover `sops.json` and conventional Compose filenames, with explicit path overrides. Checking provider availability must not start containers.
+- **Project home:** Show the current project, selected encrypted and Compose files, Podman availability, and provider status. Discover `compose.yaml` and exactly one `*.sops.json` or `sops.json` in the current directory; do not guess between encrypted files. Checking provider availability must not start containers.
 - **Secrets editor:** Create, add, edit, rename, search, and remove entries in a flat key–value document. Enforce environment-variable names (`^[A-Za-z_][A-Za-z0-9_]*$`); reject duplicates, reserved SOPS names, and NUL bytes. Preserve empty strings, whitespace, and multiline values. Show unsaved changes and confirm removal or discard.
 - **Identities:** Generate native age X25519 key pairs, accept a pasted private key or a recovery file to unlock, and derive a public recipient from a private key. Support one or more public recipients for new documents. Private key export requires an explicit action and recovery guidance; losing all authorized identities makes recovery impossible. Ordinary edits must not rotate recipients. Future rotation must explain that removing a recipient does not revoke access to historical ciphertext.
 - **Compose:** Select `podman-compose` explicitly, without relying on Podman's default provider order. Confirm the project and operation before running it. For Launch, suppress implicit `.env` loading, show sanitized progress, and distinguish a successful launch from application health. Status and Stop should work without unlocking where the provider allows it. No forced removal or volume deletion by default.

@@ -32,10 +32,13 @@ In the demo directory, run this before editing to see the same values as in `.en
 SOPS_AGE_KEY_FILE="$PWD/demo.agekey" sops decrypt sops.json
 ```
 
-Try creating another empty encrypted file for the same demo recipient:
+Try creating another empty encrypted file for the same demo recipient instead:
 
 ```sh
-fort init --file another.sops.json --recipient "$(cat demo-recipient.txt)"
+mkdir another-demo
+fort init --file another-demo/another.sops.json --recipient "$(cat demo-recipient.txt)"
+cd another-demo
+fort
 ```
 
-You can open it with `fort --file another.sops.json` and unlock it with the same demo key.
+Unlock it with the same demo key (`../demo.agekey`). The new file goes in its own directory so Fort doesn't have to choose between two SOPS files.
