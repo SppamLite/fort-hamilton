@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"crypto/sha256"
+	"encoding/hex"
 	"io"
 	"log/slog"
 	"net/http"
@@ -88,6 +89,27 @@ func TestRoutes(t *testing.T) {
 				t.Error("protected response must not be cached")
 			}
 		})
+	}
+}
+
+func TestStartupLogShowsOnlyPublicDemoToken(t *testing.T) {
+	var logs bytes.Buffer
+	logger := slog.New(slog.NewTextHandler(&logs, nil))
+	const rotatedToken = "rotated-test-token"
+	for _, token := range []string{publicDemoToken, rotatedToken} {
+		logs.Reset()
+		hash := sha256.Sum256([]byte(token))
+		logStartup(logger, ":8080", hash)
+		got := logs.String()
+		if !strings.Contains(got, "token_fingerprint="+hex.EncodeToString(hash[:8])) {
+			t.Error("startup log did not include the mounted token fingerprint")
+		}
+		if token == publicDemoToken && !strings.Contains(got, "demo_api_token="+publicDemoToken) {
+			t.Error("startup log did not include the known public demo token")
+		}
+		if token == rotatedToken && (strings.Contains(got, rotatedToken) || strings.Contains(got, "demo_api_token=")) {
+			t.Error("startup log must not reveal a rotated token or label it as the public demo token")
+		}
 	}
 }
 

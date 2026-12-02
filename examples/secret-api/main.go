@@ -18,7 +18,10 @@ import (
 	"time"
 )
 
-const tokenPath = "/run/secrets/api-token"
+const (
+	tokenPath       = "/run/secrets/api-token"
+	publicDemoToken = "not-a-real-token"
+)
 
 var bearerToken = regexp.MustCompile(`^[A-Za-z0-9._~+/-]+=*$`)
 
@@ -64,6 +67,15 @@ func newHandler(tokenHash [sha256.Size]byte, logger *slog.Logger) http.Handler {
 	return mux
 }
 
+func logStartup(logger *slog.Logger, address string, tokenHash [sha256.Size]byte) {
+	logger = logger.With("address", address, "token_fingerprint", fmt.Sprintf("%x", tokenHash[:8]))
+	// Only show the literal value for the public token shipped with the demo.
+	if tokenHash == sha256.Sum256([]byte(publicDemoToken)) {
+		logger = logger.With("demo_api_token", publicDemoToken)
+	}
+	logger.Info("Secret API is listening")
+}
+
 func run(logger *slog.Logger) error {
 	tokenHash, err := readToken(tokenPath)
 	if err != nil {
@@ -86,7 +98,7 @@ func run(logger *slog.Logger) error {
 	if err != nil {
 		return fmt.Errorf("listen: %w", err)
 	}
-	logger.Info("Secret API is listening", "address", server.Addr)
+	logStartup(logger, server.Addr, tokenHash)
 	serveErr := make(chan error, 1)
 	go func() { serveErr <- server.Serve(listener) }()
 

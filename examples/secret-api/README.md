@@ -1,6 +1,6 @@
 # Secret API
 
-A small Go HTTP service with one public route and one route that requires a bearer token. Fort mounts the `API_TOKEN` entry from [`sandbox.sops.json`](sandbox.sops.json) at `/run/secrets/api-token`. The service reads it once, at startup; it never logs it or includes it in a response.
+A small Go HTTP service with one public route and one route that requires a bearer token. Fort mounts the `API_TOKEN` entry from [`sandbox.sops.json`](sandbox.sops.json) at `/run/secrets/api-token`. The service reads it once, at startup, and never includes it in a response.
 
 The sample serves plain HTTP on a loopback-only published port.
 
@@ -43,7 +43,14 @@ curl -i -H 'Authorization: Bearer not-a-real-token' http://127.0.0.1:8080/api/me
 # 200 OK, {"message":"Hello from Fort!"}
 ```
 
-In Podman Desktop’s **Logs** tab, you’ll see when the API starts and stops, plus the route and status for health checks and message requests. The API does not log tokens, headers, or query strings. To update a running demo after changing the Go code, run `make image` and then `../../fort up` again to recreate the container.
+In Podman Desktop’s **Logs** tab, you’ll see when the API starts and stops, plus the route and status for health checks and message requests. The startup log shows `demo_api_token=not-a-real-token` only when the mounted token matches the original public demo value. It always shows a `token_fingerprint` (the first 16 hex characters of its SHA-256 hash), so you can cross-check a rotated demo token without logging its value. The API never logs request headers or query strings.
+
+```sh
+# Compare this output to token_fingerprint after rotating to this dummy value.
+printf '%s' 'another-demo-token' | sha256sum | cut -c1-16
+```
+
+To update a running demo after changing the Go code, run `make image` and then `../../fort up` again to recreate the container.
 
 Run `go test ./...` from this directory to test token loading, HTTP behavior, and log redaction without Podman.
 
