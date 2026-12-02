@@ -1,0 +1,262 @@
+package project
+
+import (
+	"errors"
+	"fmt"
+	"regexp"
+	"slices"
+	"strings"
+
+	"go.yaml.in/yaml/v4"
+)
+
+const (
+	scopeLabel      = "io.fort-hamilton.scope"
+	generationLabel = "io.fort-hamilton.generation"
+)
+
+var (
+	aliasPattern = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.-]*$`)
+	keyPattern   = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
+	imagePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/@-]*$`)
+)
+
+type binding struct {
+	key  string
+	name string
+}
+
+type composeConfig struct {
+	yaml     []byte
+	images   []string
+	bindings []binding
+}
+
+func rewriteCompose(data []byte, prefix, generation string) (composeConfig, error) {
+	var root yaml.Node
+	if err := yaml.Load(data, &root); err != nil || root.Kind != yaml.DocumentNode || len(root.Content) != 1 {
+		return composeConfig{}, errors.New("expected one valid Compose YAML document")
+	}
+	top := root.Content[0]
+	if top.Kind != yaml.MappingNode || !literalMappings(top) {
+		return composeConfig{}, errors.New("the Compose file needs literal, unique mapping keys without aliases, merges, or custom tags")
+	}
+	if field(top, "include") != nil {
+		return composeConfig{}, errors.New("this launch mode does not support Compose include")
+	}
+	decl := field(top, "secrets")
+	managed := make(map[string]binding)
+	if decl != nil {
+		if decl.Kind != yaml.MappingNode {
+			return composeConfig{}, errors.New("top-level secrets must be a mapping")
+		}
+		for i := 0; i < len(decl.Content); i += 2 {
+			alias, spec := decl.Content[i].Value, decl.Content[i+1]
+			opt := field(spec, "x-fort-sops")
+			if opt == nil {
+				continue
+			}
+			if !aliasPattern.MatchString(alias) || len(spec.Content) != 2 || !keyPattern.MatchString(text(opt)) {
+				return composeConfig{}, errors.New("a Fort secret needs a literal alias and only x-fort-sops with a SOPS key name")
+			}
+			managed[alias] = binding{key: text(opt), name: fmt.Sprintf("%s%d", prefix, len(managed)+1)}
+		}
+	}
+
+	services := field(top, "services")
+	if services == nil || services.Kind != yaml.MappingNode || len(services.Content) == 0 {
+		return composeConfig{}, errors.New("expected a nonempty services mapping")
+	}
+	used, images := make(map[string]bool), make(map[string]bool)
+	for i := 0; i < len(services.Content); i += 2 {
+		service := services.Content[i+1]
+		image := text(field(service, "image"))
+		if !imagePattern.MatchString(image) || field(service, "build") != nil || field(service, "extends") != nil || field(service, "profiles") != nil {
+			return composeConfig{}, errors.New("each service needs a literal pre-pulled image, without build, extends, or profiles")
+		}
+		setField(service, "image", str(image))
+		setField(service, "pull_policy", str("never"))
+		images[image] = true
+		consumes, err := rewriteReferences(field(service, "secrets"), managed, used)
+		if err != nil {
+			return composeConfig{}, err
+		}
+		if err := addGenerationLabel(service, generation, consumes); err != nil {
+			return composeConfig{}, err
+		}
+	}
+	if len(used) == 0 {
+		return composeConfig{}, errors.New("no service opts into a Fort-managed secret")
+	}
+	cfg := composeConfig{}
+	for i := 0; i < len(decl.Content); i += 2 {
+		alias := decl.Content[i].Value
+		b, ok := managed[alias]
+		if !ok {
+			if strings.HasPrefix(alias, prefix) {
+				return composeConfig{}, errors.New("a Compose secret uses a name reserved for this Fort generation")
+			}
+			continue
+		}
+		if !used[alias] {
+			decl.Content = slices.Delete(decl.Content, i, i+2)
+			i -= 2
+			continue
+		}
+		cfg.bindings = append(cfg.bindings, b)
+		decl.Content[i] = str(b.name)
+		decl.Content[i+1] = &yaml.Node{Kind: yaml.MappingNode, Content: []*yaml.Node{
+			str("external"), {Kind: yaml.ScalarNode, Tag: "!!bool", Value: "true"},
+		}}
+	}
+	for image := range images {
+		cfg.images = append(cfg.images, image)
+	}
+	slices.Sort(cfg.images)
+	var err error
+	cfg.yaml, err = yaml.Dump(top, yaml.WithV3Defaults())
+	if err != nil {
+		return composeConfig{}, errors.New("could not prepare the Compose definition")
+	}
+	return cfg, nil
+}
+
+func rewriteReferences(refs *yaml.Node, managed map[string]binding, used map[string]bool) (bool, error) {
+	if refs == nil {
+		return false, nil
+	}
+	if refs.Kind != yaml.SequenceNode {
+		return false, errors.New("service secrets must be a sequence")
+	}
+	consumes := false
+	targets := make(map[string]bool)
+	for _, ref := range refs.Content {
+		source := ref
+		if ref.Kind == yaml.MappingNode {
+			source = field(ref, "source")
+		}
+		alias := text(source)
+		if !aliasPattern.MatchString(alias) {
+			return false, errors.New("services need literal secret sources")
+		}
+		b, ok := managed[alias]
+		if !ok {
+			continue
+		}
+		target := text(field(ref, "target"))
+		kind := field(ref, "type")
+		isEnv := text(kind) == "env"
+		if !aliasPattern.MatchString(target) || (isEnv && !keyPattern.MatchString(target)) ||
+			(kind != nil && text(kind) != "mount" && !isEnv) {
+			return false, fmt.Errorf("managed secret %q needs a literal filename or an env variable as its target", alias)
+		}
+		for i := 0; i < len(ref.Content); i += 2 {
+			switch ref.Content[i].Value {
+			case "source", "target", "type":
+			default:
+				return false, fmt.Errorf("managed secret %q supports only source, target, and type", alias)
+			}
+		}
+		slot := text(kind) + ":" + target
+		if !isEnv {
+			slot = "mount:" + target
+		}
+		if targets[slot] {
+			return false, errors.New("a service has duplicate Fort secret targets")
+		}
+		targets[slot] = true
+		setField(ref, "source", str(b.name))
+		setField(ref, "target", str(target))
+		if kind != nil {
+			setField(ref, "type", str(text(kind)))
+		}
+		used[alias], consumes = true, true
+	}
+	return consumes, nil
+}
+
+func addGenerationLabel(service *yaml.Node, generation string, consumes bool) error {
+	labels := field(service, "labels")
+	if labels == nil {
+		if consumes {
+			setField(service, "labels", &yaml.Node{Kind: yaml.MappingNode, Content: []*yaml.Node{str(generationLabel), str(generation)}})
+		}
+		return nil
+	}
+	switch labels.Kind {
+	case yaml.MappingNode:
+		if field(labels, generationLabel) != nil {
+			return errors.New("the Fort generation label is reserved")
+		}
+		if consumes {
+			setField(labels, generationLabel, str(generation))
+		}
+	case yaml.SequenceNode:
+		for _, label := range labels.Content {
+			key, _, _ := strings.Cut(text(label), "=")
+			if key == "" || strings.Contains(key, "$") || key == generationLabel {
+				return errors.New("service labels need literal keys and may not set the Fort generation label")
+			}
+		}
+		if consumes {
+			labels.Content = append(labels.Content, str(generationLabel+"="+generation))
+		}
+	default:
+		return errors.New("service labels must be a mapping or list")
+	}
+	return nil
+}
+
+func literalMappings(n *yaml.Node) bool {
+	if n.Anchor != "" || n.Kind == yaml.AliasNode || (n.Tag != "" && !strings.HasPrefix(n.Tag, "!!")) {
+		return false
+	}
+	if n.Kind == yaml.MappingNode {
+		seen := make(map[string]bool)
+		for i := 0; i < len(n.Content); i += 2 {
+			k := n.Content[i]
+			if k.ShortTag() != "!!str" || strings.Contains(k.Value, "$") || seen[k.Value] {
+				return false
+			}
+			seen[k.Value] = true
+			// Keep YAML 1.1 loaders from treating literal keys like 'on' as booleans.
+			k.Style = yaml.DoubleQuotedStyle
+		}
+	}
+	for _, child := range n.Content {
+		if !literalMappings(child) {
+			return false
+		}
+	}
+	return true
+}
+
+func field(n *yaml.Node, key string) *yaml.Node {
+	if n != nil && n.Kind == yaml.MappingNode {
+		for i := 0; i < len(n.Content); i += 2 {
+			if n.Content[i].Value == key {
+				return n.Content[i+1]
+			}
+		}
+	}
+	return nil
+}
+
+func setField(n *yaml.Node, key string, value *yaml.Node) {
+	if old := field(n, key); old != nil {
+		*old = *value
+		return
+	}
+	n.Content = append(n.Content, str(key), value)
+}
+
+func text(n *yaml.Node) string {
+	if n != nil && n.Kind == yaml.ScalarNode && n.ShortTag() == "!!str" {
+		return n.Value
+	}
+	return ""
+}
+
+func str(value string) *yaml.Node {
+	return &yaml.Node{Kind: yaml.ScalarNode, Style: yaml.DoubleQuotedStyle, Value: value, Tag: "!!str"}
+}

@@ -1,0 +1,171 @@
+#!/usr/bin/env python3
+"""Exercise Fort against the local rootless Podman store using public dummy data."""
+
+import hashlib
+import json
+import os
+import pathlib
+import pty
+import re
+import select
+import shutil
+import signal
+import subprocess
+import tempfile
+import time
+
+REPO = pathlib.Path(__file__).resolve().parents[2]
+DEMO = REPO / "examples/secrets"
+IMAGE = "docker.io/library/busybox:1.38.0"
+VALUES = (b" private-sample-first\nsecond line \n", b"private-sample-env", b"private-sample-rotated")
+
+COMPOSE = f"""services:
+  check:
+    image: {IMAGE}
+    pull_policy: always
+    network_mode: none
+    command: [sh, -c, "trap 'exit 0' TERM; while true; do sleep 1; done"]
+    secrets:
+      - source: smoke-file
+        target: app-token
+      - source: smoke-env
+        target: FORT_SMOKE_TOKEN
+        type: env
+secrets:
+  smoke-file: {{x-fort-sops: APP_ENV}}
+  smoke-env: {{x-fort-sops: API_TOKEN}}
+  unused: {{x-fort-sops: OPTIONAL_VALUE}}
+"""
+
+
+def confirm_up(project, env, key=None, expected_error=None):
+    master, slave = pty.openpty()
+    args = [REPO / "fort", "up", "-d"]
+    if key is None:
+        args += ["--key-file", "demo.agekey"]
+    process = subprocess.Popen(args, cwd=project, env=env, stdin=slave, stdout=slave, stderr=slave)
+    os.close(slave)
+    captured = bytearray()
+    confirmed = unlocked = False
+    deadline = time.monotonic() + 45
+    try:
+        while time.monotonic() < deadline:
+            if not select.select([master], [], [], 0.1)[0]:
+                continue
+            try:
+                captured.extend(os.read(master, 65536))
+            except OSError:
+                break  # Linux PTYs report EIO when their slave closes.
+            if not confirmed and b"Continue? [y/N]" in captured:
+                os.write(master, b"y\r")
+                confirmed = True
+            if key and not unlocked and b"Private age identity (hidden):" in captured:
+                os.write(master, key + b"\r")
+                unlocked = True
+        code = process.wait(timeout=1)
+        assert b"private-sample-" not in captured and b"AGE-SECRET-KEY-" not in captured
+        if expected_error:
+            assert code == 1 and expected_error in captured, "unexpected result: " + captured.decode(errors="replace")
+        else:
+            assert code == 0, "fort up failed: " + captured.decode(errors="replace")
+            assert b"health was not checked" in captured and b"warning:" not in captured
+    finally:
+        if process.poll() is None:
+            process.send_signal(signal.SIGTERM)
+            process.wait(timeout=18)
+        os.close(master)
+
+
+def main():
+    real = shutil.which("podman")
+    assert real and shutil.which("podman-compose") and shutil.which("sops"), "Install Podman, podman-compose and SOPS first."
+    podman = [real, "--remote=false"]
+    env = {name: value for name, value in os.environ.items() if name in {
+        "HOME", "PATH", "XDG_RUNTIME_DIR", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME",
+    }}
+
+    def runtime(*args):
+        return subprocess.check_output([*podman, *args], env=env, text=True).strip()
+
+    assert runtime("info", "--format", "{{.Host.Security.Rootless}}") == "true", "Use local rootless Podman."
+    subprocess.run([*podman, "image", "exists", IMAGE], env=env, check=True)
+    with tempfile.TemporaryDirectory(prefix="fort-up-smoke-") as directory:
+        path = pathlib.Path(directory).resolve()
+        project = path / "project"
+        project.mkdir()
+        compose = project / "compose.yaml"
+        compose.write_text(COMPOSE)
+        scope = "fort-" + hashlib.sha256(os.fsencode(compose)).hexdigest()[:32]
+        for name in ("demo.agekey", "sops.json"):
+            shutil.copyfile(DEMO / name, project / name)
+        (project / "demo.agekey").chmod(0o600)
+        (project / ".env").write_text("FORT_SMOKE_TOKEN=do-not-load\n")
+        key = next(line for line in (DEMO / "demo.agekey").read_bytes().splitlines() if line.startswith(b"AGE-SECRET-KEY-"))
+        sops_env = dict(env, SOPS_AGE_KEY_FILE=str(project / "demo.agekey"))
+        test_env = dict(env, PATH=f"{path}:{env['PATH']}", SOPS_AGE_KEY=key.decode(), AMBIENT_SECRET="private-sample-ambient")
+        recorder = path / "podman"
+        violation = path / "violation"
+        recorder.write_text(f"""#!/usr/bin/env python3
+import os
+import pathlib
+import sys
+args = sys.argv[1:]
+if any('private-sample-' in a or 'AGE-SECRET-KEY-' in a for a in [*args, *os.environ.values()]):
+    pathlib.Path({str(violation)!r}).touch()
+    sys.exit(1)
+command = args[1:] if args and args[0] == '--remote=false' else args
+if command and ((command[0] == 'create' and '--pull=never' not in command) or command[0] in ('pull', 'build')):
+    pathlib.Path({str(violation)!r}).touch()
+    sys.exit(1)
+os.execv({real!r}, [{real!r}, *args])
+""")
+        recorder.chmod(0o700)
+
+        def set_key(name, value):
+            subprocess.run(["sops", "set", "--value-stdin", "sops.json", f'["{name}"]'], input=json.dumps(value.decode()).encode(), cwd=project, env=sops_env, check=True)
+
+        def ids():
+            return set(runtime("secret", "ls", "-q", "--filter", f"name=^{scope}-").split())
+
+        def containers():
+            return runtime("ps", "-aq", "--filter", f"label=com.docker.compose.project={scope}").split()
+
+        def check_values(expected_env):
+            (container,) = containers()
+            file_hash = runtime("exec", container, "sha256sum", "/run/secrets/app-token").split()[0]
+            env_hash = runtime("exec", container, "sh", "-c", 'printf "%s" "$FORT_SMOKE_TOKEN" | sha256sum').split()[0]
+            assert file_hash == hashlib.sha256(VALUES[0]).hexdigest(), "mounted bytes did not match"
+            assert env_hash == hashlib.sha256(expected_env).hexdigest(), "environment bytes did not match"
+            return container
+
+        try:
+            set_key("APP_ENV", VALUES[0])
+            set_key("API_TOKEN", VALUES[1])
+            confirm_up(project, test_env, key)
+            original_container = check_values(VALUES[1])
+            old_ids = ids()
+            assert len(old_ids) == 2, "Fort should stage exactly the two selected keys"
+            compose.write_text(COMPOSE.replace(IMAGE, f"localhost/{scope}-missing:1"))
+            confirm_up(project, test_env, expected_error=b"not available in the local Podman store")
+            assert ids() == old_ids and check_values(VALUES[1]) == original_container, "failed preflight changed the stack"
+            compose.write_text(COMPOSE)
+            set_key("API_TOKEN", VALUES[2])
+            confirm_up(project, test_env)
+            rotated_container = check_values(VALUES[2])
+            assert rotated_container != original_container, "rotation did not recreate the container"
+            new_ids = ids()
+            assert len(new_ids) == 2 and not new_ids & old_ids, "old secrets were not pruned"
+            runtime("restart", "--time", "2", rotated_container)
+            check_values(VALUES[2])
+            assert not violation.exists(), "a value reached Podman argv/env or pulling was attempted"
+        finally:
+            for container in containers():
+                runtime("rm", "-f", "-t", "2", container)
+            for secret in ids():
+                runtime("secret", "rm", secret)
+        assert not ids() and not containers(), "fixture cleanup left Podman resources behind"
+    print("Fort launch, mounted and env secrets, missing-image preflight, rotation, restart, and cleanup passed.")
+
+
+if __name__ == "__main__":
+    main()

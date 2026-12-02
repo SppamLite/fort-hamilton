@@ -4,7 +4,7 @@ GOLANGCI_LINT_VERSION := v2.15.0
 VERSION ?= development
 PATCHED_SOPS = sh scripts/with-patched-sops.sh "$(GO)"
 
-.PHONY: build test test-interop test-compose-argv test-sops-patch vet verify install-lint lint fmt check check-test-env vuln clean
+.PHONY: build test test-interop test-compose-argv test-fort-up test-sops-patch vet verify install-lint lint fmt check check-test-env vuln clean
 
 build:
 	CGO_ENABLED=0 $(PATCHED_SOPS) "$(GO)" build -mod=readonly -trimpath -ldflags "-X main.version=$(VERSION)" -o fort ./cmd/fort
@@ -22,6 +22,9 @@ test-interop: check-test-env
 
 test-compose-argv:
 	FORT_TEST_COMPOSE_ARGV=1 $(PATCHED_SOPS) "$(GO)" test -count=1 -v -run '^TestComposeProviderArgv$$' ./internal/project
+
+test-fort-up: check-test-env build
+	python3 examples/podman-secrets-smoke/fort-up.py
 
 test-sops-patch:
 	CGO_ENABLED=0 $(PATCHED_SOPS) sh scripts/check-sops-patch.sh "$(GO)"

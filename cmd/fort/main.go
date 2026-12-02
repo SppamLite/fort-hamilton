@@ -24,6 +24,7 @@ Usage:
   fort [--file PATH] [--compose PATH]
   fort init --save-key PATH [--file PATH]
   fort init --recipient AGE [--recipient AGE ...] [--file PATH]
+  fort up -d [--file PATH] [--compose PATH] [--key-file PATH]
   fort --help | --version
 
 Run fort to open the project home in the current directory.
@@ -44,6 +45,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintf(stdout, "fort (%s)\n", version)
 	case len(args) != 0 && args[0] == "init":
 		return initFile(args[1:], stdout, stderr)
+	case len(args) != 0 && args[0] == "up":
+		return up(args[1:], stdout, stderr)
 	case len(args) == 0 || strings.HasPrefix(args[0], "-"):
 		return openHome(args, stdout, stderr)
 	default:

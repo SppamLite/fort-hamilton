@@ -62,7 +62,11 @@ func ProbeProvider(ctx context.Context, podman string) ProviderStatus {
 }
 
 func composeCommand(ctx context.Context, podman, dir string, env, args []string) *exec.Cmd {
-	cmd := exec.CommandContext(ctx, podman, append([]string{"compose"}, args...)...) //nolint:gosec // G204: callers use absolute executable paths and fixed Compose arguments, apart from the confirmed file path.
+	return podmanCommand(ctx, podman, dir, env, append([]string{"compose"}, args...)...)
+}
+
+func podmanCommand(ctx context.Context, podman, dir string, env []string, args ...string) *exec.Cmd {
+	cmd := exec.CommandContext(ctx, podman, args...) //nolint:gosec // G204: callers use an absolute executable path and pass validated arguments without a shell.
 	cmd.Dir, cmd.Env = dir, env
 	// Podman can delegate to a child provider; cancel the whole process group.
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}

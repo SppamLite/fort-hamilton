@@ -14,90 +14,217 @@ import (
 	"fort-hamilton.sppamlitte.us/internal/secrets"
 )
 
-func launchFixture(t *testing.T, script string) launchPlan {
+const launchYAML = `services:
+  app:
+    image: localhost/app:1
+    pull_policy: always
+    labels: [example=keep]
+    secrets:
+      - source: file-token
+        target: app-token
+      - source: env-token
+        target: APP_TOKEN
+        type: env
+      - preexisting
+  helper:
+    image: localhost/app:1
+secrets:
+  file-token: {x-fort-sops: FILE_TOKEN}
+  env-token: {x-fort-sops: ENV_TOKEN}
+  unused: {x-fort-sops: NOT_IN_SOPS}
+  preexisting: {external: true}
+`
+
+func launchFixture(t *testing.T) *LaunchPlan {
 	t.Helper()
 	dir, podman := t.TempDir(), stubPodmanPath(t)
-	writeTestFile(t, podman, "#!/bin/sh\nset -eu\n"+script, 0o700)
+	writeTestFile(t, podman, "#!/bin/sh\nexit 88\n", 0o700)
 	writeTestFile(t, filepath.Join(dir, "sops.json"), "fixture", 0o600)
-	writeTestFile(t, filepath.Join(dir, "compose config.yaml"), "fixture", 0o600)
+	writeTestFile(t, filepath.Join(dir, "compose config.yaml"), launchYAML, 0o600)
 	p, err := Discover(dir, "", "compose config.yaml")
 	if err != nil {
 		t.Fatal(err)
 	}
-	return launchPlan{project: p, env: providerEnv()}
+	plan, err := PrepareLaunch(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return plan
 }
 
-func TestLaunchArgumentsAndEnvironment(t *testing.T) {
-	home := t.TempDir()
-	t.Setenv("HOME", home)
-	t.Setenv("XDG_RUNTIME_DIR", filepath.Join(home, "runtime"))
+func writeLauncher(t *testing.T, plan *LaunchPlan, script string) {
+	t.Helper()
+	writeTestFile(t, plan.podman, `#!/bin/sh
+set -eu
+for arg do
+  case "$arg" in *private-sample*) exit 90;; esac
+done
+test -z "${SOPS_AGE_KEY+x}${AMBIENT_SECRET+x}${FILE_TOKEN+x}${ENV_TOKEN+x}${DOCKER_HOST+x}${CONTAINER_HOST+x}${COMPOSE_FILE+x}${LD_PRELOAD+x}"
+test "$1" = --remote=false
+shift
+case "$*" in
+  'compose version') test "$PWD" = /tmp; echo 'podman-compose version 1.6.0'; exit;;
+  'info --format {{.Host.Security.Rootless}}') echo true; exit;;
+  'image exists localhost/app:1') exit 0;;
+esac
+`+script, 0o700)
+}
+
+func launchDoc() secrets.Document {
+	return secrets.Document{
+		{Key: "FILE_TOKEN", Value: " first=private-sample-file\n second line \n"},
+		{Key: "ENV_TOKEN", Value: "private-sample-env"},
+		{Key: "IGNORED", Value: "private-sample-unused"},
+	}
+}
+
+func TestLaunchStreamsOnlySelectedSecretsAndPrunesOwnedOldIDs(t *testing.T) {
 	for _, name := range []string{"SOPS_AGE_KEY", "AMBIENT_SECRET", "DOCKER_HOST", "CONTAINER_HOST", "COMPOSE_FILE", "LD_PRELOAD", "PODMAN_COMPOSE_PROVIDER"} {
 		t.Setenv(name, "not forwarded")
 	}
-	plan := launchFixture(t, `test "$1" = compose
- test "$PODMAN_COMPOSE_PROVIDER" = "$PATH/podman-compose"
- test -z "${SOPS_AGE_KEY+x}${AMBIENT_SECRET+x}${DOCKER_HOST+x}${CONTAINER_HOST+x}${COMPOSE_FILE+x}${LD_PRELOAD+x}"
- test "$#" -eq 7
- test "$2" = --env-file
- test "$3" = /dev/null
- test "$4" = -f
- test "$5" = "$PWD/compose config.yaml"
- test "$6" = up
- test "$7" = -d
- test -f .env
- test "$XDG_RUNTIME_DIR" = "$HOME/runtime"
- test "$DEMO_VALUE" = ' first=line
- second line '
- test "${DEMO_EMPTY+present}" = present && test -z "$DEMO_EMPTY"
- `)
-	writeTestFile(t, filepath.Join(plan.project.Dir, ".env"), "DEMO_VALUE=never use this", 0o600)
-	if err := plan.launch(t.Context(), secrets.Document{{Key: "DEMO_VALUE", Value: " first=line\n second line "}, {Key: "DEMO_EMPTY"}}); err != nil {
-		t.Fatal(err)
+	plan := launchFixture(t)
+	doc := launchDoc()
+	writeTestFile(t, filepath.Join(plan.dir, "expected-file"), doc[0].Value, 0o600)
+	writeTestFile(t, filepath.Join(plan.dir, "expected-env"), doc[1].Value, 0o600)
+	const unusedGen = "aaaaaaaaaaaaaaaaaaaaaaaaaa"
+	const stoppedGen = "bbbbbbbbbbbbbbbbbbbbbbbbbb"
+	const unusedID = "1111111111111111111111111"
+	const stoppedID = "2222222222222222222222222"
+	const unownedID = "3333333333333333333333333"
+	writeLauncher(t, plan, fmt.Sprintf(`
+case "$1:$2" in
+  secret:create)
+    test "$3 $4 $5 $6" = '--label %s=%s --label %s=%s'
+    test "$#" -eq 8 && test "$8" = -
+    case "$7" in
+      %s) /bin/cmp -s - expected-file; echo file >> staged;;
+      %s) /bin/cmp -s - expected-env; echo env >> staged;;
+      *) exit 91;;
+    esac;;
+  compose:--podman-path)
+    test "$FORT_LOCAL_PODMAN" = '%s'
+    test -x "$3"
+    printf '%%s' "$3" > delegate-path
+    shift 3
+    test "$*" = '--env-file /dev/null -f - -p %s up -d --no-build --pull=never'
+    /bin/cat > received;;
+  secret:ls)
+    echo '%s %s-%s-1'
+    echo '%s %s-%s-1'
+    echo '%s %s-%s-2';;
+  secret:inspect)
+    case "$5" in
+      %s) echo '{"%s":"%s","%s":"%s"}';;
+      %s) echo '{"%s":"%s","%s":"%s"}';;
+      %s) echo null;;
+      *) exit 92;;
+    esac;;
+  ps:-aq)
+    case "$4" in
+      label=%s=%s) echo stopped-container;;
+      label=%s=%s) :;;
+      *) exit 93;;
+    esac;;
+  secret:rm) test "$3" = --ignore; echo "$4" >> removed;;
+  *) exit 94;;
+esac
+`, scopeLabel, plan.scope, generationLabel, plan.generation, plan.config.bindings[0].name, plan.config.bindings[1].name,
+		plan.podman, plan.scope, unusedID, plan.scope, unusedGen, stoppedID, plan.scope, stoppedGen, unownedID, plan.scope, unusedGen,
+		unusedID, scopeLabel, plan.scope, generationLabel, unusedGen, stoppedID, scopeLabel, plan.scope, generationLabel, stoppedGen,
+		unownedID, generationLabel, stoppedGen, generationLabel, unusedGen))
+	if launched, err := plan.Run(t.Context(), doc); !launched || err != nil {
+		t.Fatalf("launch result = %t, %v", launched, err)
+	}
+	if got := readLaunchTest(t, plan, "staged"); got != "file\nenv\n" {
+		t.Fatal("wrong staged secrets")
+	}
+	if got := readLaunchTest(t, plan, "removed"); got != unusedID+"\n" {
+		t.Fatalf("removed unexpected IDs: %q", got)
+	}
+	if _, err := os.Stat(readLaunchTest(t, plan, "delegate-path")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("temporary delegate was not removed: %v", err)
+	}
+	got := readLaunchTest(t, plan, "received")
+	for _, unwanted := range []string{"private-sample", "x-fort-sops", "NOT_IN_SOPS", "always"} {
+		if strings.Contains(got, unwanted) {
+			t.Fatalf("rewritten Compose contains %q", unwanted)
+		}
+	}
+	for _, needed := range []string{"preexisting", "app-token", "APP_TOKEN", "example=keep", plan.generation, plan.config.bindings[0].name, plan.config.bindings[1].name} {
+		if !strings.Contains(got, needed) {
+			t.Errorf("rewritten Compose is missing %q", needed)
+		}
 	}
 }
 
-func TestLaunchRejectsInvalidEnvironmentBeforeExec(t *testing.T) {
-	plan := launchFixture(t, "printf ran > launched\n")
-	for _, key := range []string{"PATH", "HOME", "LD_PRELOAD", "SOPS_AGE_KEY", "COMPOSE_FILE", "DOCKER_HOST", "PODMAN_COMPOSE_PROVIDER", "CONTAINER_HOST", "XDG_RUNTIME_DIR", "http_proxy", "a=b"} {
-		if err := plan.launch(t.Context(), secrets.Document{{Key: key, Value: "dummy"}}); !errors.Is(err, ErrLaunchEnvironment) {
-			t.Fatalf("launch did not reject %s: %v", key, err)
-		}
-	}
-	for _, doc := range []secrets.Document{
-		{{Key: "APP_KEY"}, {Key: "APP_KEY"}},
-		{{Key: "APP_KEY", Value: "nul\x00"}},
+func TestLaunchRejectsBadSelectionBeforePodman(t *testing.T) {
+	for _, entry := range []secrets.Entry{
+		{Key: "OTHER", Value: "not used"},
+		{Key: "FILE_TOKEN", Value: ""},
+		{Key: "FILE_TOKEN", Value: strings.Repeat("x", secretLimit)},
 	} {
-		if err := plan.launch(t.Context(), doc); !errors.Is(err, ErrLaunchEnvironment) {
-			t.Fatalf("launch accepted an invalid document: %v", err)
+		plan := launchFixture(t)
+		writeTestFile(t, plan.podman, "#!/bin/sh\nprintf ran > launched\n", 0o700)
+		if launched, err := plan.Run(t.Context(), secrets.Document{entry, {Key: "ENV_TOKEN", Value: "dummy"}}); launched || err == nil || !strings.Contains(err.Error(), "FILE_TOKEN") {
+			t.Fatalf("invalid selection was not reported: %v", err)
 		}
-	}
-	if _, err := launchEnv([]string{"FUTURE_RUNTIME_SETTING=private"}, secrets.Document{{Key: "FUTURE_RUNTIME_SETTING"}}); !errors.Is(err, ErrLaunchEnvironment) {
-		t.Fatal("launch environment silently overwrote an inherited runtime setting")
-	}
-	if _, err := os.Stat(filepath.Join(plan.project.Dir, "launched")); !errors.Is(err, os.ErrNotExist) {
-		t.Fatal("a rejected document started Podman Compose")
+		assertNoLaunchFile(t, plan, "launched")
 	}
 }
 
-func TestLaunchFailureDoesNotExposeOutput(t *testing.T) {
-	plan := launchFixture(t, `printf '%s\n' "$APP_VALUE"
-printf '%s\n' "$APP_VALUE" >&2
-exit 42
-`)
-	if err := plan.launch(t.Context(), secrets.Document{{Key: "APP_VALUE", Value: "dummy provider output"}}); !errors.Is(err, ErrLaunchFailed) {
-		t.Fatal("wanted a sanitized launch failure")
+func TestLaunchHandlesStagingCancellation(t *testing.T) {
+	plan := launchFixture(t)
+	const id = "1111111111111111111111111"
+	const collisionID = "2222222222222222222222222"
+	writeLauncher(t, plan, fmt.Sprintf(`
+case "$1:$2" in
+  secret:create) : > staging; /bin/sleep 60;;
+  secret:ls)
+    test "$5" = 'name=^%s-%s-'
+    echo '%s %s'; echo '%s %s';;
+  secret:inspect)
+    case "$5" in
+      %s) echo '{"%s":"%s","%s":"%s"}';;
+      %s) echo null;;
+      *) exit 92;;
+    esac;;
+  secret:rm) echo "$4" >> removed;;
+  *) : > unexpected; exit 93;;
+esac
+`, plan.scope, plan.generation, id, plan.config.bindings[0].name, collisionID, plan.config.bindings[1].name,
+		id, scopeLabel, plan.scope, generationLabel, plan.generation, collisionID))
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	result := startLaunchTest(ctx, plan)
+	waitForLaunchTest(t, "staging to start", func() bool {
+		_, err := os.Stat(filepath.Join(plan.dir, "staging"))
+		return err == nil
+	})
+	cancel()
+	if err := waitForLaunchResult(t, result); !errors.Is(err, context.Canceled) || errors.Is(err, ErrLaunchCleanup) {
+		t.Fatalf("staging cancellation = %v", err)
 	}
+	if got := readLaunchTest(t, plan, "removed"); got != id+"\n" {
+		t.Fatalf("unexpected rollback IDs: %q", got)
+	}
+	assertNoLaunchFile(t, plan, "unexpected")
 }
 
-func TestLaunchCancelsDelegatedProvider(t *testing.T) {
-	plan := launchFixture(t, `/bin/sh -c 'echo "$$" > provider-pid; exec /bin/sleep 60' &
-wait
+func TestLaunchCancelsDelegatedProviderAndRetainsSecrets(t *testing.T) {
+	plan := launchFixture(t)
+	writeLauncher(t, plan, `
+case "$1:$2" in
+  secret:create) /bin/cat >/dev/null;;
+  compose:--podman-path)
+    /bin/sh -c 'echo "$$" > provider-pid; exec /bin/sleep 60' &
+    wait;;
+  *) : > unexpected; exit 93;;
+esac
 `)
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	result := make(chan error, 1)
-	go func() { result <- plan.launch(ctx, nil) }()
-	pidFile := filepath.Join(plan.project.Dir, "provider-pid")
+	result := startLaunchTest(ctx, plan)
+	pidFile := filepath.Join(plan.dir, "provider-pid")
 	var pid int
 	waitForLaunchTest(t, "provider to start", func() bool {
 		data, err := os.ReadFile(pidFile)
@@ -108,14 +235,10 @@ wait
 		return err == nil && pid > 0
 	})
 	cancel()
-	select {
-	case err := <-result:
-		if !errors.Is(err, context.Canceled) {
-			t.Fatalf("launch returned %v, want context.Canceled", err)
-		}
-	case <-time.After(5 * time.Second):
-		t.Fatal("launch did not return after cancellation")
+	if err := waitForLaunchResult(t, result); !errors.Is(err, context.Canceled) || !errors.Is(err, ErrLaunchPartial) {
+		t.Fatalf("launch cancellation = %v", err)
 	}
+	assertNoLaunchFile(t, plan, "unexpected")
 	waitForLaunchTest(t, "delegated provider to exit", func() bool {
 		data, err := os.ReadFile(fmt.Sprintf("/proc/%d/stat", pid))
 		if errors.Is(err, os.ErrNotExist) {
@@ -125,6 +248,58 @@ wait
 		i := strings.LastIndex(stat, ") ")
 		return i >= 0 && strings.HasPrefix(stat[i+2:], "Z ")
 	})
+}
+
+func TestComposeOptInValidation(t *testing.T) {
+	for _, tc := range []struct{ old, replacement, want string }{
+		{"x-fort-sops: FILE_TOKEN", "x-fort-sops: FILE_TOKEN, external: true", "only x-fort-sops"},
+		{"target: app-token", "target: ${APP_TOKEN}", "literal filename"},
+		{"target: APP_TOKEN", "target: APP_TOKEN,other=value", "env variable"},
+		{"image: localhost/app:1", "image: ${IMAGE}", "literal pre-pulled image"},
+		{"pull_policy: always", "build: .", "without build"},
+		{"target: app-token", "source: other", "unique mapping keys"},
+		{"labels: [example=keep]", "labels: [io.fort-hamilton.generation=bad]", "generation label"},
+		{"secrets:\n  file-token:", "include: [others.yaml]\nsecrets:\n  file-token:", "does not support Compose include"},
+		{"secrets:\n  file-token:", "secrets:\n  file-token: &anchor", "without aliases"},
+		{"preexisting: {external: true}\n", "preexisting: {external: true}\n---\n{}\n", "expected one valid Compose YAML document"},
+	} {
+		if _, err := rewriteCompose([]byte(strings.Replace(launchYAML, tc.old, tc.replacement, 1)), "fort-sample-", "gen"); err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("replacement %q = %v; want %q", tc.replacement, err, tc.want)
+		}
+	}
+}
+
+func startLaunchTest(ctx context.Context, plan *LaunchPlan) <-chan error {
+	result := make(chan error, 1)
+	go func() { _, err := plan.Run(ctx, launchDoc()); result <- err }()
+	return result
+}
+
+func waitForLaunchResult(t *testing.T, result <-chan error) error {
+	t.Helper()
+	select {
+	case err := <-result:
+		return err
+	case <-time.After(5 * time.Second):
+		t.Fatal("launch did not return after cancellation")
+		return nil
+	}
+}
+
+func readLaunchTest(t *testing.T, plan *LaunchPlan, name string) string {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join(plan.dir, name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(data)
+}
+
+func assertNoLaunchFile(t *testing.T, plan *LaunchPlan, name string) {
+	t.Helper()
+	if _, err := os.Stat(filepath.Join(plan.dir, name)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("unexpected file %s: %v", name, err)
+	}
 }
 
 func waitForLaunchTest(t *testing.T, goal string, ready func() bool) {

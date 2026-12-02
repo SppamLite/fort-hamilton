@@ -6,7 +6,7 @@ Fort Hamilton (`fort`) is a local-first terminal editor for secrets used by appl
 
 ![Fort’s secrets editor showing three example environment variables with their values hidden](docs/fort-editor.png)
 
-> **Current status:** Fort edits SOPS secrets, manages age recovery keys, and checks for `podman-compose`. Launch, Status, and Stop are unavailable.
+> **Current status:** Fort edits SOPS secrets, manages age recovery keys, and launches opted-in Compose projects with `fort up -d`. The TUI Launch, Status, and Stop actions are not yet wired.
 
 ## Installation
 
@@ -46,7 +46,7 @@ Use `make build` rather than plain `go build`; Fort requires a [small patch to i
 
 - [Secrets demo](examples/secrets/): edit dummy SOPS data in Fort or decrypt it with the official SOPS CLI. The example’s private key is intentionally public; never use it for real secrets.
 - [Podman Compose smoke fixture](examples/compose-smoke/): check a provider for argument leaks without starting containers.
-- [Podman runtime secrets smoke test](examples/podman-secrets-smoke/): try mounted and environment secrets with a pre-pulled BusyBox image and dummy values. This experiment does not use Fort.
+- [Podman runtime secrets smoke tests](examples/podman-secrets-smoke/): try native Podman secrets directly or exercise `fort up -d`, rotation, and cleanup with a pre-pulled BusyBox image and dummy values.
 
 ## The TUI
 
@@ -77,7 +77,7 @@ Fort looks for `compose.yaml`, `compose.yml`, `docker-compose.yaml`, or `docker-
 
 [`podman compose`](https://docs.podman.io/en/latest/markdown/podman-compose.1.html) delegates to a separate provider. Install `podman-compose` if your Podman package does not include it. Press `r` to refresh discovery and check it. Fort runs `podman compose version` from outside the project with `podman-compose` explicitly selected; it never starts containers or falls back to Docker Compose. Neither package is needed to edit secrets.
 
-Encrypted Launch remains disabled even when the check succeeds: `podman-compose` 1.6.0 can pass resolved values as subprocess arguments. Fort won’t enable it until a supported provider path keeps decrypted values out of command lines. The [roadmap](docs/roadmap.md#next-product-milestone-safe-podman-compose-launch) describes the verification needed before Launch can be enabled.
+The TUI check only reports provider availability. Use `fort up -d` to launch. Fort does not pass decrypted values into ordinary Compose interpolation, which can expose them in subprocess arguments.
 
 ## The CLI
 
@@ -92,6 +92,18 @@ fort init --file staging.sops.json --recipient "$AGE_RECIPIENT"
 ```
 
 Set `AGE_RECIPIENT` to an existing **public** age recipient and repeat `--recipient` to authorize more than one. `init` never overwrites either output. To open a file at a non-default path, run `fort --file staging.sops.json`.
+
+### Launch with `fort up -d`
+
+In a trusted Compose file, give each Fort-managed top-level secret an `x-fort-sops: KEY_NAME` declaration. A service opts in by referencing that alias under `secrets:` with an explicit target. The [Compose secrets guide](docs/compose-secrets.md) has a full example and explains naming, replacement, and cleanup.
+
+```sh
+fort up -d
+# Or use a recovery file rather than pasting the key into the masked prompt:
+fort up -d --key-file "$HOME/my-project.agekey"
+```
+
+Use `--file` or `--compose` after `up` to override the detected paths. Both forms require an interactive confirmation. `-d` detaches services, not Fort’s confirmation or unlock. Launch targets local rootless Podman with `podman-compose` 1.6.0 and pre-pulled images. It can recreate containers; it does not check application health. Podman keeps runtime secrets in its access-controlled, unencrypted store so containers can restart without the age identity.
 
 ## Compatibility and recovery
 
@@ -113,6 +125,7 @@ by default. Put that directory on `PATH` or set `GOLANGCI_LINT` to the executabl
 | `make fmt` | Applies the configured `gofumpt` and `goimports` formatters |
 | `make test-interop` | Interoperability in both directions, including decryption of the committed demo; requires the official `sops` CLI on `PATH` |
 | `make test-compose-argv` | Opt-in check of `podman-compose` with a stub Podman; fails if dummy values reach Podman’s argv (including on `podman-compose` 1.6.0) |
+| `make test-fort-up` | Builds Fort and smoke-tests launch, rotation, and cleanup with rootless Podman; requires `podman-compose` 1.6.0, Python, `sops`, and pre-pulled BusyBox |
 | `make test-sops-patch` | Audit isolation and interoperability; requires `bwrap` with mount and network namespace support |
 | `make vuln` | Vulnerability scan; requires `govulncheck` on `PATH` |
 

@@ -23,6 +23,26 @@ func TestHomeRequiresTerminal(t *testing.T) {
 	}
 }
 
+func TestUpRequiresDetachedModeAndInteractiveConfirmation(t *testing.T) {
+	for _, tc := range []struct {
+		args []string
+		code int
+		want string
+	}{
+		{[]string{"up", "--help"}, 0, "fort up -d"},
+		{[]string{"up"}, 2, "fort up -d"},
+		{[]string{"up", "-d", "--key-file", "AGE-SECRET-KEY-dummy"}, 2, "needs a file path"},
+		{[]string{"up", "-d"}, 1, "interactive terminal"},
+	} {
+		var stdout, stderr bytes.Buffer
+		code := run(tc.args, &stdout, &stderr)
+		output := stdout.String() + stderr.String()
+		if code != tc.code || !strings.Contains(output, tc.want) || strings.Contains(output, "AGE-SECRET-KEY-") {
+			t.Errorf("fort up exit = %d, want %d and a sanitized message containing %q", code, tc.code, tc.want)
+		}
+	}
+}
+
 func TestInitCreatesEncryptedFile(t *testing.T) {
 	t.Chdir(t.TempDir())
 	first, second, wrong := newIdentity(t), newIdentity(t), newIdentity(t)
