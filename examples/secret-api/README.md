@@ -6,7 +6,7 @@ A small Go HTTP service with one public route and one route that requires a bear
 
 ## Build and run
 
-From `examples/secret-api/`, use Go 1.27 or newer, Make, a working local rootless Podman, the Fort-supported `podman-compose` provider, and a built Fort binary. Build and launch as the same rootless user:
+From `examples/secret-api/`, use Go 1.27.4 or newer, Make, a working local rootless Podman, the Fort-supported `podman-compose` provider, and a built Fort binary. Build and launch as the same rootless user:
 
 ```sh
 make image

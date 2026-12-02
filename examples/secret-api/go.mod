@@ -1,3 +1,3 @@
 module fort-hamilton.sppamlitte.us/examples/secret-api
 
-go 1.27.0
+go 1.27.4
