@@ -100,7 +100,7 @@ func (m *model) inputKey(msg tea.KeyPressMsg) tea.Cmd {
 		if m.screen == rowForm || m.screen == searchForm {
 			m.screen = editor
 		} else if m.screen == unlock && m.launchSelection.Dir != "" {
-			m.launchPlan = project.LaunchPlan{}
+			m.launchRun = nil
 			m.screen = confirmLaunch
 		} else {
 			m.screen = home

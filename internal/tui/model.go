@@ -82,8 +82,10 @@ type model struct {
 	publicKey    string
 	recoveryPath string
 
+	// Intentionally unset in production until a provider passes the launch policy.
+	prepareLaunch   func(context.Context, project.Project) (launchRunner, error)
 	launchSelection project.Project
-	launchPlan      project.LaunchPlan
+	launchRun       launchRunner
 	launchCancel    context.CancelFunc
 	launchWork      sync.Mutex
 

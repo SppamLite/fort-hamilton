@@ -17,6 +17,18 @@ import (
 	"fort-hamilton.sppamlitte.us/internal/secrets/sops"
 )
 
+func TestLaunchDisabledByDefault(t *testing.T) {
+	fixture, store := launchModel(t)
+	m := newModel(t.Context(), fixture.config, store)
+	m.action, m.provider = launchContainers, project.ProviderAvailable
+	if !strings.Contains(ansi.Strip(m.View().Content), "Launch containers  ·  Unavailable") {
+		t.Fatal("project home must mark Launch unavailable even with a provider installed")
+	}
+	if cmd := press(m, tea.KeyEnter, 0); cmd != nil || m.screen != home || m.launchSelection.Dir != "" || !strings.Contains(m.notice, "disabled") {
+		t.Fatal("the default model must not start a command or request an identity for Launch")
+	}
+}
+
 func TestLaunchUnlocksOnceWithoutAnEditor(t *testing.T) {
 	for _, mode := range []string{"paste", "file"} {
 		t.Run(mode, func(t *testing.T) {
@@ -127,36 +139,32 @@ func TestLaunchCancellationBeforeUnlock(t *testing.T) {
 
 func launchModel(t *testing.T) (*model, secrets.FileStore) {
 	t.Helper()
-	dir, bin := t.TempDir(), t.TempDir()
-	t.Setenv("PATH", bin)
-	podman := filepath.Join(bin, "podman")
-	compose := filepath.Join(dir, "compose.yaml")
-	for path, body := range map[string]string{
-		podman: `#!/bin/sh
-set -eu
-if [ "$2" = version ]; then
-  printf 'Docker Compose version v5.6.0\n'
-  exit 0
-fi
-test "$APP_VALUE" = 'dummy value only for launch'
-! test "${SOPS_AGE_KEY+x}" = x
-printf '%s\n' "$APP_VALUE"
-printf launched > launched
-`,
-		filepath.Join(bin, "docker-compose"): "#!/bin/sh\nexit 99\n",
-		compose:                              "services: {}\n",
-	} {
-		if err := os.WriteFile(path, []byte(body), 0o700); err != nil { //nolint:gosec // G306: test-owned executable stubs require the user execute bit.
-			t.Fatal(err)
-		}
+	dir := t.TempDir()
+	p := project.Project{
+		Dir:       dir,
+		Podman:    filepath.Join(dir, "stub-podman"),
+		Encrypted: project.File{Path: filepath.Join(dir, "sops.json"), Status: project.FileRegular},
+		Compose:   project.File{Path: filepath.Join(dir, "compose.yaml"), Status: project.FileRegular},
 	}
-	p, err := project.Discover(dir, "", "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	p.Encrypted.Status = project.FileRegular
 	store := secrets.NewFileStore(sops.Codec{})
-	m := newModel(context.Background(), Config{Project: p}, store)
+	m := newModel(t.Context(), Config{Project: p}, store)
 	m.action = launchContainers
+	m.prepareLaunch = func(ctx context.Context, selected project.Project) (launchRunner, error) {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		if selected != p {
+			return nil, errors.New("unexpected project selection")
+		}
+		return func(ctx context.Context, doc secrets.Document) error {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			if len(doc) != 1 || doc[0].Key != "APP_VALUE" || doc[0].Value != "dummy value only for launch" {
+				return errors.New("unexpected decrypted document")
+			}
+			return os.WriteFile(filepath.Join(selected.Dir, "launched"), []byte("launched"), 0o600)
+		}, nil
+	}
 	return m, store
 }

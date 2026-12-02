@@ -148,12 +148,13 @@ func (m *model) homeBody() []string {
 		if action == editSecrets && p.Encrypted.Status == project.FileMissing {
 			name = "Create secrets"
 		}
-		if action >= containerStatus {
+		unavailable := action >= containerStatus || (action == launchContainers && m.prepareLaunch == nil)
+		if unavailable {
 			name += "  ·  Unavailable"
 		}
 		if action == m.action {
 			body = append(body, focus.Render("› "+name))
-		} else if action >= containerStatus {
+		} else if unavailable {
 			body = append(body, muted.Render("  "+name))
 		} else {
 			body = append(body, text.Render("  "+name))
@@ -187,24 +188,27 @@ func (m *model) displayPath(path string) string {
 }
 
 func (m *model) providerRow() string {
+	const label = "podman-compose"
 	if m.probing {
-		return indicator("…", "Compose provider", "Checking…", muted)
+		return indicator("…", label, "Checking…", muted)
 	}
 	if m.config.Project.Podman == "" {
-		return indicator("○", "Compose provider", "Needs Podman", warn)
+		return indicator("○", label, "Needs Podman", warn)
 	}
 	//exhaustive:enforce
 	switch m.provider {
+	case project.ProviderNoPodmanCompose:
+		return indicator("○", label, "Not on PATH", warn)
 	case project.ProviderAvailable:
-		return indicator("✓", "Compose provider", "Available", good)
+		return indicator("✓", label, "Available", good)
 	case project.ProviderUnavailable:
-		return indicator("!", "Compose provider", "Unavailable", bad)
+		return indicator("!", label, "Unavailable", bad)
 	case project.ProviderTimedOut:
-		return indicator("!", "Compose provider", "Check timed out", warn)
+		return indicator("!", label, "Check timed out", warn)
 	case project.ProviderUnchecked, project.ProviderNoPodman, project.ProviderCanceled:
-		return indicator("○", "Compose provider", "Not checked", muted)
+		return indicator("○", label, "Not checked", muted)
 	}
-	return indicator("!", "Compose provider", "Unknown status", warn)
+	return indicator("!", label, "Unknown status", warn)
 }
 
 func indicator(mark, label, value string, style lipgloss.Style) string {

@@ -6,101 +6,34 @@ import (
 	"fmt"
 	"os/exec"
 	"path/filepath"
-	"strconv"
 	"strings"
 
 	"fort-hamilton.sppamlitte.us/internal/secrets"
 )
 
 var (
-	ErrLaunchPaths       = errors.New("launch needs an available Podman executable and regular project files")
-	ErrLaunchProvider    = errors.New("launch needs Docker Compose v2 or newer on PATH as docker-compose")
-	ErrLaunchProbe       = errors.New("could not check Docker Compose through Podman")
+	ErrLaunchPaths = errors.New("launch needs an available Podman executable and regular project files")
+
 	ErrLaunchEnvironment = errors.New("encrypted variables cannot be used for launch")
 	ErrLaunchStart       = errors.New("could not start Podman Compose")
 	ErrLaunchFailed      = errors.New("could not complete Podman Compose launch")
 )
 
-// LaunchPlan keeps the confirmed paths and provider together from preflight to
-// execution. It never contains the unlocked document or an age identity.
-type LaunchPlan struct {
+// launchPlan is exercised with fake providers only. No production code builds
+// a plan until podman-compose can launch without placing secrets in child argv.
+type launchPlan struct {
 	project Project
 	env     []string
 }
 
-// PrepareLaunch verifies the selected provider without loading project files or
-// starting containers. Use the same absolute provider for both subprocesses:
-// podman-compose is not a fallback because it can put decrypted values in argv.
-func PrepareLaunch(ctx context.Context, p Project) (LaunchPlan, error) {
-	if !filepath.IsAbs(p.Podman) || !filepath.IsAbs(p.Dir) || !filepath.IsAbs(p.Compose.Path) ||
-		!filepath.IsAbs(p.Encrypted.Path) || p.Encrypted.Status != FileRegular || p.Compose.Status != FileRegular {
-		return LaunchPlan{}, ErrLaunchPaths
-	}
-	env := providerEnv()
-	provider := findComposeProvider(env)
-	if provider == "" {
-		return LaunchPlan{}, ErrLaunchProvider
-	}
-	env = append(env, "PODMAN_COMPOSE_PROVIDER="+provider)
-	var version versionOutput
-	//exhaustive:enforce
-	switch probeProvider(ctx, p.Podman, env, &version) {
-	case ProviderCanceled:
-		return LaunchPlan{}, context.Canceled
-	case ProviderTimedOut:
-		return LaunchPlan{}, context.DeadlineExceeded
-	case ProviderUnchecked, ProviderNoPodman, ProviderUnavailable:
-		return LaunchPlan{}, ErrLaunchProbe
-	case ProviderAvailable:
-		if version.supported() {
-			return LaunchPlan{project: p, env: env}, nil
-		}
-	}
-	return LaunchPlan{}, ErrLaunchProvider
-}
-
-func findComposeProvider(env []string) string {
-	for _, setting := range env {
-		if path, ok := strings.CutPrefix(setting, "PATH="); ok {
-			for _, dir := range filepath.SplitList(path) {
-				if provider, err := exec.LookPath(filepath.Join(dir, "docker-compose")); err == nil {
-					return provider
-				}
-			}
-		}
-	}
-	return ""
-}
-
-// Only a bounded, recognizable version line is used; no provider output is
-// returned as a diagnostic or passed to the UI.
-type versionOutput struct {
-	line     [256]byte
-	n        int
-	overflow bool
-}
-
-func (v *versionOutput) Write(p []byte) (int, error) {
-	n := copy(v.line[v.n:], p)
-	v.n += n
-	v.overflow = v.overflow || n != len(p)
-	return len(p), nil
-}
-
-func (v *versionOutput) supported() bool {
-	rest, ok := strings.CutPrefix(strings.TrimSpace(string(v.line[:v.n])), "Docker Compose version v")
-	major, _, hasDot := strings.Cut(rest, ".")
-	n, err := strconv.Atoi(major)
-	return !v.overflow && ok && hasDot && err == nil && n >= 2
-}
-
-// Launch starts the confirmed stack with the authenticated environment. Success
-// means Compose exited successfully, not that the application is healthy.
-func (p LaunchPlan) Launch(ctx context.Context, doc secrets.Document) error {
+// launch runs Compose with the supplied environment. Success means the
+// subprocess exited successfully, not that the application is healthy.
+func (p launchPlan) launch(ctx context.Context, doc secrets.Document) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if len(p.env) == 0 || inspectFile(p.project.Compose.Path, true).Status != FileRegular {
+	if !filepath.IsAbs(p.project.Podman) || !filepath.IsAbs(p.project.Dir) || !filepath.IsAbs(p.project.Compose.Path) ||
+		len(p.env) == 0 || inspectFile(p.project.Compose.Path, true).Status != FileRegular {
 		return ErrLaunchPaths
 	}
 	env, err := launchEnv(p.env, doc)

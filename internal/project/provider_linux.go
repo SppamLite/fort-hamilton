@@ -3,7 +3,6 @@ package project
 import (
 	"context"
 	"errors"
-	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -18,6 +17,7 @@ type ProviderStatus uint8
 const (
 	ProviderUnchecked ProviderStatus = iota
 	ProviderNoPodman
+	ProviderNoPodmanCompose
 	ProviderAvailable
 	ProviderUnavailable
 	ProviderTimedOut
@@ -26,14 +26,10 @@ const (
 
 const providerTimeout = 3 * time.Second
 
-// ProbeProvider checks for a Compose provider by running only "podman compose
-// version". Pass the absolute Podman path returned by Discover; an empty path
-// means Podman was not found. The probe is opt-in and never launches services.
+// ProbeProvider checks podman-compose by running "podman compose version" with
+// that provider explicitly selected. It never starts services or falls back to
+// another provider. Pass the absolute Podman path returned by Discover.
 func ProbeProvider(ctx context.Context, podman string) ProviderStatus {
-	return probeProvider(ctx, podman, providerEnv(), nil)
-}
-
-func probeProvider(ctx context.Context, podman string, env []string, stdout io.Writer) ProviderStatus {
 	if podman == "" {
 		return ProviderNoPodman
 	}
@@ -45,6 +41,10 @@ func probeProvider(ctx context.Context, podman string, env []string, stdout io.W
 	if ctx.Err() != nil {
 		return probeFailure(ctx)
 	}
+	env := providerEnv()
+	if env == nil {
+		return ProviderNoPodmanCompose
+	}
 
 	// Don't let a project-local TMPDIR put Compose back in the project tree.
 	dir, err := os.MkdirTemp("/tmp", "fort-compose-")
@@ -54,8 +54,7 @@ func probeProvider(ctx context.Context, podman string, env []string, stdout io.W
 	defer func() { _ = os.RemoveAll(dir) }() // Best-effort cleanup of the probe directory.
 
 	cmd := composeCommand(ctx, podman, dir, env, []string{"version"})
-	cmd.Stdout = stdout
-	cmd.WaitDelay = time.Second
+
 	if err := cmd.Run(); err != nil {
 		return probeFailure(ctx)
 	}
@@ -90,21 +89,28 @@ func probeFailure(ctx context.Context) ProviderStatus {
 }
 
 func providerEnv() []string {
-	env := make([]string, 0, 6)
+	// Don't let empty or relative PATH entries select a cwd-local provider.
+	var dirs []string
+	var provider string
+	for _, dir := range filepath.SplitList(os.Getenv("PATH")) {
+		if !filepath.IsAbs(dir) {
+			continue
+		}
+		dirs = append(dirs, dir)
+		if provider == "" {
+			if path, err := exec.LookPath(filepath.Join(dir, "podman-compose")); err == nil {
+				provider = path
+			}
+		}
+	}
+	if provider == "" {
+		return nil
+	}
+	env := make([]string, 0, 7)
 	for _, key := range []string{"HOME", "XDG_RUNTIME_DIR", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME"} {
 		if value, ok := os.LookupEnv(key); ok {
 			env = append(env, key+"="+value)
 		}
 	}
-	// Don't let empty or relative PATH entries select a cwd-local provider.
-	var dirs []string
-	for _, dir := range filepath.SplitList(os.Getenv("PATH")) {
-		if filepath.IsAbs(dir) {
-			dirs = append(dirs, dir)
-		}
-	}
-	if len(dirs) == 0 {
-		dirs = []string{"/usr/bin", "/bin"}
-	}
-	return append(env, "PATH="+strings.Join(dirs, string(os.PathListSeparator)))
+	return append(env, "PATH="+strings.Join(dirs, string(os.PathListSeparator)), "PODMAN_COMPOSE_PROVIDER="+provider)
 }

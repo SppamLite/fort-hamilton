@@ -14,9 +14,11 @@ import (
 	"fort-hamilton.sppamlitte.us/internal/secrets"
 )
 
+type launchRunner func(context.Context, secrets.Document) error
+
 type launchCheckedMsg struct {
-	plan project.LaunchPlan
-	err  error
+	run launchRunner
+	err error
 }
 
 type launchFinishedMsg struct {
@@ -28,6 +30,8 @@ type launchFinishedMsg struct {
 func (m *model) reviewLaunch() {
 	p := m.config.Project
 	switch {
+	case m.prepareLaunch == nil:
+		m.setNotice("Encrypted Launch is disabled.", true)
 	case m.probing:
 		m.setNotice("Wait for the provider check.", true)
 	case p.Encrypted.Status != project.FileRegular:
@@ -70,13 +74,13 @@ func (m *model) confirmLaunchKey(key string) tea.Cmd {
 		m.clearLaunch()
 		m.screen = home
 	case "y":
-		if !m.launchReviewFits(m.launchReviewRows()) {
+		if m.prepareLaunch == nil || !m.launchReviewFits(m.launchReviewRows()) {
 			return nil
 		}
-		p := m.launchSelection
+		p, prepare := m.launchSelection, m.prepareLaunch
 		return m.launchCommand("Checking Compose provider…", func(ctx context.Context) tea.Msg {
-			plan, err := project.PrepareLaunch(ctx, p)
-			return launchCheckedMsg{plan: plan, err: err}
+			run, err := prepare(ctx, p)
+			return launchCheckedMsg{run: run, err: err}
 		})
 	}
 	return nil
@@ -106,7 +110,7 @@ func (m *model) cancelLaunchWork() {
 func (m *model) clearLaunch() {
 	m.cancelLaunchWork()
 	m.launchSelection = project.Project{}
-	m.launchPlan = project.LaunchPlan{}
+	m.launchRun = nil
 }
 
 func (m *model) finishLaunchCheck(msg launchCheckedMsg) tea.Cmd {
@@ -117,17 +121,22 @@ func (m *model) finishLaunchCheck(msg launchCheckedMsg) tea.Cmd {
 		m.showLaunchResult("Launch canceled. No services were started.", true)
 	case errors.Is(msg.err, context.DeadlineExceeded):
 		m.showLaunchResult("The Compose provider check timed out. No services were started.", true)
-	case msg.err != nil:
-		m.showLaunchResult(msg.err.Error()+". No services were started.", true)
+	case msg.err != nil || msg.run == nil:
+		m.showLaunchResult("Could not verify a safe Compose launcher. No services were started.", true)
 	default:
-		m.launchPlan = msg.plan
+		m.launchRun = msg.run
 		return m.beginInput(unlock, "Paste a private age identity", true)
 	}
 	return nil
 }
 
 func (m *model) startLaunch(id *identity.Identity, keyPath string) tea.Cmd {
-	path, plan, store := m.launchSelection.Encrypted.Path, m.launchPlan, m.store
+	path, run, store := m.launchSelection.Encrypted.Path, m.launchRun, m.store
+	if run == nil {
+		m.resetForm()
+		m.showLaunchResult("Encrypted Launch is disabled. No services were started.", true)
+		return nil
+	}
 	return m.launchCommand("Unlocking and launching…", func(ctx context.Context) tea.Msg {
 		if err := ctx.Err(); err != nil {
 			id = nil
@@ -141,7 +150,7 @@ func (m *model) startLaunch(id *identity.Identity, keyPath string) tea.Cmd {
 		if err != nil {
 			return launchFinishedMsg{err: err, keyPath: keyPath, retry: true}
 		}
-		return launchFinishedMsg{err: plan.Launch(ctx, doc)}
+		return launchFinishedMsg{err: run(ctx, doc)}
 	})
 }
 
@@ -170,10 +179,8 @@ func (m *model) finishLaunch(msg launchFinishedMsg) tea.Cmd {
 		m.showLaunchResult("Launch canceled. Containers already started may still be running.", true)
 	case msg.retry:
 		return m.failedOpen(msg.err, msg.keyPath)
-	case errors.Is(msg.err, project.ErrLaunchFailed):
-		m.showLaunchResult("Compose reported a failure. Check the Compose file and local Podman socket. Some resources may have started.", true)
 	default:
-		m.showLaunchResult(msg.err.Error()+".", true)
+		m.showLaunchResult("Compose could not finish launching. Some resources may have started.", true)
 	}
 	return nil
 }

@@ -6,7 +6,7 @@ Fort Hamilton (`fort`) is a local-first terminal editor for secrets used by appl
 
 ![Fort’s secrets editor showing three example environment variables with their values hidden](docs/fort-editor.png)
 
-> **Current status:** Fort edits SOPS secrets, manages age recovery keys, and launches Compose projects through Podman. Container Status and Stop are not implemented yet.
+> **Current status:** Fort edits SOPS secrets, manages age recovery keys, and checks for `podman-compose`. Launch, Status, and Stop are unavailable.
 
 ## Installation
 
@@ -69,19 +69,13 @@ Pasted private keys and secret values start hidden. Press `Ctrl+R` to reveal or 
 
 For multiline values, paste the text as-is, or type `\n` for a newline.
 
-Fort also looks for `compose.yaml`, `compose.yml`, `docker-compose.yaml`, or `docker-compose.yml`. Press `r` on the home screen to refresh discovery and run `podman compose version` from outside the project. This check does not start containers. Use `--file` and `--compose` to override the detected paths.
+### Check Podman Compose
 
-## Launch a Compose project
+Fort looks for `compose.yaml`, `compose.yml`, `docker-compose.yaml`, or `docker-compose.yml`. Use `--file` and `--compose` to override the detected paths.
 
-Install Podman and put Docker Compose v2 or newer on `PATH` as `docker-compose`. Make the local Podman API socket available to your user (on a systemd setup, `systemctl --user start podman.socket`). Fort uses Podman, not Docker Engine. The home-screen provider check reports the default provider; Launch explicitly checks and uses the `docker-compose` executable. It does not fall back to `podman-compose`, which can put resolved values on subprocess command lines.
+[`podman compose`](https://docs.podman.io/en/latest/markdown/podman-compose.1.html) delegates to a separate provider. Install `podman-compose` if your Podman package does not include it. Press `r` to refresh discovery and check it. Fort runs `podman compose version` from outside the project with `podman-compose` explicitly selected; it never starts containers or falls back to Docker Compose. Neither package is needed to edit secrets.
 
-1. Select **Launch containers**. Review the project directory, encrypted file, and Compose file, then press `y` to confirm. Only launch Compose files you trust: services can access the host.
-2. Once the provider check passes, paste an authorized age key or press `Ctrl+O` to select a recovery file. Press `Enter` to unlock and launch. An editing session is not opened.
-3. A successful result means Compose finished `up -d`, not that the application is healthy. `Esc` cancels an in-flight launch but does not undo resources already started. Use Podman directly to inspect or stop services for now.
-
-Fort passes validated values to Compose via the subprocess environment. Map only the variables your service needs, for example `DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is required}` under `environment:`. Fort rejects runtime control variables such as `PATH`, `LD_PRELOAD`, `SOPS_AGE_KEY`, `DOCKER_HOST`, and `COMPOSE_FILE`. An explicit empty `--env-file` skips the default `.env`; files explicitly referenced by the Compose definition can still be read by Compose.
-
-**Environment injection is not a runtime vault.** Values can remain in container metadata and can be read by authorized inspection or processes. Unlocking Fort does not gate restarts of existing containers. Fort does not display raw provider output because it may contain secrets.
+Encrypted Launch remains disabled even when the check succeeds: `podman-compose` 1.6.0 can pass resolved values as subprocess arguments. Fort won’t enable it until a supported provider path keeps decrypted values out of command lines.
 
 ## The CLI
 

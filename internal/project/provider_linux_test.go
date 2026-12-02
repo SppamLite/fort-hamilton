@@ -23,6 +23,9 @@ func TestProbeProviderUsesNeutralDirectoryAndFilteredEnvironment(t *testing.T) {
 		t.Setenv(key, dir)
 	}
 	podman := filepath.Join(bin, "podman")
+	writeTestFile(t, filepath.Join(bin, "podman-compose"), "#!/bin/sh\ntest \"$1\" = version\n", 0o700)
+	writeTestFile(t, filepath.Join(bin, "docker-compose"), "#!/bin/sh\nexit 99\n", 0o700)
+	t.Setenv("PODMAN_COMPOSE_PROVIDER", filepath.Join(bin, "docker-compose"))
 	writeTestFile(t, podman, `#!/bin/sh
 set -eu
 test "$#" -eq 2
@@ -35,7 +38,9 @@ esac
 test ! -e .env
 test "$PATH" = "$HOME/bin"
 test "$XDG_RUNTIME_DIR" = "$HOME/runtime"
-test -z "${PROJECT_SECRET+x}${SOPS_AGE_KEY+x}${COMPOSE_FILE+x}${CONTAINER_HOST+x}${DOCKER_HOST+x}${PODMAN_COMPOSE_PROVIDER+x}${LD_PRELOAD+x}${TMPDIR+x}"
+test -z "${PROJECT_SECRET+x}${SOPS_AGE_KEY+x}${COMPOSE_FILE+x}${CONTAINER_HOST+x}${DOCKER_HOST+x}${LD_PRELOAD+x}${TMPDIR+x}"
+test "$PODMAN_COMPOSE_PROVIDER" = "$HOME/bin/podman-compose"
+exec "$PODMAN_COMPOSE_PROVIDER" "$2"
 `, 0o700)
 
 	p, err := Discover("", "", "")
@@ -50,8 +55,23 @@ test -z "${PROJECT_SECRET+x}${SOPS_AGE_KEY+x}${COMPOSE_FILE+x}${CONTAINER_HOST+x
 	}
 }
 
+func TestProbeDoesNotFallBackToDockerCompose(t *testing.T) {
+	dir, bin := t.TempDir(), t.TempDir()
+	t.Chdir(dir)
+	t.Setenv("PATH", bin+":.:")
+	podman := filepath.Join(bin, "podman")
+	writeTestFile(t, podman, "#!/bin/sh\nexit 0\n", 0o700)
+	dockerCompose := filepath.Join(bin, "docker-compose")
+	writeTestFile(t, dockerCompose, "#!/bin/sh\nexit 0\n", 0o700)
+	writeTestFile(t, filepath.Join(dir, "podman-compose"), "#!/bin/sh\nexit 0\n", 0o700)
+	t.Setenv("PODMAN_COMPOSE_PROVIDER", dockerCompose)
+	if got := ProbeProvider(t.Context(), podman); got != ProviderNoPodmanCompose {
+		t.Fatalf("probe status = %v, want ProviderNoPodmanCompose", got)
+	}
+}
+
 func TestProbeProviderStatuses(t *testing.T) {
-	podman := filepath.Join(t.TempDir(), "podman")
+	podman := stubPodmanPath(t)
 	writeTestFile(t, podman, "#!/bin/sh\necho 'fake provider stdout'\necho 'fake provider stderr' >&2\nexit 1\n", 0o700)
 	if got := ProbeProvider(t.Context(), podman); got != ProviderUnavailable {
 		t.Fatalf("probe status = %v, want ProviderUnavailable", got)
@@ -67,7 +87,7 @@ func TestProbeProviderStatuses(t *testing.T) {
 }
 
 func TestProbeProviderTimeout(t *testing.T) {
-	podman := filepath.Join(t.TempDir(), "podman")
+	podman := stubPodmanPath(t)
 	writeTestFile(t, podman, "#!/bin/sh\n/bin/sleep 60\n", 0o700)
 	start := time.Now()
 	if got := ProbeProvider(t.Context(), podman); got != ProviderTimedOut {
@@ -76,4 +96,12 @@ func TestProbeProviderTimeout(t *testing.T) {
 	if elapsed := time.Since(start); elapsed < 3*time.Second || elapsed > 10*time.Second {
 		t.Fatalf("probe took %v, want approximately 3 seconds", elapsed)
 	}
+}
+
+func stubPodmanPath(t *testing.T) string {
+	t.Helper()
+	bin := t.TempDir()
+	t.Setenv("PATH", bin)
+	writeTestFile(t, filepath.Join(bin, "podman-compose"), "#!/bin/sh\nexit 0\n", 0o700)
+	return filepath.Join(bin, "podman")
 }
