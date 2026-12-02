@@ -1,9 +1,10 @@
-// Package tui presents Fort's project home and secrets workflow with Bubble Tea.
+// Package tui presents Fort's project home, secrets editor and launcher with Bubble Tea.
 package tui
 
 import (
 	"context"
 	"io"
+	"sync"
 
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
@@ -20,9 +21,15 @@ type Config struct {
 
 func Run(ctx context.Context, config Config, store app.Store, input io.Reader, output io.Writer) error {
 	ctx, cancel := context.WithCancel(ctx)
-	defer cancel()
 	m := newModel(ctx, config, store)
-	defer m.clear()
+	defer func() {
+		cancel()
+		// Bubble Tea doesn't wait for commands. Wait for any active launch
+		// to cancel its subprocess group before the main process exits.
+		m.launchWork.Lock()
+		defer m.launchWork.Unlock()
+		m.clear()
+	}()
 	_, err := tea.NewProgram(m, tea.WithContext(ctx), tea.WithInput(input), tea.WithOutput(output)).Run()
 	return err
 }
@@ -42,6 +49,9 @@ const (
 	confirmRemove
 	confirmDiscard
 	busy
+	confirmLaunch
+	launchBusy
+	launchResult
 )
 
 type homeAction uint8
@@ -71,6 +81,11 @@ type model struct {
 	busyLabel    string
 	publicKey    string
 	recoveryPath string
+
+	launchSelection project.Project
+	launchPlan      project.LaunchPlan
+	launchCancel    context.CancelFunc
+	launchWork      sync.Mutex
 
 	input       textinput.Model
 	value       textinput.Model
@@ -137,6 +152,10 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.screen, m.query, m.selected = editor, "", 0
 	case savedMsg:
 		return m, m.finishSave(msg)
+	case launchCheckedMsg:
+		return m, m.finishLaunchCheck(msg)
+	case launchFinishedMsg:
+		return m, m.finishLaunch(msg)
 	case tea.KeyPressMsg:
 		return m, m.key(msg)
 	default:
@@ -147,6 +166,13 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 func (m *model) key(key tea.KeyPressMsg) tea.Cmd {
 	k := key.String()
+	if m.screen == launchBusy {
+		if k == "esc" || k == "ctrl+c" {
+			m.cancelLaunchWork()
+			m.busyLabel = "Canceling launch…"
+		}
+		return nil
+	}
 	if m.screen == busy {
 		return nil
 	}
@@ -158,7 +184,7 @@ func (m *model) key(key tea.KeyPressMsg) tea.Cmd {
 		return tea.Quit
 	}
 	canQuitHome := m.screen == home && k == "q"
-	if m.tooSmall() && k != "esc" && !canQuitHome && m.screen != confirmDiscard {
+	if m.tooSmall() && k != "esc" && !canQuitHome && m.screen != confirmDiscard && m.screen != launchResult {
 		return nil
 	}
 	//exhaustive:enforce
@@ -177,7 +203,14 @@ func (m *model) key(key tea.KeyPressMsg) tea.Cmd {
 		}
 	case unlock, unlockFile, newSecrets, identityInput, rowForm, searchForm:
 		return m.inputKey(key)
-	case busy:
+	case confirmLaunch:
+		return m.confirmLaunchKey(k)
+	case launchResult:
+		if k == "enter" || k == "esc" {
+			m.screen = home
+			m.setNotice("", false)
+		}
+	case busy, launchBusy:
 		// Key presses are ignored while an operation is in flight.
 	}
 	return nil
@@ -214,7 +247,9 @@ func (m *model) homeKey(key string) tea.Cmd {
 			}
 		case manageIdentities:
 			return m.beginInput(identityInput, "Paste a private age identity", true)
-		case launchContainers, containerStatus, stopContainers:
+		case launchContainers:
+			m.reviewLaunch()
+		case containerStatus, stopContainers:
 			m.setNotice("Container actions not available.", true)
 		}
 	}
@@ -239,6 +274,7 @@ func (m *model) checkProvider(podman string) tea.Cmd {
 func (m *model) setNotice(text string, warning bool) { m.notice, m.warning = text, warning }
 
 func (m *model) clear() {
+	m.clearLaunch()
 	m.resetForm()
 	m.publicKey = ""
 	if m.session != nil {

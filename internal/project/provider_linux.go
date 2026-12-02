@@ -3,6 +3,7 @@ package project
 import (
 	"context"
 	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -29,6 +30,10 @@ const providerTimeout = 3 * time.Second
 // version". Pass the absolute Podman path returned by Discover; an empty path
 // means Podman was not found. The probe is opt-in and never launches services.
 func ProbeProvider(ctx context.Context, podman string) ProviderStatus {
+	return probeProvider(ctx, podman, providerEnv(), nil)
+}
+
+func probeProvider(ctx context.Context, podman string, env []string, stdout io.Writer) ProviderStatus {
 	if podman == "" {
 		return ProviderNoPodman
 	}
@@ -48,9 +53,18 @@ func ProbeProvider(ctx context.Context, podman string) ProviderStatus {
 	}
 	defer func() { _ = os.RemoveAll(dir) }() // Best-effort cleanup of the probe directory.
 
-	cmd := exec.CommandContext(ctx, podman, "compose", "version")
-	cmd.Dir = dir
-	cmd.Env = providerEnv()
+	cmd := composeCommand(ctx, podman, dir, env, []string{"version"})
+	cmd.Stdout = stdout
+	cmd.WaitDelay = time.Second
+	if err := cmd.Run(); err != nil {
+		return probeFailure(ctx)
+	}
+	return ProviderAvailable
+}
+
+func composeCommand(ctx context.Context, podman, dir string, env, args []string) *exec.Cmd {
+	cmd := exec.CommandContext(ctx, podman, append([]string{"compose"}, args...)...) //nolint:gosec // G204: callers use absolute executable paths and fixed Compose arguments, apart from the confirmed file path.
+	cmd.Dir, cmd.Env = dir, env
 	// Podman can delegate to a child provider; cancel the whole process group.
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Cancel = func() error {
@@ -61,10 +75,7 @@ func ProbeProvider(ctx context.Context, podman string) ProviderStatus {
 		return err
 	}
 	// Leaving stdin, stdout and stderr unset connects them to the null device.
-	if err := cmd.Run(); err != nil {
-		return probeFailure(ctx)
-	}
-	return ProviderAvailable
+	return cmd
 }
 
 func probeFailure(ctx context.Context) ProviderStatus {
@@ -92,8 +103,8 @@ func providerEnv() []string {
 			dirs = append(dirs, dir)
 		}
 	}
-	if len(dirs) != 0 {
-		env = append(env, "PATH="+strings.Join(dirs, string(os.PathListSeparator)))
+	if len(dirs) == 0 {
+		dirs = []string{"/usr/bin", "/bin"}
 	}
-	return env
+	return append(env, "PATH="+strings.Join(dirs, string(os.PathListSeparator)))
 }

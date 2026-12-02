@@ -49,6 +49,10 @@ func (m *model) View() tea.View {
 			lines = []string{"Discard unsaved changes?", "y Discard · Esc Cancel"}
 		case busy:
 			lines = []string{m.busyLabel}
+		case launchBusy:
+			lines = []string{m.busyLabel, "Esc Cancel launch"}
+		case launchResult:
+			lines = []string{"Launch result", "Resize to read the result.", "Esc Back"}
 		}
 		return altView(fitLines(lines[:min(len(lines), max(0, m.height))], m.innerWidth()))
 	}
@@ -75,7 +79,7 @@ func (m *model) View() tea.View {
 		head = append(head, "")
 	}
 	var foot []string
-	if m.notice != "" {
+	if m.notice != "" && m.screen != launchResult {
 		style := good
 		if m.warning {
 			style = warn
@@ -144,12 +148,12 @@ func (m *model) homeBody() []string {
 		if action == editSecrets && p.Encrypted.Status == project.FileMissing {
 			name = "Create secrets"
 		}
-		if action >= launchContainers {
+		if action >= containerStatus {
 			name += "  ·  Unavailable"
 		}
 		if action == m.action {
 			body = append(body, focus.Render("› "+name))
-		} else if action >= launchContainers {
+		} else if action >= containerStatus {
 			body = append(body, muted.Render("  "+name))
 		} else {
 			body = append(body, text.Render("  "+name))
@@ -213,8 +217,14 @@ func (m *model) detailBody() (title, subtitle string, rows, keys []string) {
 	//exhaustive:enforce
 	switch m.screen {
 	case unlock:
+		if m.launchSelection.Dir != "" {
+			return "Unlock to launch", escaped(m.launchSelection.Encrypted.Path), m.prompt("Paste an authorized private key. Fort does not save it."), append(m.privateKeyHints("Launch"), "Ctrl+O Use a recovery file")
+		}
 		return "Unlock secrets", path, m.prompt("Paste an authorized private key. Fort does not save it."), append(m.privateKeyHints("Unlock"), "Ctrl+O Use a recovery file")
 	case unlockFile:
+		if m.launchSelection.Dir != "" {
+			return "Launch with a recovery file", escaped(m.launchSelection.Encrypted.Path), m.prompt("Enter the path to an authorized private recovery key."), []string{"Enter Launch · Esc Back", "Ctrl+O Paste a key instead"}
+		}
 		return "Unlock from a recovery file", path, m.prompt("Enter the path to your private recovery key. Fort will not change the key file."), []string{"Enter Unlock · Esc Back", "Ctrl+O Paste a key instead"}
 	case newSecrets:
 		return "Create secrets", path, m.prompt("Fort will generate a key pair. Choose where to save the private recovery key; keep it outside the project and back it up."), []string{"Enter Generate and save key", "Esc Cancel"}
@@ -249,6 +259,24 @@ func (m *model) detailBody() (title, subtitle string, rows, keys []string) {
 		return "Remove this secret?", key, []string{"The change is not written until you save."}, []string{"y Remove · Esc Cancel"}
 	case confirmDiscard:
 		return "Discard unsaved changes?", "The encrypted file will not be changed.", nil, []string{"y Discard · Esc Keep editing"}
+	case confirmLaunch:
+		rows := m.launchReviewRows()
+		if !m.launchReviewFits(rows) {
+			return "Confirm launch", "Review the selected paths", wrap("Enlarge the terminal to review all paths before confirming.", w), []string{"Esc Cancel"}
+		}
+		return "Confirm launch", "Review the selected paths", rows, []string{"y Confirm · Esc Cancel"}
+	case launchBusy:
+		return m.busyLabel, "Podman Compose", nil, []string{"Esc Cancel launch"}
+	case launchResult:
+		style, status := good, "Launch complete"
+		if m.warning {
+			style, status = warn, "Launch did not complete"
+		}
+		rows := wrap(escaped(m.notice), w)
+		for i := range rows {
+			rows[i] = style.Render(rows[i])
+		}
+		return status, "Podman Compose", rows, []string{"Enter or Esc Back"}
 	case home, busy:
 		return m.busyLabel, path, nil, nil
 	}
