@@ -12,7 +12,7 @@ The sample serves plain HTTP on a loopback-only published port.
 - Recovery file: [`demo.agekey`](demo.agekey), in this directory
 - Public age recipient: `age160c0nmtp5hhpqjem63aadulu9f2cuw57g00lgd0e7y7rr7fwru4sf45ur3`
 
-To unlock by pasting rather than using the recovery file, copy this **public demo private key** into Fort’s hidden prompt:
+To unlock by pasting rather than using the recovery file, copy this **public demo private key** into Fort’s unlock prompt:
 
 ```text
 AGE-SECRET-KEY-16JLAVLV35C84L3LQAV89KPM9LS4L6M0EAN8JT6MLQ9XT59Q30M5SJDKYRP
@@ -27,7 +27,7 @@ make image
 ../../fort up
 ```
 
-Use `fort up` instead if the binary is on `PATH`. `make image` builds `localhost/fort-secret-api:demo` from a static Linux binary and `scratch`; it pulls no base image. Compose only uses that pre-built image. At the confirmation prompt, type `y` and press Enter, then enter `@demo.agekey` or paste the demo key above at the hidden unlock prompt. Note the `fort-…` project name Fort prints; you’ll use it for cleanup.
+Use `fort up` instead if the binary is on `PATH`. `make image` builds `localhost/fort-secret-api:demo` from a static Linux binary and `scratch`; it pulls no base image. Compose only uses that pre-built image. At the confirmation prompt, type `y` and press Enter, then enter `@demo.agekey` or paste the demo key above at the unlock prompt. The recovery-file path is visible as you type; press `Ctrl+R` if you want to check a pasted key. Note the `fort-…` project name Fort prints; you’ll use it for cleanup.
 
 In Podman Desktop, the container appears as `fort-secret-api`. Its parent pod still uses Fort’s generated project name. If you already launched this example before it had a fixed name, identify the old container using the project label in [Clean up](#clean-up), then run `podman rename OLD_CONTAINER_ID fort-secret-api` once before the next `fort up`. No image rebuild is needed.
 

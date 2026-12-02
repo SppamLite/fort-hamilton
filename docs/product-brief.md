@@ -16,7 +16,7 @@ Fort is local-first: no telemetry, cloud account, remote secret storage, daemon,
 
 1. On the Debian stable server, pull the trusted prebuilt image with Cockpit or Podman. Pull and launch as the same rootless Linux user: Podman image and secret stores are separate per user and from rootful Podman. Fort should fail if the selected image is missing instead of building or pulling it implicitly.
 2. Copy the trusted `compose.yaml` and one encrypted file (`*.sops.json` or `sops.json`) to a dedicated project directory on the server. Keep the age identity separate; do not put it in the project or on the command line.
-3. In an interactive server terminal, change to the project directory and run `fort up`. Review and confirm the files, then paste the age key or enter `@` followed by the recovery file path at the masked prompt. Fort stages only the values the services opt in to and starts the stack detached through `podman-compose`.
+3. In an interactive server terminal, change to the project directory and run `fort up`. Review and confirm the files, then paste the masked age key or enter a visible recovery-file path prefixed with `@`. Use `Ctrl+R` to reveal or hide the input. Fort stages only the values the services opt in to and starts the stack detached through `podman-compose`.
 
 The CLI workflow is verified locally on Fedora; the Debian deployment target still needs verification. Cockpit is optional and is not part of Fort’s runtime boundary.
 

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Exercise Fort against the local rootless Podman store using public dummy data."""
 
+import fcntl
 import hashlib
 import json
 import os
@@ -10,8 +11,10 @@ import re
 import select
 import shutil
 import signal
+import struct
 import subprocess
 import tempfile
+import termios
 import time
 
 REPO = pathlib.Path(__file__).resolve().parents[2]
@@ -40,11 +43,13 @@ secrets:
 
 def confirm_up(project, env, key=None, expected_error=None):
     master, slave = pty.openpty()
+    fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 24, 100, 0, 0))
     args = [REPO / "fort", "up"]
-    process = subprocess.Popen(args, cwd=project, env=env, stdin=slave, stdout=slave, stderr=slave)
+    process = subprocess.Popen(args, cwd=project, env=dict(env, TERM="xterm-256color"), stdin=slave, stdout=slave, stderr=slave)
     os.close(slave)
     captured = bytearray()
-    confirmed = unlocked = False
+    unlock = key or b"@demo.agekey"
+    confirmed = entered = submitted = False
     deadline = time.monotonic() + 45
     try:
         while time.monotonic() < deadline:
@@ -57,9 +62,12 @@ def confirm_up(project, env, key=None, expected_error=None):
             if not confirmed and b"Continue? [y/N]" in captured:
                 os.write(master, b"y\r")
                 confirmed = True
-            if not unlocked and b"Age key or @recovery-file (hidden):" in captured:
-                os.write(master, (key or b"@demo.agekey") + b"\r")
-                unlocked = True
+            if not entered and b"Age key or @recovery-file" in captured:
+                os.write(master, b"\x1b[200~" + unlock + b"\x1b[201~")
+                entered = True
+            if entered and not submitted and (not unlock.startswith(b"@") or unlock in captured):
+                os.write(master, b"\r")
+                submitted = True
         code = process.wait(timeout=1)
         assert b"private-sample-" not in captured and b"AGE-SECRET-KEY-" not in captured
         if expected_error:

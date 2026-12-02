@@ -18,6 +18,7 @@ import (
 	"fort-hamilton.sppamlitte.us/internal/project"
 	"fort-hamilton.sppamlitte.us/internal/secrets"
 	"fort-hamilton.sppamlitte.us/internal/secrets/sops"
+	"fort-hamilton.sppamlitte.us/internal/tui"
 )
 
 func up(args []string, stdout, stderr io.Writer) int {
@@ -87,8 +88,8 @@ func confirmAndUnlock(ctx context.Context, in, out *os.File) (*identity.Identity
 	if err != nil || !strings.EqualFold(strings.TrimSpace(answer), "y") || ctx.Err() != nil {
 		return nil, errors.New("launch canceled; no services were started")
 	}
-	key, err := tty.ReadPassword("Age key or @recovery-file (hidden): ")
-	if err != nil || ctx.Err() != nil {
+	key, ok := tui.PromptLaunchUnlock(ctx, in, out)
+	if !ok {
 		return nil, errors.New("launch canceled; no services were started")
 	}
 	if path, ok := strings.CutPrefix(key, "@"); ok {

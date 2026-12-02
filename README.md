@@ -116,7 +116,9 @@ cd projects/bath-beach
 fort up
 ```
 
-Review the discovered files, confirm, then paste the private age key or enter `@/path/to/project.agekey` at the hidden prompt. Services always start detached; `-d` is no longer needed. Launch targets local rootless Podman with `podman-compose` 1.6.0 and images that have already been built or pulled. It can recreate containers; it does not check application health. Podman keeps runtime secrets in its access-controlled, unencrypted store so containers can restart without the age identity.
+Review the discovered files and confirm. At the unlock prompt, type `@/path/to/project.agekey` to see the recovery-file path as you enter it, or paste your private age key. Keys start hidden; press `Ctrl+R` to reveal or hide the input. Fort does not save the input.
+
+Services always start detached; `-d` is no longer needed. Launch targets local rootless Podman with `podman-compose` 1.6.0 and images that have already been built or pulled. It can recreate containers; it does not check application health. Podman keeps runtime secrets in its access-controlled, unencrypted store so containers can restart without the age identity.
 
 ## Compatibility and recovery
 
