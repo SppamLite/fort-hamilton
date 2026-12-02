@@ -160,14 +160,16 @@ func (m *model) homeBody() []string {
 
 func (m *model) fileRow(label string, file project.File) string {
 	name := m.displayPath(file.Path)
+	//exhaustive:enforce
 	switch file.Status {
 	case project.FileRegular:
 		return indicator("✓", label, name, good)
 	case project.FileUnusable:
 		return indicator("!", label, "Unusable · "+name, bad)
-	default:
+	case project.FileMissing:
 		return indicator("○", label, "Missing · "+name, warn)
 	}
+	return indicator("!", label, "Unknown status · "+name, warn)
 }
 
 func (m *model) displayPath(path string) string {
@@ -187,6 +189,7 @@ func (m *model) providerRow() string {
 	if m.config.Project.Podman == "" {
 		return indicator("○", "Compose provider", "Needs Podman", warn)
 	}
+	//exhaustive:enforce
 	switch m.provider {
 	case project.ProviderAvailable:
 		return indicator("✓", "Compose provider", "Available", good)
@@ -194,9 +197,10 @@ func (m *model) providerRow() string {
 		return indicator("!", "Compose provider", "Unavailable", bad)
 	case project.ProviderTimedOut:
 		return indicator("!", "Compose provider", "Check timed out", warn)
-	default:
+	case project.ProviderUnchecked, project.ProviderNoPodman, project.ProviderCanceled:
 		return indicator("○", "Compose provider", "Not checked", muted)
 	}
+	return indicator("!", "Compose provider", "Unknown status", warn)
 }
 
 func indicator(mark, label, value string, style lipgloss.Style) string {
@@ -206,6 +210,7 @@ func indicator(mark, label, value string, style lipgloss.Style) string {
 func (m *model) detailBody() (title, subtitle string, rows, keys []string) {
 	path := m.displayPath(m.config.Project.Encrypted.Path)
 	w := m.innerWidth()
+	//exhaustive:enforce
 	switch m.screen {
 	case unlock:
 		return "Unlock secrets", path, m.prompt("Paste an authorized private key. Fort does not save it."), append(m.privateKeyHints("Unlock"), "Ctrl+O Use a recovery file")
@@ -244,9 +249,10 @@ func (m *model) detailBody() (title, subtitle string, rows, keys []string) {
 		return "Remove this secret?", key, []string{"The change is not written until you save."}, []string{"y Remove · Esc Cancel"}
 	case confirmDiscard:
 		return "Discard unsaved changes?", "The encrypted file will not be changed.", nil, []string{"y Discard · Esc Keep editing"}
-	default:
+	case home, busy:
 		return m.busyLabel, path, nil, nil
 	}
+	return "", path, nil, nil
 }
 
 func (m *model) privateKeyHints(action string) []string {

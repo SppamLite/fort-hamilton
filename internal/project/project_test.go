@@ -21,7 +21,7 @@ func TestDiscoverDefaultsToWorkingDirectory(t *testing.T) {
 	checkFile(t, p.Encrypted, filepath.Join(dir, "sops.json"), FileMissing)
 	checkFile(t, p.Compose, filepath.Join(dir, "compose.yaml"), FileMissing)
 
-	writeTestFile(t, filepath.Join(dir, "sops.json"), "not parsed during discovery", 0600)
+	writeTestFile(t, filepath.Join(dir, "sops.json"), "not parsed during discovery", 0o600)
 	p, err = Discover(".", "", "")
 	if err != nil {
 		t.Fatal(err)
@@ -33,7 +33,7 @@ func TestDiscoverComposePrecedence(t *testing.T) {
 	dir := t.TempDir()
 	for _, name := range []string{"docker-compose.yml", "docker-compose.yaml", "compose.yml", "compose.yaml"} {
 		path := filepath.Join(dir, name)
-		writeTestFile(t, path, "", 0600)
+		writeTestFile(t, path, "", 0o600)
 		p, err := Discover(dir, "", "")
 		if err != nil {
 			t.Fatal(err)
@@ -44,10 +44,10 @@ func TestDiscoverComposePrecedence(t *testing.T) {
 
 func TestDiscoverOverrides(t *testing.T) {
 	dir := t.TempDir()
-	writeTestFile(t, filepath.Join(dir, "sops.json"), "", 0600)
-	writeTestFile(t, filepath.Join(dir, "compose.yaml"), "", 0600)
+	writeTestFile(t, filepath.Join(dir, "sops.json"), "", 0o600)
+	writeTestFile(t, filepath.Join(dir, "compose.yaml"), "", 0o600)
 	compose := filepath.Join(t.TempDir(), "custom.yaml")
-	writeTestFile(t, compose, "", 0600)
+	writeTestFile(t, compose, "", 0o600)
 
 	p, err := Discover(dir, "custom.json", compose)
 	if err != nil {
@@ -60,14 +60,14 @@ func TestDiscoverOverrides(t *testing.T) {
 func TestDiscoverUnusablePaths(t *testing.T) {
 	dir := t.TempDir()
 	regular := filepath.Join(dir, "regular")
-	writeTestFile(t, regular, "", 0600)
-	writeTestFile(t, filepath.Join(dir, "compose.yml"), "", 0600)
+	writeTestFile(t, regular, "", 0o600)
+	writeTestFile(t, filepath.Join(dir, "compose.yml"), "", 0o600)
 	encrypted := filepath.Join(dir, "sops.json")
 	if err := os.Symlink(regular, encrypted); err != nil {
 		t.Fatal(err)
 	}
 	compose := filepath.Join(dir, "compose.yaml")
-	if err := os.Mkdir(compose, 0700); err != nil {
+	if err := os.Mkdir(compose, 0o700); err != nil {
 		t.Fatal(err)
 	}
 

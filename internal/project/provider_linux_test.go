@@ -11,9 +11,9 @@ import (
 func TestProbeProviderUsesNeutralDirectoryAndFilteredEnvironment(t *testing.T) {
 	dir, home := t.TempDir(), t.TempDir()
 	t.Chdir(dir)
-	writeTestFile(t, filepath.Join(dir, ".env"), "PROJECT_SECRET=never-forward", 0600)
+	writeTestFile(t, filepath.Join(dir, ".env"), "PROJECT_SECRET=never-forward", 0o600)
 	bin := filepath.Join(home, "bin")
-	if err := os.Mkdir(bin, 0700); err != nil {
+	if err := os.Mkdir(bin, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("HOME", home)
@@ -36,7 +36,7 @@ test ! -e .env
 test "$PATH" = "$HOME/bin"
 test "$XDG_RUNTIME_DIR" = "$HOME/runtime"
 test -z "${PROJECT_SECRET+x}${SOPS_AGE_KEY+x}${COMPOSE_FILE+x}${CONTAINER_HOST+x}${DOCKER_HOST+x}${PODMAN_COMPOSE_PROVIDER+x}${LD_PRELOAD+x}${TMPDIR+x}"
-`, 0700)
+`, 0o700)
 
 	p, err := Discover("", "", "")
 	if err != nil {
@@ -52,7 +52,7 @@ test -z "${PROJECT_SECRET+x}${SOPS_AGE_KEY+x}${COMPOSE_FILE+x}${CONTAINER_HOST+x
 
 func TestProbeProviderStatuses(t *testing.T) {
 	podman := filepath.Join(t.TempDir(), "podman")
-	writeTestFile(t, podman, "#!/bin/sh\necho 'fake provider stdout'\necho 'fake provider stderr' >&2\nexit 1\n", 0700)
+	writeTestFile(t, podman, "#!/bin/sh\necho 'fake provider stdout'\necho 'fake provider stderr' >&2\nexit 1\n", 0o700)
 	if got := ProbeProvider(t.Context(), podman); got != ProviderUnavailable {
 		t.Fatalf("probe status = %v, want ProviderUnavailable", got)
 	}
@@ -68,7 +68,7 @@ func TestProbeProviderStatuses(t *testing.T) {
 
 func TestProbeProviderTimeout(t *testing.T) {
 	podman := filepath.Join(t.TempDir(), "podman")
-	writeTestFile(t, podman, "#!/bin/sh\n/bin/sleep 60\n", 0700)
+	writeTestFile(t, podman, "#!/bin/sh\n/bin/sleep 60\n", 0o700)
 	start := time.Now()
 	if got := ProbeProvider(t.Context(), podman); got != ProviderTimedOut {
 		t.Fatalf("probe status = %v, want ProviderTimedOut", got)

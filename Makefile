@@ -1,8 +1,10 @@
 GO ?= go
+GOLANGCI_LINT ?= golangci-lint
+GOLANGCI_LINT_VERSION := v2.15.0
 VERSION ?= development
 PATCHED_SOPS = sh scripts/with-patched-sops.sh "$(GO)"
 
-.PHONY: build test test-interop test-sops-patch vet verify check check-test-env vuln clean
+.PHONY: build test test-interop test-sops-patch vet verify install-lint lint fmt check check-test-env vuln clean
 
 build:
 	CGO_ENABLED=0 $(PATCHED_SOPS) "$(GO)" build -mod=readonly -trimpath -ldflags "-X main.version=$(VERSION)" -o fort ./cmd/fort
@@ -27,7 +29,17 @@ vet:
 verify:
 	$(GO) mod verify
 
-check: test vet verify
+install-lint:
+	$(GO) install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION)
+
+lint:
+	"$(GOLANGCI_LINT)" config verify --config .golangci.yml
+	CGO_ENABLED=0 $(PATCHED_SOPS) "$(GOLANGCI_LINT)" run --config .golangci.yml ./...
+
+fmt:
+	CGO_ENABLED=0 $(PATCHED_SOPS) "$(GOLANGCI_LINT)" fmt --config .golangci.yml
+
+check: test lint verify
 
 vuln:
 	$(PATCHED_SOPS) govulncheck ./...

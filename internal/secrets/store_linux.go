@@ -14,8 +14,10 @@ import (
 	"fort-hamilton.sppamlitte.us/internal/identity"
 )
 
-const maxCiphertextSize = 16 << 20
-const tempPrefix = ".fort-tmp-"
+const (
+	maxCiphertextSize = 16 << 20
+	tempPrefix        = ".fort-tmp-"
+)
 
 var (
 	ErrConflict   = errors.New("encrypted file changed; reopen it before saving")
@@ -59,7 +61,7 @@ func (s FileStore) Create(path string, doc Document, recipients []string) (Revis
 	if err != nil {
 		return Revision{}, err
 	}
-	defer t.dir.Close()
+	defer t.close()
 	data, err := s.codec.Encrypt(doc, recipients)
 	if err != nil {
 		return Revision{}, err
@@ -76,7 +78,7 @@ func (s FileStore) Open(path string, id *identity.Identity) (Document, Revision,
 	if err != nil {
 		return nil, Revision{}, err
 	}
-	defer t.dir.Close()
+	defer t.close()
 	data, rev, err := t.read()
 	if err != nil {
 		return nil, Revision{}, err
@@ -100,7 +102,7 @@ func (s FileStore) Save(before Revision, doc Document, id *identity.Identity) (R
 	if err != nil {
 		return Revision{}, err
 	}
-	defer t.dir.Close()
+	defer t.close()
 	if err := t.lock(); err != nil {
 		return Revision{}, err
 	}
@@ -143,6 +145,12 @@ func openTarget(path string) (target, error) {
 
 func (t target) fd() int { return int(t.dir.Fd()) }
 
+func (t target) close() {
+	// Close releases the directory descriptor and its advisory lock. install
+	// reports any directory sync error before this cleanup.
+	_ = t.dir.Close()
+}
+
 func (t target) lock() error {
 	err := unix.Flock(t.fd(), unix.LOCK_EX|unix.LOCK_NB)
 	if errors.Is(err, unix.EWOULDBLOCK) {
@@ -163,7 +171,7 @@ func (t target) read() ([]byte, Revision, error) {
 		return nil, Revision{}, fmt.Errorf("open encrypted file: %w", err)
 	}
 	file := os.NewFile(uintptr(fd), t.path)
-	defer file.Close()
+	defer func() { _ = file.Close() }() // Read-only descriptor; no pending writes to flush.
 	before, err := file.Stat()
 	if err != nil {
 		return nil, Revision{}, err

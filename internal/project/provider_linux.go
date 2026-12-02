@@ -46,7 +46,7 @@ func ProbeProvider(ctx context.Context, podman string) ProviderStatus {
 	if err != nil {
 		return probeFailure(ctx)
 	}
-	defer os.RemoveAll(dir)
+	defer func() { _ = os.RemoveAll(dir) }() // Best-effort cleanup of the probe directory.
 
 	cmd := exec.CommandContext(ctx, podman, "compose", "version")
 	cmd.Dir = dir

@@ -90,14 +90,20 @@ Set `AGE_RECIPIENT` to an existing **public** age recipient and repeat `--recipi
 
 ## Development
 
-Run these commands from the repository root:
+Run these commands from the repository root. Use `golangci-lint` v2.15.0
+(the CI version): `make install-lint` installs it to `GOBIN`, or to `$(go env GOPATH)/bin`
+by default. Put that directory on `PATH` or set `GOLANGCI_LINT` to the executable path.
 
-| Command | What it checks |
+| Command | What it does |
 | --- | --- |
-| `make check` | Go tests, `go vet`, and module verification |
+| `make check` | Runs Go tests, lint (including `govet` and formatting checks), and module verification |
+| `make lint` | Checks production and test code against `.golangci.yml` using the patched SOPS module |
+| `make fmt` | Applies the configured `gofumpt` and `goimports` formatters |
 | `make test-interop` | Interoperability in both directions; requires the official `sops` CLI on `PATH` |
 | `make test-sops-patch` | Audit isolation and interoperability; requires `bwrap` with mount and network namespace support |
 | `make vuln` | Vulnerability scan; requires `govulncheck` on `PATH` |
+
+Lint runs across the whole module, not just changed files. Keep upstream SOPS and age imports in their designated packages, keep subprocesses in the runtime boundary (currently `internal/project`), and pass configuration explicitly rather than mutating the process environment. Use `//exhaustive:enforce` on switches that must handle every state. Keep any lint suppression narrowly scoped and explain why it is safe. Static analysis does not replace the interoperability tests or security review.
 
 ### The SOPS patch
 

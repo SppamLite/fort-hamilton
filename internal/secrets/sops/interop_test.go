@@ -23,7 +23,7 @@ func TestCLIInterop(t *testing.T) {
 	first, second := newIdentity(t), newIdentity(t)
 	run := func(input []byte, privateIdentity string, args ...string) []byte {
 		t.Helper()
-		cmd := exec.CommandContext(t.Context(), cli, args...)
+		cmd := exec.CommandContext(t.Context(), cli, args...) //nolint:gosec // G204: interop runs the configured SOPS CLI on dummy inputs only.
 		cmd.Dir = dir
 		cmd.Env = []string{"HOME=" + dir, "XDG_CONFIG_HOME=" + dir, "SOPS_DISABLE_VERSION_CHECK=true"}
 		if privateIdentity != "" {

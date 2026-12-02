@@ -33,7 +33,7 @@ func (i *Identity) WriteRecovery(path string) error {
 	if err != nil {
 		return errors.New("could not open the recovery file directory")
 	}
-	defer unix.Close(dir)
+	defer func() { _ = unix.Close(dir) }() // Directory durability is checked by Fsync below.
 
 	fd, err := unix.Openat(dir, name, unix.O_WRONLY|unix.O_CREAT|unix.O_EXCL|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0o600)
 	if errors.Is(err, unix.EEXIST) {
@@ -102,7 +102,7 @@ func ReadRecovery(path string) (*Identity, error) {
 		return nil, errors.New("could not open the recovery file")
 	}
 	file := os.NewFile(uintptr(fd), "recovery file")
-	defer file.Close()
+	defer func() { _ = file.Close() }() // Read-only descriptor; no pending writes to flush.
 
 	info, err := file.Stat()
 	if err != nil {

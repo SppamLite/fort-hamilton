@@ -43,9 +43,9 @@ func TestWriteRecovery(t *testing.T) {
 		if err != nil {
 			t.Skip("age-keygen is not installed")
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 		defer cancel()
-		out, err := exec.CommandContext(ctx, keygen, "-y", path).Output()
+		out, err := exec.CommandContext(ctx, keygen, "-y", path).Output() //nolint:gosec // G204: resolves age-keygen by name and passes a test-owned path.
 		if err != nil || string(out) != id.Recipient()+"\n" {
 			t.Fatal("age-keygen -y did not return the corresponding public recipient")
 		}
@@ -67,10 +67,10 @@ func TestWriteRecoveryRestrictiveUmask(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 	dir := t.TempDir()
-	cmd := exec.CommandContext(ctx, exe, "-test.run=^TestWriteRecoveryRestrictiveUmask$")
+	cmd := exec.CommandContext(ctx, exe, "-test.run=^TestWriteRecoveryRestrictiveUmask$") //nolint:gosec // G204: re-executes this test binary with a fixed selector.
 	cmd.Dir = dir
 	cmd.Env = append(cmd.Environ(), child+"=1")
 	if out, err := cmd.CombinedOutput(); err != nil {
@@ -93,7 +93,7 @@ func TestWriteRecoveryDoesNotClobber(t *testing.T) {
 	dangling := filepath.Join(dir, "dangling.txt")
 	missing := filepath.Join(dir, "missing.txt")
 	const original = "original contents"
-	if err := os.WriteFile(file, []byte(original), 0o644); err != nil {
+	if err := os.WriteFile(file, []byte(original), 0o644); err != nil { //nolint:gosec // G306: the pre-existing non-secret fixture is deliberately not mode 0600.
 		t.Fatal(err)
 	}
 	if err := os.Symlink(file, link); err != nil {

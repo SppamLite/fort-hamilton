@@ -178,17 +178,20 @@ func unwrap(metadata upstream.Metadata, id *identity.Identity) ([]byte, error) {
 	if len(metadata.KeyGroups) != 1 || metadata.ShamirThreshold != 0 {
 		return nil, ErrUnsupported
 	}
+	keys := make([]*sopsage.MasterKey, 0, len(metadata.KeyGroups[0]))
 	for _, key := range metadata.KeyGroups[0] {
-		if _, ok := key.(*sopsage.MasterKey); !ok {
+		ageKey, ok := key.(*sopsage.MasterKey)
+		if !ok || ageKey == nil {
 			return nil, ErrUnsupported
 		}
+		keys = append(keys, ageKey)
 	}
 	if id.Recipient() == "" {
 		return nil, ErrUnlock
 	}
 	identities := sopsage.ParsedIdentities{id}
-	for _, key := range metadata.KeyGroups[0] {
-		candidate := *key.(*sopsage.MasterKey)
+	for _, key := range keys {
+		candidate := *key
 		identities.ApplyToMasterKey(&candidate)
 		dataKey, err := candidate.Decrypt()
 		if err == nil && len(dataKey) == 32 {

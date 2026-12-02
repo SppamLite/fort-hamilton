@@ -57,7 +57,7 @@ const (
 var actionTitles = [...]string{"Edit secrets", "Manage identities", "Launch containers", "Container status", "Stop containers"}
 
 type model struct {
-	ctx          context.Context
+	ctx          context.Context //nolint:containedctx // Bubble Tea commands inherit the lifetime of this terminal session.
 	config       Config
 	store        app.Store
 	screen       screen
@@ -157,9 +157,11 @@ func (m *model) key(key tea.KeyPressMsg) tea.Cmd {
 		m.clear()
 		return tea.Quit
 	}
-	if m.tooSmall() && k != "esc" && !(m.screen == home && k == "q") && m.screen != confirmDiscard {
+	canQuitHome := m.screen == home && k == "q"
+	if m.tooSmall() && k != "esc" && !canQuitHome && m.screen != confirmDiscard {
 		return nil
 	}
+	//exhaustive:enforce
 	switch m.screen {
 	case home:
 		return m.homeKey(k)
@@ -173,8 +175,10 @@ func (m *model) key(key tea.KeyPressMsg) tea.Cmd {
 			m.publicKey = ""
 			m.screen = home
 		}
-	default:
+	case unlock, unlockFile, newSecrets, identityInput, rowForm, searchForm:
 		return m.inputKey(key)
+	case busy:
+		// Key presses are ignored while an operation is in flight.
 	}
 	return nil
 }
@@ -196,19 +200,21 @@ func (m *model) homeKey(key string) tea.Cmd {
 			return m.refresh(true)
 		}
 	case "enter":
+		//exhaustive:enforce
 		switch m.action {
 		case editSecrets:
+			//exhaustive:enforce
 			switch m.config.Project.Encrypted.Status {
 			case project.FileRegular:
 				return m.beginInput(unlock, "Paste a private age identity", true)
 			case project.FileMissing:
 				return m.beginRecovery(newSecrets, m.defaultRecoveryPath())
-			default:
+			case project.FileUnusable:
 				m.setNotice("Use --file with a regular file.", true)
 			}
 		case manageIdentities:
 			return m.beginInput(identityInput, "Paste a private age identity", true)
-		default:
+		case launchContainers, containerStatus, stopContainers:
 			m.setNotice("Container actions not available.", true)
 		}
 	}

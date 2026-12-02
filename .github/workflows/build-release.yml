@@ -23,11 +23,14 @@ jobs:
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
         with:
           go-version-file: go.mod
-      - name: Check with the official SOPS CLI
+      - name: Install pinned check tools
         run: |
+          export GOBIN="$RUNNER_TEMP/fort-check-bin"
+          make install-lint
           sops_version=$(go list -m -f '{{.Version}}' github.com/getsops/sops/v3)
-          GOBIN="$RUNNER_TEMP/sops-bin" go install "github.com/getsops/sops/v3/cmd/sops@$sops_version"
-          PATH="$RUNNER_TEMP/sops-bin:$PATH" FORT_REQUIRE_SOPS=1 make check
+          go install "github.com/getsops/sops/v3/cmd/sops@$sops_version"
+      - name: Check with the official SOPS CLI
+        run: PATH="$RUNNER_TEMP/fort-check-bin:$PATH" FORT_REQUIRE_SOPS=1 make check
 
   build:
     runs-on: ubuntu-24.04

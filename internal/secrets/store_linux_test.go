@@ -20,6 +20,7 @@ func (c testCodec) Encrypt(Document, []string) ([]byte, error) { return []byte(c
 func (testCodec) Decrypt([]byte, *identity.Identity) (Document, error) {
 	return Document{{Key: "DEMO", Value: "dummy value"}}, nil
 }
+
 func (c testCodec) Reencrypt(_ []byte, _ Document, _ *identity.Identity) ([]byte, error) {
 	if c.beforeUpdate != nil {
 		c.beforeUpdate()

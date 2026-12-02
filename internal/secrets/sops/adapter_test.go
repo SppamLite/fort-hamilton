@@ -34,7 +34,9 @@ func TestRoundTripAndEdit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !reflect.DeepEqual(unpack(t, ciphertext)["sops"].(map[string]any)["age"], unpack(t, updated)["sops"].(map[string]any)["age"]) {
+	before := unpackMetadata(t, unpack(t, ciphertext))
+	after := unpackMetadata(t, unpack(t, updated))
+	if !reflect.DeepEqual(before["age"], after["age"]) {
 		t.Fatal("ordinary edit changed the original wrapped recipient records")
 	}
 	wantDocument(t, updated, first, replacement)
@@ -183,10 +185,19 @@ func unpack(t *testing.T, data []byte) map[string]any {
 	return root
 }
 
+func unpackMetadata(t *testing.T, root map[string]any) map[string]any {
+	t.Helper()
+	metadata, ok := root["sops"].(map[string]any)
+	if !ok {
+		t.Fatal("encrypted document is missing a SOPS metadata object")
+	}
+	return metadata
+}
+
 func modify(t *testing.T, data []byte, change func(root, metadata map[string]any)) []byte {
 	t.Helper()
 	root := unpack(t, data)
-	change(root, root["sops"].(map[string]any))
+	change(root, unpackMetadata(t, root))
 	out, err := json.Marshal(root)
 	if err != nil {
 		t.Fatal(err)

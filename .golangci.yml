@@ -1,0 +1,96 @@
+version: "2"
+
+run:
+  timeout: 5m
+  modules-download-mode: readonly
+  tests: true
+
+linters:
+  default: standard
+  enable:
+    - bidichk
+    - containedctx
+    - depguard
+    - durationcheck
+    - errname
+    - errorlint
+    - exhaustive
+    - forbidigo
+
+    - gocheckcompilerdirectives
+    - gochecknoinits
+    - gosec
+    - nilerr
+    - noctx
+    - nolintlint
+    - reassign
+    - recvcheck
+    - thelper
+    - tparallel
+    - unconvert
+  settings:
+    depguard:
+      rules:
+        sops-boundary:
+          files:
+            - "$all"
+            - "!**/internal/secrets/sops/**"
+          deny:
+            - pkg: github.com/getsops/sops/v3
+              desc: keep upstream SOPS imports inside internal/secrets/sops
+        age-boundary:
+          files:
+            - "$all"
+            - "!**/internal/identity/**"
+            - "!**/internal/secrets/sops/**"
+          deny:
+            - pkg: filippo.io/age
+              desc: keep age imports inside the identity and SOPS packages
+        subprocess-boundary:
+          files:
+            - "!$test"
+            - "!**/internal/project/**"
+          deny:
+            - pkg: os/exec$
+              desc: keep subprocess handling inside internal/project until a runtime boundary exists
+    errcheck:
+      check-type-assertions: true
+    exhaustive:
+      # Full state dispatch must handle new enum values; partial key handlers need not.
+      explicit-exhaustive: true
+    forbidigo:
+      analyze-types: true
+      forbid:
+        - pattern: '^exec\.Command$'
+          msg: use exec.CommandContext with explicit argv
+        - pattern: '^os\.(Setenv|Unsetenv|Clearenv)$'
+          msg: pass configuration explicitly instead of mutating the process environment
+    govet:
+      enable:
+        - nilness
+        - unusedwrite
+    nolintlint:
+      require-explanation: true
+      require-specific: true
+  exclusions:
+    generated: strict
+    warn-unused: true
+    rules:
+      # G304 cannot distinguish test-owned fixture paths from external input.
+      - path: _test\.go$
+        linters: [gosec]
+        text: '^G304:'
+
+formatters:
+  enable:
+    - gofumpt
+    - goimports
+  settings:
+    goimports:
+      local-prefixes:
+        - fort-hamilton.sppamlitte.us
+
+issues:
+  max-issues-per-linter: 0
+  max-same-issues: 0
+  uniq-by-line: false

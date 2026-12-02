@@ -20,6 +20,6 @@ The [GitHub Actions workflow](../.github/workflows/build-release.yml) runs check
 - `fort-linux-amd64.tar.gz` and `fort-linux-arm64.tar.gz`, each containing one `fort` executable with the tag in `fort --version`.
 - `SHA256SUMS`, calculated over the exact archives attached to the release. A checksum detects mismatches with the published archive; it does not independently authenticate the publisher.
 
-Both architectures use `make build`, which applies Fort’s pinned SOPS patch and disables CGO. CI checks both ELF architectures and static linkage and runs the amd64 binary’s help and version commands. Arm64 is cross-built; native runtime testing is separate. CI also requires the official SOPS CLI interoperability test using the SOPS version pinned in `go.mod`.
+Both architectures use `make build`, which applies Fort’s pinned SOPS patch and disables CGO. CI checks both ELF architectures and static linkage and runs the amd64 binary’s help and version commands. Arm64 is cross-built; native runtime testing is separate. CI runs `make check`, including the version of `golangci-lint` pinned in `Makefile` and the official SOPS CLI interoperability test using the SOPS version pinned in `go.mod`.
 
 Only the publishing job can write releases, using GitHub’s automatic token; no custom secret is needed. The job requires the tag to exist and does not overwrite assets on a published release. If publishing fails and leaves an incomplete draft, inspect it before retrying. For corrections to an already published binary, use a new version rather than replacing the download.
