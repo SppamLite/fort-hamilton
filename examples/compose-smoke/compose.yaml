@@ -1,0 +1,12 @@
+services:
+  check:
+    image: docker.io/library/busybox:1.38.0
+    network_mode: none
+    working_dir: /fort-smoke
+    volumes:
+      - ./check.sh:/fort-smoke/check.sh:ro,Z
+      - ./dummy-values.txt:/fort-smoke/dummy-values.txt:ro,Z
+    environment:
+      - FORT_SMOKE_MAPPED=${FORT_SMOKE_SOURCE:?use the dummy values from dummy-values.txt}
+      - FORT_SMOKE_INHERITED
+    command: ["/bin/sh", "./check.sh"]

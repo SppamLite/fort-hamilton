@@ -1,0 +1,2 @@
+FORT_SMOKE_SOURCE=fort-smoke-interpolation-7193
+FORT_SMOKE_INHERITED=fort-smoke-inheritance-2417

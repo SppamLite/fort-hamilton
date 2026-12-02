@@ -42,9 +42,10 @@ install -Dm755 ./fort "$HOME/.local/bin/fort"
 
 Use `make build` rather than plain `go build`; Fort requires a [small patch to its pinned SOPS dependency](#the-sops-patch).
 
-## Try the example
+## Try the examples
 
-The [secrets demo](examples/secrets/) shows dummy variables side by side as plaintext and SOPS JSON. Copy it to try editing in Fort or decrypting with the official SOPS CLI. Its private key is intentionally public; never use it for real secrets.
+- [Secrets demo](examples/secrets/): edit dummy SOPS data in Fort or decrypt it with the official SOPS CLI. The example’s private key is intentionally public; never use it for real secrets.
+- [Podman Compose smoke fixture](examples/compose-smoke/): check a provider without starting containers, or run a small BusyBox checker directly with dummy values.
 
 ## The TUI
 
@@ -110,6 +111,7 @@ by default. Put that directory on `PATH` or set `GOLANGCI_LINT` to the executabl
 | `make lint` | Checks production and test code against `.golangci.yml` using the patched SOPS module |
 | `make fmt` | Applies the configured `gofumpt` and `goimports` formatters |
 | `make test-interop` | Interoperability in both directions, including decryption of the committed demo; requires the official `sops` CLI on `PATH` |
+| `make test-compose-argv` | Opt-in check of `podman-compose` with a stub Podman; fails if dummy values reach Podman’s argv (including on `podman-compose` 1.6.0) |
 | `make test-sops-patch` | Audit isolation and interoperability; requires `bwrap` with mount and network namespace support |
 | `make vuln` | Vulnerability scan; requires `govulncheck` on `PATH` |
 
