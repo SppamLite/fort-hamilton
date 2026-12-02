@@ -61,4 +61,11 @@ func TestCLIInterop(t *testing.T) {
 		t.Fatal(err)
 	}
 	decryptCLI(updated, second.ExportPrivate(), map[string]any{"DEMO": doc[0].Value})
+
+	exampleCiphertext, exampleID, exampleDoc := readExample(t)
+	exampleWant := make(map[string]any, len(exampleDoc))
+	for _, entry := range exampleDoc {
+		exampleWant[entry.Key] = entry.Value
+	}
+	decryptCLI(exampleCiphertext, exampleID.ExportPrivate(), exampleWant)
 }

@@ -37,6 +37,14 @@ isolated() {
         --setenv FORT_REQUIRE_SOPS 1 -- "$@"
 }
 
+adapter_tests() (
+    fixture=$1
+    shift
+    # Match go test's working directory for the checked-in example fixture.
+    cd internal/secrets/sops
+    isolated "$fixture" "$scratch/adapter.test" "$@"
+)
+
 cli_rejects() {
     if isolated "$1" "$scratch/bin/sops" --disable-version-check --version > "$scratch/cli.log" 2>&1; then
         echo 'patched SOPS CLI unexpectedly accepted an invalid audit configuration' >&2
@@ -56,11 +64,11 @@ echo 'Checking Fort startup and encrypted file creation with a malformed host au
 isolated "$scratch/malformed-etc" "$scratch/bin/fort" --help > /dev/null
 isolated "$scratch/malformed-etc" "$scratch/fort.test" -test.run '^TestInit'
 echo 'Checking Fort library tests with a malformed host audit configuration'
-isolated "$scratch/malformed-etc" "$scratch/adapter.test" -test.skip '^TestCLIInterop$'
+adapter_tests "$scratch/malformed-etc" -test.skip '^TestCLIInterop$'
 echo 'Checking Fort library round trip with a configured audit backend'
-isolated "$scratch/backend-etc" "$scratch/adapter.test" -test.run '^TestRoundTripAndEdit$'
+adapter_tests "$scratch/backend-etc" -test.run '^TestRoundTripAndEdit$'
 echo 'Checking that the SOPS CLI still loads and validates audit configuration'
 cli_rejects "$scratch/malformed-etc" 'invalid SOPS audit configuration'
 cli_rejects "$scratch/backend-etc" 'could not connect to SOPS audit database 1'
 echo 'Checking interoperability against the patched SOPS CLI without an audit configuration'
-isolated "$scratch/clean-etc" "$scratch/adapter.test" -test.run '^TestCLIInterop$' -test.v
+adapter_tests "$scratch/clean-etc" -test.run '^TestCLIInterop$' -test.v

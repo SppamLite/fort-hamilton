@@ -42,6 +42,10 @@ install -Dm755 ./fort "$HOME/.local/bin/fort"
 
 Use `make build` rather than plain `go build`; Fort requires a [small patch to its pinned SOPS dependency](#the-sops-patch).
 
+## Try the example
+
+The [secrets demo](examples/secrets/) shows dummy variables side by side as plaintext and SOPS JSON. Copy it to try editing in Fort or decrypting with the official SOPS CLI. Its private key is intentionally public; never use it for real secrets.
+
 ## The TUI
 
 Run `fort` from the directory where you keep your project. Fort looks for `sops.json` there by default.
@@ -99,7 +103,7 @@ by default. Put that directory on `PATH` or set `GOLANGCI_LINT` to the executabl
 | `make check` | Runs Go tests, lint (including `govet` and formatting checks), and module verification |
 | `make lint` | Checks production and test code against `.golangci.yml` using the patched SOPS module |
 | `make fmt` | Applies the configured `gofumpt` and `goimports` formatters |
-| `make test-interop` | Interoperability in both directions; requires the official `sops` CLI on `PATH` |
+| `make test-interop` | Interoperability in both directions, including decryption of the committed demo; requires the official `sops` CLI on `PATH` |
 | `make test-sops-patch` | Audit isolation and interoperability; requires `bwrap` with mount and network namespace support |
 | `make vuln` | Vulnerability scan; requires `govulncheck` on `PATH` |
 
