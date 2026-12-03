@@ -1,20 +1,26 @@
 # Podman Compose smoke fixture
 
-**Dummy values only.** This fixture tests two Compose environment forms: an interpolated value mapped to a different name and a name-only entry inherited from the provider’s environment. BusyBox runs a shell checker, prints `PASS` or `FAIL` without printing the values, and exits. There is no build, network, or published port.
+Do not use real secrets with this fixture. It uses dummy values only to test two Compose environment forms. One form maps an interpolated variable to a new name, and the other inherits a name-only variable from the provider environment.
 
-## Check the provider without starting containers
+The container runs BusyBox with a shell script that prints `PASS` or `FAIL` without printing the values, then exits. This fixture uses no build step, no network, and no published port.
 
-From the repository root:
+## Test the provider without starting containers
+
+Run this command from the repository root with `podman-compose` on your `PATH`:
 
 ```sh
 make test-compose-argv
 ```
 
-This opt-in check uses `podman-compose` from `PATH` and gives it a stub Podman executable. It checks the arguments the provider sends to the stub; it does not call the real Podman, pull an image, or run the checker container. `podman-compose` 1.6.0 is expected to **fail** for both environment entries. A passing result only covers the recorded arguments; it is not proof of delivery to a real container. Fort’s launcher does not use these environment forms for SOPS values.
+This test runs `podman-compose` against a stub Podman executable and inspects the argv (command-line arguments) passed to that stub. It does not call real Podman, pull images, or run any container.
+
+In `podman-compose` 1.6.0, this test fails as expected because both environment forms leak dummy values into argv. A passing result tests only the recorded arguments, not container delivery. Fort does not use these Compose environment forms for SOPS values.
 
 ## Run the container with dummy values
 
-This runs the fixture directly, not through Fort. It may pull the BusyBox image if it isn’t cached. Copy the example first so Podman’s `:Z` bind mounts can relabel the disposable copies on SELinux hosts, not your checkout. From the repository root, in a POSIX shell:
+This manual test runs `podman-compose` directly, not through Fort. If the BusyBox image is not already cached locally, Podman pulls it. Copy the fixture into a temporary directory first so Podman `:Z` bind mounts relabel the temporary files on SELinux hosts instead of your repository checkout.
+
+Run these commands from the repository root in a POSIX shell:
 
 ```sh
 (
@@ -31,4 +37,4 @@ This runs the fixture directly, not through Fort. It may pull the BusyBox image 
 )
 ```
 
-Expect `PASS` and exit status 0. This direct run tests delivery to the container, **not** whether the provider avoids putting the dummy values in argv. Never substitute real secrets. `fort up` supports encrypted launch through [native Podman secrets](../../docs/compose-secrets.md), not this interpolation path.
+Expect `PASS` and exit status `0`. This run tests only whether the values reach the container, not whether `podman-compose` keeps them out of argv. For encrypted launches with Fort, use `fort up` with [native Podman secrets](../../docs/compose-secrets.md).

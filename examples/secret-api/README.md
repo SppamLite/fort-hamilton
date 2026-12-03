@@ -1,18 +1,18 @@
 # Secret API
 
-A small Go HTTP service with one public route and one route that requires a bearer token. Fort mounts the `API_TOKEN` entry from [`sandbox.sops.json`](sandbox.sops.json) at `/run/secrets/api-token`. The service reads it once, at startup, and never includes it in a response.
+This example is a small Go HTTP service with one public route and one route protected by a bearer token. Fort mounts `API_TOKEN` from [`sandbox.sops.json`](sandbox.sops.json) at `/run/secrets/api-token`. The service reads that file once at startup and never includes the token in HTTP responses.
 
-The sample serves plain HTTP on a loopback-only published port.
+The service serves plain HTTP on a loopback-only host port (`127.0.0.1:8080`).
 
 ## Demo credentials
 
-**Public demo only.** Anyone can decrypt this fixture. Never put real credentials in this sample or use its age key or recipient for real secrets.
+Do not put real credentials in this example, and do not use its age key or recipient for real secrets. All keys and values here are public, so anyone can decrypt `sandbox.sops.json`.
 
 - Initial `API_TOKEN`: `not-a-real-token`
-- Recovery file: [`demo.agekey`](demo.agekey), in this directory
+- Recovery file: [`demo.agekey`](demo.agekey) in this directory
 - Public age recipient: `age160c0nmtp5hhpqjem63aadulu9f2cuw57g00lgd0e7y7rr7fwru4sf45ur3`
 
-To unlock by pasting rather than using the recovery file, copy this **public demo private key** into Fort’s unlock prompt:
+If you want to unlock by pasting instead of using the recovery file, copy this public demo private key into the unlock prompt:
 
 ```text
 AGE-SECRET-KEY-16JLAVLV35C84L3LQAV89KPM9LS4L6M0EAN8JT6MLQ9XT59Q30M5SJDKYRP
@@ -20,18 +20,34 @@ AGE-SECRET-KEY-16JLAVLV35C84L3LQAV89KPM9LS4L6M0EAN8JT6MLQ9XT59Q30M5SJDKYRP
 
 ## Build and run
 
-From `examples/secret-api/`, use Go 1.27.4 or newer, Make, a working local rootless Podman, `podman-compose` 1.6.0, and a [built Fort binary](../../README.md#build-from-source). Build and launch as the same rootless user:
+Before you start, install Go 1.27.4 or newer, Make, local rootless (non-root) Podman, `podman-compose` 1.6.0, and a [built Fort binary](../../README.md#build-from-source). Build and launch as the same rootless Linux user.
+
+Run these commands from `examples/secret-api/` (use `fort up` if `fort` is on your `PATH`):
 
 ```sh
 make image
 ../../fort up
 ```
 
-Use `fort up` instead if the binary is on `PATH`. `make image` builds `localhost/fort-secret-api:demo` from a static Linux binary and `scratch`; it pulls no base image. Compose only uses that pre-built image. At the confirmation prompt, type `y` and press Enter, then enter `@demo.agekey` or paste the demo key above at the unlock prompt. The recovery-file path is visible as you type; press `Ctrl+R` if you want to check a pasted key. Note the `fort-…` project name Fort prints; you’ll use it for cleanup.
+The command `make image` compiles a static Linux binary and builds `localhost/fort-secret-api:demo` from `scratch` without pulling any base image. Compose uses that prebuilt image with `pull_policy: never`.
 
-In Podman Desktop, the container appears as `fort-secret-api`. Its parent pod uses `pod_<project>`, where `<project>` is Fort’s generated project name. If you already launched this example before it had a fixed name, identify the old container using the project label in [Clean up](#clean-up), then run `podman rename OLD_CONTAINER_ID fort-secret-api` once before the next `fort up`. No image rebuild is needed.
+Follow the prompts from `fort up`:
 
-The host port is `8080` on `127.0.0.1`. If that port is busy, edit the **host** port in [`compose.yaml`](compose.yaml) (for example, `127.0.0.1:8081:8080`) and update the curl URLs below. To run another copy in the same Podman store, give it a different `container_name` and host port.
+1. Note the `fort-...` project name that Fort prints, because you need it for cleanup.
+2. Type `y` and press `Enter` at the approval prompt.
+3. At the unlock prompt, type `@demo.agekey` or paste the public demo private key above, then press `Enter`.
+
+Recovery paths that start with `@` stay visible as you type. Press `Ctrl+R` if you want to show a pasted key before pressing `Enter`.
+
+### Container naming and host port
+
+The container name is `fort-secret-api`, and its parent pod name is `pod_<project>`, where `<project>` is the generated Fort project name. If you launched this example before it set `container_name`, find the old container ID with the project label in [Clean up](#clean-up). Then run `podman rename OLD_CONTAINER_ID fort-secret-api` once before running `fort up` again. You do not need to rebuild the image.
+
+The service binds to `127.0.0.1:8080`. If port `8080` is busy, change the host port in [`compose.yaml`](compose.yaml) (for example, `127.0.0.1:8081:8080`) and update the `curl` URLs below. To run a second copy in the same Podman store, give it a unique `container_name` and host port.
+
+### Test the endpoints and logs
+
+Run these commands after the container starts:
 
 ```sh
 curl -i http://127.0.0.1:8080/healthz
@@ -40,51 +56,58 @@ curl -i http://127.0.0.1:8080/healthz
 curl -i http://127.0.0.1:8080/api/message
 # 401 Unauthorized
 
-# This literal is the public demo value; don't put real credentials in shell commands.
+# This literal is the public demo value. Do not put real credentials in shell commands.
 curl -i -H 'Authorization: Bearer not-a-real-token' http://127.0.0.1:8080/api/message
 # 200 OK, {"message":"Hello from Fort!"}
 ```
 
-In Podman Desktop’s **Logs** tab (or with `podman logs fort-secret-api`), you’ll see when the API starts and stops, plus the route and status for health checks and message requests. The startup log shows `demo_api_token=not-a-real-token` only when the mounted token matches the original public demo value. It always shows a `token_fingerprint` (the first 16 hex characters of its SHA-256 hash), so you can cross-check a rotated demo token without logging its value. The API never logs request headers or query strings.
+Run `podman logs fort-secret-api` (or open the Logs tab in Podman Desktop) to read startup, shutdown, and request logs. The startup log prints `demo_api_token=not-a-real-token` only when the mounted token equals the original public demo value. It always prints `token_fingerprint`, which is the first 16 hex characters of the SHA-256 hash of the token. The API never logs request headers or query strings.
+
+To compare `token_fingerprint` after rotating to a new dummy token, run:
 
 ```sh
-# Compare this output to token_fingerprint after rotating to this dummy value.
 printf '%s' 'another-demo-token' | sha256sum | cut -c1-16
 ```
 
-To update a running demo after changing the Go code, run `make image` and then `../../fort up` again to recreate the container.
-
-Run `go test ./...` from this directory to test token loading, HTTP behavior, and log redaction without Podman.
+If you edit the Go source code, run `make image` and then `../../fort up` again to recreate the container. To run unit tests for token loading, HTTP responses, and log redaction without Podman, run `go test ./...` in `examples/secret-api/`.
 
 ## Rotate the token
 
-1. Run `../../fort` (or `fort`) from this directory. Select **Edit secrets** to open `sandbox.sops.json` and unlock it with the local `demo.agekey` file (`Ctrl+O` at the editor’s unlock prompt).
-2. Select `API_TOKEN`, press Enter, give it another nonempty dummy token such as `another-demo-token`, and save with `Ctrl+S`. Exit the editor.
-3. Run `../../fort up` again and confirm and unlock as before. Fort stages a new secret and recreates the service, so expect a brief interruption. Once `/healthz` responds again, the original token should get `401`; the new token should get `200`. No image rebuild is needed.
+Follow these steps from `examples/secret-api/` to rotate `API_TOKEN` without rebuilding the image:
+
+1. Run `../../fort` (or `fort`), select `Edit secrets`, and press `Ctrl+O` to open a recovery file.
+2. Enter `demo.agekey` and press `Enter` to unlock `sandbox.sops.json`.
+3. Select `API_TOKEN`, press `Enter`, set a new non-empty dummy value such as `another-demo-token`, and press `Enter`.
+4. Press `Ctrl+S` to save, then press `Esc` twice to exit Fort.
+5. Run `../../fort up`, approve the launch, and unlock with `@demo.agekey`.
+
+Fort stages a new Podman secret and recreates the container, which causes a brief service interruption. After `/healthz` returns `200`, requests with `not-a-real-token` return `401` and requests with `another-demo-token` return `200`.
 
 ## Clean up
 
-There’s no `fort down` yet. Use the exact project name printed by `fort up` to list this stack’s containers, including stopped ones. Stop any that are running, then remove only the listed container IDs:
+Fort does not provide `fort down` yet. Remove the containers, secrets, pod, and network manually using the `fort-...` project name printed by `fort up`.
 
-```sh
-project='fort-…' # Replace with the printed project name.
-podman ps -a --filter "label=io.podman.compose.project=$project"
+1. List all containers for this project, stop any running ones, and remove each listed container ID:
 
-container_id='…' # Replace with an ID from that list; repeat for each container.
-podman stop "$container_id" # Only if it is running.
-podman rm "$container_id"
-```
+   ```sh
+   project='fort-...' # Replace with the printed project name.
+   podman ps -a --filter "label=io.podman.compose.project=$project"
 
-Once these containers are removed, list the project’s candidate secrets. Before removing each one, inspect its metadata (without `--showsecret`): `io.fort-hamilton.scope` must match the printed project name, and `io.fort-hamilton.generation` must be present. Remove only those verified secret IDs.
+   container_id='...' # Replace with an ID from that list; repeat for each container.
+   podman stop "$container_id" # Run only if the container is running.
+   podman rm "$container_id"
+   ```
 
-```sh
-podman secret ls --filter "name=^$project-"
+2. List candidate Podman secrets for this project and inspect each one without `--showsecret`. Make sure that `io.fort-hamilton.scope` matches `$project` and that `io.fort-hamilton.generation` is present, then remove each matched secret ID:
 
-secret_id='…' # Replace with an ID from that list; repeat for each verified secret.
-podman secret inspect "$secret_id"
-podman secret rm "$secret_id"
-```
+   ```sh
+   podman secret ls --filter "name=^$project-"
 
-If the demo’s pod is still present, confirm it is empty with `podman pod inspect "pod_$project"`, then remove it with `podman pod rm "pod_$project"`. If Compose created a network, list it with `podman network ls --filter "label=io.podman.compose.project=$project"` and remove the listed project network by name with `podman network rm`.
+   secret_id='...' # Replace with an ID from that list; repeat for each matched secret.
+   podman secret inspect "$secret_id"
+   podman secret rm "$secret_id"
+   ```
 
-The image can be reused; remove it with `podman image rm localhost/fort-secret-api:demo` if you no longer need it.
+3. If `pod_$project` still exists, inspect it with `podman pod inspect "pod_$project"` to make sure that it is empty, then run `podman pod rm "pod_$project"`.
+4. If Compose created a network, list it with `podman network ls --filter "label=io.podman.compose.project=$project"` and remove that network by name with `podman network rm`.
+5. If you no longer need the built image, run `podman image rm localhost/fort-secret-api:demo`.

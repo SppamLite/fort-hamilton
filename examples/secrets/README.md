@@ -1,17 +1,17 @@
-# Try Fort with a demo secrets file
+# Demo secrets file
 
-**Demo only.** The private key is intentionally public. Anyone can decrypt `sops.json`. Never use this key or recipient for real secrets, and never add real values to this example.
+Do not use this private key or recipient for real secrets, and do not add real values to this directory. The private key in this example is public, so anyone can decrypt `sops.json`.
 
-| File | What it shows |
+| File | Description |
 | --- | --- |
-| [`.env.example`](.env.example) | A plaintext reference for the three demo variables, including an empty string. Fort does not import this file. |
-| [`sops.json`](sops.json) | The same variables as standard SOPS JSON. Variable names stay readable; the values are encrypted, except that SOPS represents an empty string as `""`. |
-| [`demo.agekey`](demo.agekey) | The demo private key, which unlocks `sops.json`. |
-| [`demo-recipient.txt`](demo-recipient.txt) | The corresponding public recipient, which can encrypt but cannot decrypt. |
+| [`.env.example`](.env.example) | Plaintext reference for the three demo variables with an empty string entry. Fort does not read or import this file. |
+| [`sops.json`](sops.json) | The same three variables stored as standard SOPS JSON. Variable names stay readable, and non-empty values are encrypted. |
+| [`demo.agekey`](demo.agekey) | The public demo private key that unlocks `sops.json`. |
+| [`demo-recipient.txt`](demo-recipient.txt) | The matching public age recipient. It can encrypt new files, but it cannot decrypt them. |
 
 ## Open and edit a copy
 
-With `fort` on your `PATH`, start from the repository root:
+Make sure that `fort` is on your `PATH`. Run these commands from the repository root to copy the demo into a temporary directory and open it:
 
 ```sh
 demo_dir=$(mktemp -d) &&
@@ -20,19 +20,24 @@ demo_dir=$(mktemp -d) &&
   fort
 ```
 
-1. Select **Edit secrets**, then press `Ctrl+O` to open a recovery file.
-2. Enter `demo.agekey` and press `Enter` to unlock.
-3. Press `Ctrl+R` to reveal the selected value, or `Enter` to edit a row. Press `Ctrl+S` to save to the copied `sops.json`. The plaintext reference is not updated when you edit.
+Follow these steps in the Fort TUI (terminal user interface):
+
+1. Select `Edit secrets`, and press `Ctrl+O` to open a recovery file.
+2. Type `demo.agekey` and press `Enter` to unlock `sops.json`.
+3. Press `Ctrl+R` to show the selected value, or press `Enter` to edit a row.
+4. Press `Ctrl+S` to save changes to the copied `sops.json`.
+
+Editing `sops.json` does not update `.env.example`.
 
 ## Compare with the official SOPS CLI
 
-In the demo directory, run this before editing to see the same values as in `.env.example`:
+Before you edit the copied `sops.json`, run this command in `$demo_dir` to see the same values listed in `.env.example`:
 
 ```sh
 SOPS_AGE_KEY_FILE="$PWD/demo.agekey" sops decrypt sops.json
 ```
 
-Try creating another empty encrypted file for the same demo recipient instead:
+You can also create a second empty encrypted file for the same public demo recipient inside a new directory:
 
 ```sh
 mkdir another-demo
@@ -41,4 +46,4 @@ cd another-demo
 fort
 ```
 
-Unlock it with the same demo key (`../demo.agekey`). The new file goes in its own directory so Fort doesn't have to choose between two SOPS files.
+Unlock `another.sops.json` with `../demo.agekey`. Putting the new file in its own directory keeps one SOPS file per project directory so Fort discovers it automatically.
