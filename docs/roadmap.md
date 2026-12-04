@@ -6,7 +6,7 @@ Add Status and Stop for the project name that Fort generates. If the provider al
 
 ## Prepare releases
 
-Test release binaries on Debian and Alpine, including on a machine that runs `arm64` directly. Test launch with the built binary and deployment files. Record the provider versions in the release notes.
+Test the Linux `amd64` release on Debian and Alpine. Test launch with the built binary and deployment files. Record the provider versions in the release notes.
 
 Before a public release, review the license and dependency notices. Add a `govulncheck` job to CI and set an exact tool version.
 

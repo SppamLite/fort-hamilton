@@ -20,7 +20,7 @@ AGE-SECRET-KEY-16JLAVLV35C84L3LQAV89KPM9LS4L6M0EAN8JT6MLQ9XT59Q30M5SJDKYRP
 
 ## Build and run
 
-Before you start, install Go 1.27.4 or newer, Make, local rootless (non-root) Podman, `podman-compose` 1.6.0, and a [built Fort binary](../../README.md#build-from-source). Build and launch as the same rootless Linux user.
+Use a Linux `amd64` host. Install Go 1.27.4 or newer, Make, rootless (non-root) Podman, and `podman-compose` 1.6.0. [Build Fort](../../README.md#build-from-source) before you run this example. Use the same non-root user to build the image and start the service.
 
 Run these commands from `examples/secret-api/` (use `fort up` if `fort` is on your `PATH`):
 
@@ -29,7 +29,7 @@ make image
 ../../fort up
 ```
 
-The command `make image` compiles a static Linux binary and builds `localhost/fort-secret-api:demo` from `scratch` without pulling any base image. Compose uses that prebuilt image with `pull_policy: never`.
+The command `make image` builds a Linux `amd64` binary and puts it in `localhost/fort-secret-api:demo`. It uses `scratch`, so it does not pull a base image. Compose uses that prebuilt image with `pull_policy: never`.
 
 Follow the prompts from `fort up`:
 

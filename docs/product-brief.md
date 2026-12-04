@@ -8,4 +8,4 @@ This page explains what Fort aims to do. See the [README](../README.md) for curr
 - Keep decrypted values in memory only as long as needed. Do not promise that Go erases them. If SOPS needs to change settings for the whole process, run it in a separate Fort process with a restricted environment.
 - If Fort adds recipient rotation, explain what happens to old files. A removed recipient can still decrypt an older copy of the file.
 - Make the terminal interface work with a keyboard. Pair colors with text or symbols. Keep the selected item clear when the terminal is small or changes size.
-- Target Linux home servers that run Podman without root. Cockpit is optional. Test on target systems before claiming support.
+- Target Linux `amd64` home servers that run Podman without root. Cockpit is optional. Test on target systems before claiming support.

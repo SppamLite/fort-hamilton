@@ -10,11 +10,13 @@ Current status: Fort edits SOPS secrets, manages age recovery keys, and starts o
 
 ## Installation
 
+Fort supports Linux on `amd64` (`x86_64`) only. Fort does not support ARM.
+
 ### Linux release download
 
-Go to [GitHub Releases](https://github.com/SppamLite/fort-hamilton/releases) and select a version. Download `SHA256SUMS` and the archive for your machine: `fort-linux-amd64.tar.gz` for `x86_64`, or `fort-linux-arm64.tar.gz` for `aarch64`.
+Select a version on [GitHub Releases](https://github.com/SppamLite/fort-hamilton/releases). Download `fort-linux-amd64.tar.gz` and `SHA256SUMS` from that release.
 
-Run these commands in your download directory to test the archive digest and install `fort`. Set `archive` to the filename that you downloaded:
+Run these commands in your download directory to verify the archive and install `fort`:
 
 ```sh
 archive=fort-linux-amd64.tar.gz
@@ -23,11 +25,11 @@ awk -v archive="$archive" '$2 == archive' SHA256SUMS | sha256sum --strict -c - &
   install -Dm755 fort "$HOME/.local/bin/fort"
 ```
 
-Use the `SHA256SUMS` file from the same release as the archive. The checksum compares your download against the published SHA-256 digest, but it is not a cryptographic signature. Make sure that `$HOME/.local/bin` is on your `PATH` so you can run `fort` from any directory. If no release is available for your machine, build from source.
+The checksum compares your download with the published SHA-256 digest. It is not a cryptographic signature. Make sure that `$HOME/.local/bin` is on your `PATH` so you can run `fort` from any directory.
 
 ### Build from source
 
-You need a Linux machine with Go 1.27.4 or newer, Make, and Git. Fort includes age and SOPS inside the binary, so you do not need `age`, `sops`, or Podman installed to edit secrets.
+Use a Linux `amd64` machine with Go 1.27.4 or newer, Make, and Git. Fort includes age and SOPS. You do not need to install `age`, `sops`, or Podman to edit secrets.
 
 Run these commands from the repository root to build Fort:
 

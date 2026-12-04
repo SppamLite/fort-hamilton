@@ -34,9 +34,6 @@ jobs:
 
   build:
     runs-on: ubuntu-24.04
-    strategy:
-      matrix:
-        arch: [amd64, arm64]
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -46,9 +43,6 @@ jobs:
           go-version-file: go.mod
       - name: Build, verify, and package
         shell: bash
-        env:
-          GOOS: linux
-          GOARCH: ${{ matrix.arch }}
         run: |
           version=development
           if [[ "$GITHUB_REF_TYPE" == tag ]]; then
@@ -60,24 +54,17 @@ jobs:
           fi
 
           make build VERSION="$version"
-          case "$GOARCH" in
-            amd64) machine=x86-64 ;;
-            arm64) machine='ARM aarch64' ;;
-            *) exit 1 ;;
-          esac
           description=$(LC_ALL=C file -b fort)
           printf '%s\n' "$description"
-          [[ "$description" == *ELF* && "$description" == *"$machine"* && "$description" == *'statically linked'* ]]
-          if [[ "$GOARCH" == amd64 ]]; then
-            ./fort --help
-            [[ "$(./fort --version)" == "fort ($version)" ]]
-          fi
+          [[ "$description" == *ELF* && "$description" == *x86-64* && "$description" == *'statically linked'* ]]
+          ./fort --help
+          [[ "$(./fort --version)" == "fort ($version)" ]]
 
-          tar -czf "$RUNNER_TEMP/fort-linux-$GOARCH.tar.gz" fort
+          tar -czf "$RUNNER_TEMP/fort-linux-amd64.tar.gz" fort
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: fort-linux-${{ matrix.arch }}
-          path: ${{ runner.temp }}/fort-linux-${{ matrix.arch }}.tar.gz
+          name: fort-linux-amd64
+          path: ${{ runner.temp }}/fort-linux-amd64.tar.gz
           if-no-files-found: error
           compression-level: 0
 
@@ -92,12 +79,11 @@ jobs:
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
-          pattern: fort-linux-*
-          merge-multiple: true
+          name: fort-linux-amd64
           path: release
       - name: Generate SHA-256 checksums
         working-directory: release
-        run: sha256sum fort-linux-amd64.tar.gz fort-linux-arm64.tar.gz > SHA256SUMS
+        run: sha256sum fort-linux-amd64.tar.gz > SHA256SUMS
       - name: Publish GitHub Release
         working-directory: release
         shell: bash
@@ -110,4 +96,4 @@ jobs:
             flags+=(--prerelease)
           fi
           gh release create "$GITHUB_REF_NAME" "${flags[@]}" \
-            fort-linux-amd64.tar.gz fort-linux-arm64.tar.gz SHA256SUMS
+            fort-linux-amd64.tar.gz SHA256SUMS
