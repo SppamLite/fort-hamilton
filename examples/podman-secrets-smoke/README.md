@@ -4,7 +4,7 @@ Do not use real secrets with these tests. Both tests use dummy values only.
 
 Before you run either test, pull `docker.io/library/busybox:1.38.0` with Cockpit or Podman. Run the pull as the same rootless (non-root) Linux user that runs the tests.
 
-## Fort launch and rotation test
+## Fort launch, rotation, and inspection test
 
 Make sure that `podman-compose` 1.6.0, Python 3, and the official `sops` CLI are on your `PATH`. Run this command from the repository root:
 
@@ -20,6 +20,10 @@ This test builds Fort, prepares a disposable copy of the public demo SOPS file, 
 - Preflight failure on a missing image without disturbing a running stack.
 - Secret rotation and old-secret removal on a second launch.
 - Container restart without unlocking the age key again.
+- `fort status` without a terminal. The row for the stopped container must show its name and `exited`.
+- `fort logs` for the stopped container. The command must print the last 100 lines and exit. The test uses public dummy lines from standard output and standard error.
+
+Before inspection, the test removes the SOPS file and age key from the temporary project. It passes no SOPS or age key variables to either command. For `fort logs`, the test waits for the exact prompt `Container number (Enter to cancel): `, including the trailing space. It types `1` and presses Enter. It does not test `--follow`.
 
 When the test finishes, it deletes its temporary containers and Podman secrets.
 

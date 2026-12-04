@@ -25,10 +25,14 @@ Usage:
   fort init --save-key PATH [--file PATH]
   fort init --recipient AGE [--recipient AGE ...] [--file PATH]
   fort up
+  fort status
+  fort logs [--follow]
   fort --help | --version
 
 Run fort to open the project home in the current directory.
 Run fort up to start services detached. It needs compose.yaml and one *.sops.json or sops.json.
+Run fort status to list project containers, including stopped containers.
+Run fort logs to pick a container and read its recent logs. Use --follow to wait for new lines.
 init --save-key generates a private recovery key and creates an empty SOPS JSON file.
 Use --recipient only to encrypt for existing public age recipients.`
 
@@ -48,6 +52,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return initFile(args[1:], stdout, stderr)
 	case len(args) != 0 && args[0] == "up":
 		return up(args[1:], stdout, stderr)
+	case len(args) != 0 && (args[0] == "status" || args[0] == "logs"):
+		return inspectServices(args[0], args[1:], stdout, stderr)
 	case len(args) == 0:
 		return openHome(stdout, stderr)
 	default:

@@ -65,6 +65,25 @@ func composeCommand(ctx context.Context, podman, dir string, env, args []string)
 	return podmanCommand(ctx, podman, dir, env, append([]string{"compose"}, args...)...)
 }
 
+func localPodmanCommand(ctx context.Context, podman, dir string, env []string, args ...string) *exec.Cmd {
+	return podmanCommand(ctx, podman, dir, env, append([]string{"--remote=false"}, args...)...)
+}
+
+func checkRootlessStore(ctx context.Context, podman, dir string, env []string, operation string) error {
+	out, err := localPodmanCommand(ctx, podman, dir, env, "info", "--format", "{{.Host.Security.Rootless}}").Output()
+	if err != nil || strings.TrimSpace(string(out)) != "true" {
+		return preflightError(ctx, operation+" needs a working local rootless Podman store")
+	}
+	return nil
+}
+
+func preflightError(ctx context.Context, message string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return errors.New(message)
+}
+
 func podmanCommand(ctx context.Context, podman, dir string, env []string, args ...string) *exec.Cmd {
 	cmd := exec.CommandContext(ctx, podman, args...) //nolint:gosec // G204: callers use an absolute executable path and pass validated arguments without a shell.
 	cmd.Dir, cmd.Env = dir, env
@@ -93,28 +112,27 @@ func probeFailure(ctx context.Context) ProviderStatus {
 }
 
 func providerEnv() []string {
-	// Don't let empty or relative PATH entries select a cwd-local provider.
-	var dirs []string
-	var provider string
+	env, dirs := localPodmanEnv()
+	for _, dir := range dirs {
+		if path, err := exec.LookPath(filepath.Join(dir, "podman-compose")); err == nil {
+			return append(env, "PODMAN_COMPOSE_PROVIDER="+path)
+		}
+	}
+	return nil
+}
+
+func localPodmanEnv() (env, dirs []string) {
+	// Don't let empty or relative PATH entries select cwd-local executables.
 	for _, dir := range filepath.SplitList(os.Getenv("PATH")) {
-		if !filepath.IsAbs(dir) {
-			continue
-		}
-		dirs = append(dirs, dir)
-		if provider == "" {
-			if path, err := exec.LookPath(filepath.Join(dir, "podman-compose")); err == nil {
-				provider = path
-			}
+		if filepath.IsAbs(dir) {
+			dirs = append(dirs, dir)
 		}
 	}
-	if provider == "" {
-		return nil
-	}
-	env := make([]string, 0, 7)
+	env = make([]string, 0, 7)
 	for _, key := range []string{"HOME", "XDG_RUNTIME_DIR", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME"} {
 		if value, ok := os.LookupEnv(key); ok {
 			env = append(env, key+"="+value)
 		}
 	}
-	return append(env, "PATH="+strings.Join(dirs, string(os.PathListSeparator)), "PODMAN_COMPOSE_PROVIDER="+provider)
+	return append(env, "PATH="+strings.Join(dirs, string(os.PathListSeparator))), dirs
 }

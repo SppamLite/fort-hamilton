@@ -1,7 +1,8 @@
-// Package project discovers local project files and reports Compose availability.
+// Package project discovers local project files and manages local Podman operations.
 package project
 
 import (
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -57,6 +58,15 @@ func Discover(dir string) (Project, error) {
 		p.Podman = path
 	}
 	return p, nil
+}
+
+func resolveComposeScope(path string) (resolved, scope string, err error) {
+	resolved, err = filepath.EvalSymlinks(path)
+	if err != nil {
+		return "", "", errors.New("could not resolve the Compose path")
+	}
+	hash := sha256.Sum256([]byte(resolved))
+	return resolved, "fort-" + fmt.Sprintf("%x", hash[:16]), nil
 }
 
 func discoverEncrypted(dir string, entries []os.DirEntry) File {

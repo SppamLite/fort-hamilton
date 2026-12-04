@@ -1,10 +1,5 @@
 # Open work
 
-## Show status and logs
-
-Add `fort logs` as the next step after `fort up`. List only the containers for the project name that Fort generates. Show each container's state, including containers that exit during startup. Let the user pick a container, read its recent logs, and follow new lines.
-
-Use the same container list for `fort status`. Run both commands through local Podman without opening the SOPS file or asking for a private key. Test that an exited container stays in the list and that unrelated containers stay out of it.
 
 ## Launch and view logs from the terminal menu
 

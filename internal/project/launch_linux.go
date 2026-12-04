@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
-	"crypto/sha256"
 	"errors"
 	"fmt"
 	"io"
@@ -65,18 +64,17 @@ func PrepareLaunch(local Project) (*LaunchPlan, error) {
 		return nil, errors.New("launch needs podman-compose on an absolute PATH entry")
 	}
 
-	path, err := filepath.EvalSymlinks(local.Compose.Path)
+	path, scope, err := resolveComposeScope(local.Compose.Path)
 	if err != nil {
-		return nil, errors.New("could not resolve the Compose path")
+		return nil, err
 	}
 	data, err := readCompose(path)
 	if err != nil {
 		return nil, err
 	}
-	hash := sha256.Sum256([]byte(path))
 	plan := &LaunchPlan{
 		dir: filepath.Dir(path), podman: local.Podman, env: env,
-		scope: "fort-" + fmt.Sprintf("%x", hash[:16]), generation: strings.ToLower(rand.Text()),
+		scope: scope, generation: strings.ToLower(rand.Text()),
 	}
 	plan.config, err = rewriteCompose(data, plan.scope+"-"+plan.generation+"-", plan.generation)
 	if err != nil {
@@ -220,21 +218,20 @@ func (p *LaunchPlan) lock() (func(), error) {
 }
 
 func (p *LaunchPlan) command(ctx context.Context, args ...string) *exec.Cmd {
-	return podmanCommand(ctx, p.podman, p.dir, p.env, append([]string{"--remote=false"}, args...)...)
+	return localPodmanCommand(ctx, p.podman, p.dir, p.env, args...)
 }
 
 func (p *LaunchPlan) checkRuntime(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(ctx, launchTimeout)
 	defer cancel()
 	// Probe outside the trusted project, as in the TUI's availability check.
-	version := podmanCommand(ctx, p.podman, "/tmp", p.env, "--remote=false", "compose", "version")
+	version := localPodmanCommand(ctx, p.podman, "/tmp", p.env, "compose", "version")
 	out, err := version.Output()
 	if err != nil || !slices.Contains(strings.Split(strings.TrimSpace(string(out)), "\n"), "podman-compose version 1.6.0") {
 		return preflightError(ctx, "launch needs podman-compose 1.6.0")
 	}
-	out, err = p.command(ctx, "info", "--format", "{{.Host.Security.Rootless}}").Output()
-	if err != nil || strings.TrimSpace(string(out)) != "true" {
-		return preflightError(ctx, "launch needs a working local rootless Podman store")
+	if err := checkRootlessStore(ctx, p.podman, p.dir, p.env, "launch"); err != nil {
+		return err
 	}
 	for _, image := range p.config.images {
 		if err := p.command(ctx, "image", "exists", image).Run(); err != nil {
@@ -242,11 +239,4 @@ func (p *LaunchPlan) checkRuntime(ctx context.Context) error {
 		}
 	}
 	return nil
-}
-
-func preflightError(ctx context.Context, message string) error {
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	return errors.New(message)
 }

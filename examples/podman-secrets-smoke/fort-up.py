@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Exercise Fort against the local rootless Podman store using public dummy data."""
 
+import errno
 import fcntl
 import hashlib
 import json
@@ -21,13 +22,20 @@ REPO = pathlib.Path(__file__).resolve().parents[2]
 DEMO = REPO / "examples/secrets"
 IMAGE = "docker.io/library/busybox:1.38.0"
 VALUES = (b" private-sample-first\nsecond line \n", b"private-sample-env", b"private-sample-rotated")
+LOGS_PROMPT = b"Container number (Enter to cancel): "
 
 COMPOSE = f"""services:
   check:
     image: {IMAGE}
     pull_policy: always
     network_mode: none
-    command: [sh, -c, "trap 'exit 0' TERM; while true; do sleep 1; done"]
+    command:
+      - sh
+      - -c
+      - |
+        trap 'echo fort-smoke-log-stderr >&2; exit 0' TERM
+        seq 101 | sed 's/^/fort-smoke-log-stdout-/'
+        while true; do sleep 1; done
     secrets:
       - source: smoke-file
         target: app-token
@@ -80,6 +88,71 @@ def confirm_up(project, env, key=None, expected_error=None):
             process.send_signal(signal.SIGTERM)
             process.wait(timeout=18)
         os.close(master)
+
+
+def check_status(project, env, name):
+    result = subprocess.run(
+        [REPO / "fort", "status"], cwd=project, env=env,
+        stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=30,
+    )
+    output = result.stdout + result.stderr
+    assert "private-sample-" not in output and "AGE-SECRET-KEY-" not in output
+    assert result.returncode == 0, "fort status failed: " + output
+    assert any(name in row and re.search(r"\bexited\b", row) for row in result.stdout.splitlines()), (
+        f"fort status did not list {name} as exited: {result.stdout}"
+    )
+
+
+def check_logs(project, env, name):
+    master, slave = pty.openpty()
+    process = None
+    captured = bytearray()
+    selected = False
+    try:
+        try:
+            process = subprocess.Popen(
+                [REPO / "fort", "logs"], cwd=project, env=env,
+                stdin=slave, stdout=slave, stderr=slave,
+            )
+        finally:
+            os.close(slave)
+        deadline = time.monotonic() + 30
+        while time.monotonic() < deadline:
+            if not select.select([master], [], [], 0.1)[0]:
+                continue
+            try:
+                chunk = os.read(master, 65536)
+            except OSError as error:
+                if error.errno != errno.EIO:
+                    raise
+                break  # Linux PTYs report EIO when their slave closes.
+            if not chunk:
+                break
+            captured.extend(chunk)
+            if not selected and LOGS_PROMPT in captured:
+                os.write(master, b"1\r")
+                selected = True
+        assert b"private-sample-" not in captured and b"AGE-SECRET-KEY-" not in captured
+        output = captured.decode(errors="replace")
+        assert selected, "fort logs did not show the selection prompt: " + output
+        assert process.wait(timeout=1) == 0, "fort logs failed: " + output
+        menu = output.partition(LOGS_PROMPT.decode())[0]
+        assert any(re.match(r"\s*\[?1\b", row) and name in row for row in menu.splitlines()), (
+            f"fort logs did not list {name} as option 1: {menu}"
+        )
+        lines = [line for line in output.splitlines() if line.startswith("fort-smoke-log-")]
+        # The first two stdout lines fall outside the 100-line tail.
+        expected_stdout = [f"fort-smoke-log-stdout-{i}" for i in range(3, 102)]
+        stderr_line = "fort-smoke-log-stderr"
+        assert lines.count(stderr_line) == 1, "expected one stderr line in fort logs: " + output
+        assert [line for line in lines if line != stderr_line] == expected_stdout, (
+            "unexpected stdout lines in fort logs tail: " + output
+        )
+    finally:
+        os.close(master)
+        if process is not None and process.poll() is None:
+            process.kill()
+            process.wait(timeout=5)
 
 
 def main():
@@ -135,7 +208,7 @@ os.execv({real!r}, [{real!r}, *args])
             return set(runtime("secret", "ls", "-q", "--filter", f"name=^{scope}-").split())
 
         def containers():
-            return runtime("ps", "-aq", "--filter", f"label=com.docker.compose.project={scope}").split()
+            return runtime("ps", "-aq", "--no-trunc", "--filter", f"label=com.docker.compose.project={scope}").split()
 
         def check_values(expected_env):
             (container,) = containers()
@@ -177,6 +250,15 @@ os.execv({real!r}, [{real!r}, *args])
             assert len(new_ids) == 2 and not new_ids & old_ids, "old secrets were not pruned"
             runtime("restart", "--time", "2", rotated_container)
             check_values(VALUES[2])
+
+            assert re.fullmatch(r"[0-9a-f]{64}", rotated_container), "expected a full Podman container ID"
+            name = runtime("inspect", "--format", "{{.Name}}", rotated_container).lstrip("/")
+            runtime("stop", "--time", "5", rotated_container)
+            encrypted.unlink()
+            (project / "demo.agekey").unlink()
+            inspection_env = dict(env, PATH=test_env["PATH"])
+            check_status(project, inspection_env, name)
+            check_logs(project, inspection_env, name)
             assert not violation.exists(), "a value reached Podman argv/env or pulling was attempted"
         finally:
             for container in containers():
@@ -184,7 +266,7 @@ os.execv({real!r}, [{real!r}, *args])
             for secret in ids():
                 runtime("secret", "rm", secret)
         assert not ids() and not containers(), "fixture cleanup left Podman resources behind"
-    print("Fort launch, mounted and env secrets, missing-image preflight, rotation, restart, and cleanup passed.")
+    print("Fort launch, mounted and env secrets, missing-image preflight, rotation, restart, status, logs, and cleanup passed.")
 
 
 if __name__ == "__main__":
