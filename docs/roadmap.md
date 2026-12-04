@@ -1,8 +1,18 @@
 # Open work
 
-## Show status and stop services
+## Show status and logs
 
-Add Status and Stop for the project name that Fort generates. If the provider allows it, run both commands without asking for a key. Do not force container removal or delete volumes by default. If the terminal interface gains launch support, reuse the existing launch plan and unlock prompt.
+Add `fort logs` as the next step after `fort up`. List only the containers for the project name that Fort generates. Show each container's state, including containers that exit during startup. Let the user pick a container, read its recent logs, and follow new lines.
+
+Use the same container list for `fort status`. Run both commands through local Podman without opening the SOPS file or asking for a private key. Test that an exited container stays in the list and that unrelated containers stay out of it.
+
+## Launch and view logs from the terminal menu
+
+Add Up and Logs to the `fort` menu. Reuse the existing launch plan and unlock prompt for Up. Use the same container list and log reader as `fort logs`.
+
+## Stop services
+
+Add `fort stop` for the same project without asking for a private key. Use the same directory lock as `fort up` so the two commands cannot run at the same time. Leave containers, networks, volumes, and secrets in place.
 
 ## Prepare releases
 
