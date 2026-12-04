@@ -169,12 +169,14 @@ SOPS leaves variable names readable in the encrypted file. The SOPS MAC is not a
 
 ## Development
 
-Run development commands from the repository root. The project uses `golangci-lint` v2.15.0, which matches CI. Run `make install-lint` to install it into `GOBIN` (or `$(go env GOPATH)/bin` by default). Put that directory on your `PATH`, or set `GOLANGCI_LINT` to the executable path.
+Run these commands from the repository root. Start with `make check` to run the tests and code checks.
+
+If you need `golangci-lint`, run `make install-lint` to install the version that CI uses. Go installs it in `GOBIN`, or in `$(go env GOPATH)/bin` if `GOBIN` is unset. Add that directory to `PATH`, or set `GOLANGCI_LINT` to the full path of the executable.
 
 | Command | What it does |
 | --- | --- |
-| `make check` | Runs the Fort and Secret API tests, lint, and module verification |
-| `make lint` | Tests production and test code against `.golangci.yml` with the patched SOPS module |
+| `make check` | Runs the Fort and Secret API tests, checks the code, and verifies the Go modules |
+| `make lint` | Checks source and test files against `.golangci.yml` with the patched SOPS module |
 | `make fmt` | Formats code with `gofumpt` and `goimports` |
 | `make test-interop` | Tests two-way compatibility with the official `sops` CLI on `PATH` and decrypts the committed demo |
 | `make test-compose-argv` | Tests `podman-compose` with a stub Podman and fails if dummy values reach argv (command-line arguments) |
@@ -182,12 +184,11 @@ Run development commands from the repository root. The project uses `golangci-li
 | `make test-sops-patch` | Tests audit isolation and compatibility. Requires `bwrap` with mount and network namespace support |
 | `make vuln` | Runs a vulnerability scan. Requires `govulncheck` on `PATH` |
 
-
 ### The SOPS patch
 
-Unpatched SOPS v3.13.3 reads `/etc/sops/audit.yaml` during package initialization and provides no opt-out. The Make targets apply [a patch to the pinned SOPS module](patches/sops-v3.13.3-cli-audit.patch). With this patch, the official SOPS CLI still loads audit configuration, while embedding SOPS in Fort does not. The build applies this patch to a temporary copy of the module. It does not modify `go.mod`, the Go module cache, or host files.
+SOPS v3.13.3 reads `/etc/sops/audit.yaml` at startup and offers no way to skip it. The Make targets [patch a temporary copy of SOPS](patches/sops-v3.13.3-cli-audit.patch) so Fort does not read that file. The SOPS CLI still reads it. The patch does not change `go.mod`, the Go module cache, or files on your host.
 
-If `/etc/sops/audit.yaml` exists on your host, `make test`, `make test-interop`, and `make test-fort-up` refuse to run with the host SOPS CLI. Run `make test-sops-patch` instead to test the patched CLI inside an isolated namespace with fixture configuration and no network access.
+If `/etc/sops/audit.yaml` exists on your host, `make test`, `make test-interop`, and `make test-fort-up` stop before running tests. Run `make test-sops-patch` instead. This command tests SOPS with a test configuration and no network access.
 
 ## Project docs
 

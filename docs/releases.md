@@ -1,23 +1,22 @@
 # Releasing Fort
 
-Push a version tag to publish a release with the [GitHub Actions workflow](../.github/workflows/build-release.yml). A tag such as `v0.1.0-rc.1` publishes a prerelease. Manual workflow runs do not publish.
+The [GitHub Actions workflow](../.github/workflows/build-release.yml) publishes a release when you push a version tag. A tag such as `v0.1.0-rc.1` marks a version for testing before general release. If you run the workflow manually, it does not publish a release.
 
-## Before tagging
+## Prepare and publish
 
-Complete these steps from the repository root before you push a release tag:
-
-1. Merge the workflow and release changes into `master`, and make sure that CI passes on the target commit.
-2. Review the project license and third-party dependency notices before a public release.
-3. Run the [Podman launch smoke test](../examples/podman-secrets-smoke/) on a supported rootless Linux host, because CI does not run it.
-4. Create an annotated tag on the target commit and push only that tag. For example, for a release candidate:
+1. Merge the workflow and release changes into `master`.
+2. Make sure that CI passes on the commit you plan to release.
+3. If the release is public, review the project license and third-party notices.
+4. Run the [Podman launch smoke test](../examples/podman-secrets-smoke/) on a supported Linux host that runs Podman without root. CI does not run this test.
+5. From the repository root, create a tag with a message on the commit you tested. Push only that tag. For example:
 
    ```sh
    git tag -a v0.1.0-rc.1 -m 'Fort v0.1.0-rc.1'
    git push origin refs/tags/v0.1.0-rc.1
    ```
 
-5. Open the GitHub Actions run and make sure that all three release assets appear on [GitHub Releases](https://github.com/SppamLite/fort-hamilton/releases).
-6. Test the published files by following the [Linux release download instructions](../README.md#linux-release-download).
+6. When the workflow finishes, make sure that all three files appear on [GitHub Releases](https://github.com/SppamLite/fort-hamilton/releases).
+7. Follow the [Linux release download instructions](../README.md#linux-release-download) to test the published files.
 
 ## What the workflow builds and publishes
 
@@ -29,7 +28,7 @@ The release job publishes three files:
 
 A SHA-256 checksum detects download corruption or mismatches against the published archives. It does not independently authenticate the publisher.
 
-The workflow cross-compiles `arm64` on `amd64`. Test the `arm64` binary on a native host.
+The workflow builds the `arm64` binary on an `amd64` machine. Test it on an `arm64` machine.
 
 ## If publishing fails
 

@@ -1,10 +1,11 @@
 # Product decisions
 
-These are design choices, not a list of current features. See the [README](../README.md) for user instructions.
+This page explains what Fort aims to do. See the [README](../README.md) for current features and instructions.
 
-- Fort owns the local editing and launch workflow. It is not a runtime vault, account service, or deployment orchestrator. Keep secret editing independent of the runtime. Reconsider Podman API bindings only for a feature that benefits from typed calls. Do not make the editor depend on a socket.
-- Prefer mounted secrets. Use the provider's environment extension when the application needs it. Do not use standard Compose interpolation for decrypted values if the provider exposes them in command arguments.
-- Keep plaintext lifetime short. Do not promise that Go erases plaintext from memory. If a future SOPS API requires process-wide settings, isolate them in a private Fort subprocess with a restricted environment.
-- Explain that removing a recipient cannot revoke access to old ciphertext if Fort adds recipient rotation.
-- Keep the terminal interface keyboard-first. Pair color with words or symbols. Preserve focus and readability on small terminals and after resize.
-- Target rootless Linux home servers. Cockpit is optional. Test on target systems before claiming portability.
+- Keep Fort focused on editing secrets and starting services on the same machine. Fort does not run a service that supplies secrets to apps. It does not manage accounts or coordinate deployments.
+- Keep the editor independent of Podman. Consider using the Podman API only when a feature benefits from Go types. Do not make the editor depend on a Podman socket.
+- Prefer secrets mounted as files. If an app needs an environment variable, use the `podman-compose` extension. Do not put decrypted values in Compose variables if the provider exposes them in command arguments.
+- Keep decrypted values in memory only as long as needed. Do not promise that Go erases them. If SOPS needs to change settings for the whole process, run it in a separate Fort process with a restricted environment.
+- If Fort adds recipient rotation, explain what happens to old files. A removed recipient can still decrypt an older copy of the file.
+- Make the terminal interface work with a keyboard. Pair colors with text or symbols. Keep the selected item clear when the terminal is small or changes size.
+- Target Linux home servers that run Podman without root. Cockpit is optional. Test on target systems before claiming support.
