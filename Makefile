@@ -4,7 +4,7 @@ GOLANGCI_LINT_VERSION := v2.15.0
 VERSION ?= development
 PATCHED_SOPS = sh scripts/with-patched-sops.sh "$(GO)"
 
-.PHONY: build test test-interop test-compose-argv test-fort-up test-sops-patch vet verify install-lint lint fmt check check-test-env vuln clean
+.PHONY: build test test-example test-interop test-compose-argv test-fort-up test-sops-patch vet verify install-lint lint fmt check check-test-env vuln clean
 
 build:
 	CGO_ENABLED=0 $(PATCHED_SOPS) "$(GO)" build -mod=readonly -trimpath -ldflags "-X main.version=$(VERSION)" -o fort ./cmd/fort
@@ -16,6 +16,9 @@ check-test-env:
 
 test: check-test-env
 	$(PATCHED_SOPS) "$(GO)" test ./...
+
+test-example:
+	GOWORK=off "$(GO)" -C examples/secret-api test -mod=readonly ./...
 
 test-interop: check-test-env
 	FORT_REQUIRE_SOPS=1 $(PATCHED_SOPS) "$(GO)" test -count=1 -run '^TestCLIInterop$$' ./internal/secrets/sops
@@ -45,7 +48,7 @@ lint:
 fmt:
 	CGO_ENABLED=0 $(PATCHED_SOPS) "$(GOLANGCI_LINT)" fmt --config .golangci.yml
 
-check: test lint verify
+check: test test-example lint verify
 
 vuln:
 	$(PATCHED_SOPS) govulncheck ./...

@@ -1,8 +1,6 @@
 # Releasing Fort
 
-The [GitHub Actions workflow](../.github/workflows/build-release.yml) runs tests, lint, and Linux builds on pull requests, pushes to `master`, pushes of `v[0-9]*` tags, and manual runs. When you push a matching version tag such as `v0.1.0`, the workflow also publishes a GitHub Release after all tests, lint, and both builds pass.
-
-Tags with a hyphen suffix such as `v0.1.0-rc.1` are published as prereleases. Manual workflow runs do not publish a release.
+Push a version tag to publish a release with the [GitHub Actions workflow](../.github/workflows/build-release.yml). A tag such as `v0.1.0-rc.1` publishes a prerelease. Manual workflow runs do not publish.
 
 ## Before tagging
 
@@ -31,16 +29,8 @@ The release job publishes three files:
 
 A SHA-256 checksum detects download corruption or mismatches against the published archives. It does not independently authenticate the publisher.
 
-### Build and CI details
+The workflow cross-compiles `arm64` on `amd64`. Test the `arm64` binary on a native host.
 
-The workflow reads the Go version from [`go.mod`](../go.mod). Both architectures build with `make build`, which disables CGO (C interoperability) and applies the pinned SOPS patch.
-
-The build job tests that each binary is a statically linked ELF executable for its target architecture (`x86-64` or `ARM aarch64`). On `amd64`, CI also runs `./fort --help` and tests that `./fort --version` prints `fort (<tag>)`. The `arm64` binary is cross-compiled on `amd64`, so native `arm64` runtime testing happens separately.
-
-The `check` job installs the pinned `golangci-lint` version from `Makefile` and the pinned `sops` CLI version from `go.mod`. It then runs `FORT_REQUIRE_SOPS=1 make check` to execute Go tests, linters, module verification, and two-way SOPS CLI compatibility tests.
-
-### Publishing safeguards
-
-Only the `release` job has write permission for releases, and it uses the built-in `GITHUB_TOKEN` with no custom secrets. The workflow passes `--verify-tag` so the tag must exist before publishing, and `gh release create` does not overwrite assets on an existing release.
+## If publishing fails
 
 If publishing fails and leaves an incomplete draft release, inspect that draft before retrying. Do not replace assets on a published release to fix a bad binary. Tag and publish a new version instead.

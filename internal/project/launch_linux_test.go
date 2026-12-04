@@ -78,6 +78,61 @@ func launchDoc() secrets.Document {
 	}
 }
 
+func TestLaunchScopeUsesCanonicalComposePath(t *testing.T) {
+	original := launchFixture(t)
+	aliasDir := t.TempDir()
+	writeTestFile(t, filepath.Join(aliasDir, "sops.json"), "fixture", 0o600)
+	if err := os.Symlink(filepath.Join(original.dir, "compose.yaml"), filepath.Join(aliasDir, "compose.yaml")); err != nil {
+		t.Fatal(err)
+	}
+	local, err := Discover(aliasDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	alias, err := PrepareLaunch(local)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if alias.Name() != original.Name() || alias.dir != original.dir {
+		t.Fatalf("same Compose file resolved to distinct project names or directories: %q/%q vs %q/%q", alias.Name(), alias.dir, original.Name(), original.dir)
+	}
+	if err := os.Remove(local.Compose.Path); err != nil {
+		t.Fatal(err)
+	}
+	writeTestFile(t, local.Compose.Path, launchYAML, 0o600)
+	distinct, err := PrepareLaunch(local)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if distinct.Name() == original.Name() {
+		t.Fatal("distinct Compose paths with identical content share a scope")
+	}
+}
+
+func TestLaunchPreflightDoesNotStageOrStart(t *testing.T) {
+	for _, tc := range []struct{ name, version, rootless, imageCode, want string }{
+		{"unsupported provider", "1.5.0", "true", "0", "podman-compose 1.6.0"},
+		{"rootful store", "1.6.0", "false", "0", "local rootless Podman"},
+		{"missing image", "1.6.0", "true", "1", "not available in the local Podman store"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			plan := launchFixture(t)
+			writeTestFile(t, plan.podman, fmt.Sprintf(`#!/bin/sh
+case "$*" in
+  '--remote=false compose version') echo 'podman-compose version %s';;
+  '--remote=false info --format {{.Host.Security.Rootless}}') echo '%s';;
+  '--remote=false image exists localhost/app:1') exit %s;;
+  *) : > unexpected; exit 93;;
+esac
+`, tc.version, tc.rootless, tc.imageCode), 0o700)
+			if launched, err := plan.Run(t.Context(), launchDoc()); launched || err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("preflight result = %t, %v; want %q", launched, err, tc.want)
+			}
+			assertNoLaunchFile(t, plan, "unexpected")
+		})
+	}
+}
+
 func TestLaunchStreamsOnlySelectedSecretsAndPrunesOwnedOldIDs(t *testing.T) {
 	for _, name := range []string{"SOPS_AGE_KEY", "AMBIENT_SECRET", "DOCKER_HOST", "CONTAINER_HOST", "COMPOSE_FILE", "LD_PRELOAD", "PODMAN_COMPOSE_PROVIDER"} {
 		t.Setenv(name, "not forwarded")

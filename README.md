@@ -173,7 +173,7 @@ Run development commands from the repository root. The project uses `golangci-li
 
 | Command | What it does |
 | --- | --- |
-| `make check` | Runs Go tests, lint (including `govet` and formatting), and `go mod verify` |
+| `make check` | Runs the Fort and Secret API tests, lint, and module verification |
 | `make lint` | Tests production and test code against `.golangci.yml` with the patched SOPS module |
 | `make fmt` | Formats code with `gofumpt` and `goimports` |
 | `make test-interop` | Tests two-way compatibility with the official `sops` CLI on `PATH` and decrypts the committed demo |
@@ -182,7 +182,6 @@ Run development commands from the repository root. The project uses `golangci-li
 | `make test-sops-patch` | Tests audit isolation and compatibility. Requires `bwrap` with mount and network namespace support |
 | `make vuln` | Runs a vulnerability scan. Requires `govulncheck` on `PATH` |
 
-Lint runs across the whole module, not only changed files. Keep upstream SOPS and age imports inside their designated packages, and keep subprocesses inside `internal/project`. Pass configuration explicitly instead of mutating process environment variables. Add `//exhaustive:enforce` on switches that must cover every enum state. Keep any lint suppression narrowly scoped and explain why it is safe. Static analysis does not replace compatibility tests or security review.
 
 ### The SOPS patch
 
@@ -195,6 +194,6 @@ If `/etc/sops/audit.yaml` exists on your host, `make test`, `make test-interop`,
 Read these documents for more detail on Compose secrets, releases, architecture, and roadmap plans:
 
 - [Compose secrets guide](docs/compose-secrets.md): Opt-in syntax, runtime secret ownership, and cleanup.
-- [Roadmap and session handoff](docs/roadmap.md): Implemented features and next tasks.
+- [Open work](docs/roadmap.md): Tasks that are not yet implemented.
 - [Release process](docs/releases.md): How version tags build and publish downloads.
-- [Product and implementation brief](docs/product-brief.md): Product scope, architecture, and security decisions.
+- [Product decisions](docs/product-brief.md): Design choices and tradeoffs.

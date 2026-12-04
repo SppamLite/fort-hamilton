@@ -52,14 +52,7 @@ The supported Compose provider is `podman-compose` 1.6.0, tested locally with Po
 
 ## Launch
 
-Run `fort up` from a directory that contains `compose.yaml` and one `*.sops.json` or `sops.json` file.
-
-1. Review the discovered files and the generated `fort-...` project name.
-2. Type `y` and press `Enter` to approve the launch.
-3. Type `@/path/to/recovery.agekey` to unlock with a recovery file, or paste your private age key.
-4. Press `Enter` to unlock and start the stack, or press `Esc` to cancel.
-
-Recovery paths that start with `@` stay visible as you type. Pasted private keys start hidden, and `Ctrl+R` shows or hides the input. Services start detached (running in the background). See the [Secret API example](../examples/secret-api/) for a complete runnable project.
+Follow the [launch instructions](../README.md#launch-with-fort-up). See the [Secret API example](../examples/secret-api/) for a complete runnable project.
 
 ## Naming and replacement
 
@@ -73,11 +66,9 @@ An explicit `container_name` changes the displayed container name, not the Fort 
 
 ### Generations and secret handoff
 
-Each launch creates a new random generation ID. Fort names each staged Podman secret `<project>-<generation>-<slot>` and tags it with the `io.fort-hamilton.scope` and `io.fort-hamilton.generation` labels. Fort never passes `--replace` or `--ignore` to `podman secret create`. If a secret name conflicts, Fort stops staging instead of overwriting an existing secret.
+Each launch creates new Podman secrets with the `io.fort-hamilton.scope` and `io.fort-hamilton.generation` labels. Fort does not overwrite an existing secret. Compose receives the secret references, not the values.
 
-Fort streams decrypted secret bytes only to `podman secret create ... -` over stdin. Fort then sends a rewritten Compose YAML document to `podman-compose` over stdin. That rewritten YAML contains generated external secret names and container targets, never decrypted SOPS values.
-
-Fort resolves relative Compose paths from the canonical directory of `compose.yaml`. It passes a filtered environment to the provider and passes `--env-file /dev/null` to disable implicit `.env` loading.
+Fort resolves relative paths from the directory of the resolved `compose.yaml` file. It does not load `.env` implicitly.
 
 ### Container restarts and secret storage
 

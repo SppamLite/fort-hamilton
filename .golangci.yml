@@ -53,6 +53,22 @@ linters:
           deny:
             - pkg: os/exec$
               desc: keep subprocess handling inside internal/project until a runtime boundary exists
+        editor-runtime-boundary:
+          files:
+            - "**/internal/app/**"
+            - "**/internal/identity/**"
+            - "**/internal/secrets/**"
+          deny:
+            - pkg: fort-hamilton.sppamlitte.us/internal/project
+              desc: keep editor, identity, and storage code independent of the container runtime
+        podman-cli-boundary:
+          files:
+            - "$all"
+          deny:
+            - pkg: go.podman.io/podman
+              desc: use the local Podman CLI, not the API bindings
+            - pkg: github.com/containers/podman
+              desc: use the local Podman CLI, not the API bindings
     errcheck:
       check-type-assertions: true
     exhaustive:
