@@ -92,10 +92,7 @@ func confirmAndUnlock(ctx context.Context, in, out *os.File) (*identity.Identity
 	if !ok {
 		return nil, errors.New("launch canceled; no services were started")
 	}
-	if path, ok := strings.CutPrefix(key, "@"); ok {
-		return identity.ReadRecovery(path)
-	}
-	return identity.Parse(key)
+	return tui.ReadLaunchIdentity(key)
 }
 
 // Poll allows an external signal to cancel terminal input and restore its mode.

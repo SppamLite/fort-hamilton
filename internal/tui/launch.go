@@ -3,58 +3,62 @@ package tui
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
-	"fort-hamilton.sppamlitte.us/internal/app"
-	"fort-hamilton.sppamlitte.us/internal/identity"
 	"fort-hamilton.sppamlitte.us/internal/project"
 	"fort-hamilton.sppamlitte.us/internal/secrets"
 )
 
-type launchRunner func(context.Context, secrets.Document) error
+type launchPreview struct {
+	name        string
+	secretCount int
+	run         func(context.Context, secrets.Document) (bool, error)
+}
 
 type launchCheckedMsg struct {
-	run launchRunner
-	err error
+	plan launchPreview
+	err  error
 }
 
 type launchFinishedMsg struct {
-	keyPath string
-	retry   bool
-	err     error
+	launched bool
+	retry    bool
+	err      error
 }
 
-func (m *model) reviewLaunch() {
-	p := m.config.Project
-	switch {
-	case m.prepareLaunch == nil:
-		m.setNotice("Encrypted Launch is disabled.", true)
-	case m.probing:
-		m.setNotice("Wait for the provider check.", true)
-	case p.Encrypted.Status != project.FileRegular:
-		m.setNotice("Launch needs an encrypted file.", true)
-	case p.Compose.Status != project.FileRegular:
-		m.setNotice("Launch needs a regular Compose file.", true)
-	case p.Podman == "":
-		m.setNotice("Install Podman, then press r.", true)
-	default:
-		m.launchSelection, m.screen = p, confirmLaunch
-		m.setNotice("", false)
+func prepareProjectLaunch(local project.Project) (launchPreview, error) {
+	plan, err := project.PrepareLaunch(local)
+	if err != nil {
+		return launchPreview{}, err
 	}
+	return launchPreview{name: plan.Name(), secretCount: plan.SecretCount(), run: plan.Run}, nil
+}
+
+func (m *model) reviewLaunch() tea.Cmd {
+	p, prepare := m.config.Project, m.prepareLaunch
+	m.launchSelection = p
+	return m.launchCommand("Preparing launch…", func(ctx context.Context) tea.Msg {
+		if err := ctx.Err(); err != nil {
+			return launchCheckedMsg{err: err}
+		}
+		plan, err := prepare(p)
+		return launchCheckedMsg{plan: plan, err: err}
+	})
 }
 
 func (m *model) launchReviewRows() []string {
 	p, w := m.launchSelection, m.innerWidth()
-	var rows []string
-	for _, field := range [][2]string{{"Project", p.Dir}, {"Encrypted file", p.Encrypted.Path}, {"Compose file", p.Compose.Path}} {
+	rows := wrap("Project: "+m.launchPlan.name, w)
+	for _, field := range [][2]string{{"Compose file", p.Compose.Path}, {"Encrypted file", p.Encrypted.Path}} {
 		rows = append(rows, muted.Render(field[0]))
 		rows = append(rows, strings.Split(ansi.Hardwrap(escaped(field[1]), w, true), "\n")...)
 	}
-	rows = append(rows, "")
-	for _, line := range wrap("Only launch trusted Compose files. Services may access the host.", w) {
+	rows = append(rows, fmt.Sprintf("Selected secrets: %d", m.launchPlan.secretCount))
+	for _, line := range wrap("Only launch trusted Compose files. Services may access the host or be recreated.", w) {
 		rows = append(rows, warn.Render(line))
 	}
 	return rows
@@ -74,25 +78,47 @@ func (m *model) confirmLaunchKey(key string) tea.Cmd {
 		m.clearLaunch()
 		m.screen = home
 	case "y":
-		if m.prepareLaunch == nil || !m.launchReviewFits(m.launchReviewRows()) {
-			return nil
+		if m.launchPlan.run != nil && m.launchReviewFits(m.launchReviewRows()) {
+			return m.beginLaunchUnlock()
 		}
-		p, prepare := m.launchSelection, m.prepareLaunch
-		return m.launchCommand("Checking Compose provider…", func(ctx context.Context) tea.Msg {
-			run, err := prepare(ctx, p)
-			return launchCheckedMsg{run: run, err: err}
-		})
 	}
 	return nil
+}
+
+func (m *model) beginLaunchUnlock() tea.Cmd {
+	m.launchPrompt = *newLaunchUnlockPrompt(m.innerWidth())
+	m.screen = launchUnlock
+	m.setNotice("", false)
+	return m.launchPrompt.Init()
+}
+
+func (m *model) updateLaunchUnlock(msg tea.Msg) tea.Cmd {
+	if m.tooSmall() {
+		key, ok := msg.(tea.KeyPressMsg)
+		if !ok || (key.String() != "esc" && key.String() != "ctrl+c") {
+			return nil
+		}
+	}
+	cmd := m.launchPrompt.update(msg)
+	if !m.launchPrompt.done {
+		return cmd
+	}
+	input := m.launchPrompt.result
+	m.launchPrompt = launchUnlockPrompt{}
+	if input == "" {
+		m.screen = confirmLaunch
+		m.setNotice("", false)
+		return nil
+	}
+	return m.startLaunch(input)
 }
 
 func (m *model) launchCommand(label string, run func(context.Context) tea.Msg) tea.Cmd {
 	ctx, cancel := context.WithCancel(m.ctx)
 	m.launchCancel = cancel
-	m.resetForm()
 	m.setNotice("", false)
 	m.screen, m.busyLabel = launchBusy, label
-	work := &m.launchWork
+	work := &m.runtimeWork
 	return func() tea.Msg {
 		work.Lock()
 		defer work.Unlock()
@@ -110,7 +136,9 @@ func (m *model) cancelLaunchWork() {
 func (m *model) clearLaunch() {
 	m.cancelLaunchWork()
 	m.launchSelection = project.Project{}
-	m.launchRun = nil
+	m.launchPlan = launchPreview{}
+	m.launchPrompt = launchUnlockPrompt{}
+	m.launchStarted = false
 }
 
 func (m *model) finishLaunchCheck(msg launchCheckedMsg) tea.Cmd {
@@ -118,75 +146,67 @@ func (m *model) finishLaunchCheck(msg launchCheckedMsg) tea.Cmd {
 	m.cancelLaunchWork()
 	switch {
 	case canceled || errors.Is(msg.err, context.Canceled):
-		m.showLaunchResult("Launch canceled. No services were started.", true)
-	case errors.Is(msg.err, context.DeadlineExceeded):
-		m.showLaunchResult("The Compose provider check timed out. No services were started.", true)
-	case msg.err != nil || msg.run == nil:
-		m.showLaunchResult("Could not verify a safe Compose launcher. No services were started.", true)
+		m.showLaunchResult(false, "Launch canceled. No services were started.", true)
+	case msg.err != nil:
+		m.showLaunchResult(false, msg.err.Error(), true)
 	default:
-		m.launchRun = msg.run
-		return m.beginInput(unlock, "Paste a private age identity", true)
+		m.launchPlan = msg.plan
+		m.screen = confirmLaunch
 	}
 	return nil
 }
 
-func (m *model) startLaunch(id *identity.Identity, keyPath string) tea.Cmd {
-	path, run, store := m.launchSelection.Encrypted.Path, m.launchRun, m.store
-	if run == nil {
-		m.resetForm()
-		m.showLaunchResult("Encrypted Launch is disabled. No services were started.", true)
-		return nil
-	}
+func (m *model) startLaunch(input string) tea.Cmd {
+	path, run, store := m.launchSelection.Encrypted.Path, m.launchPlan.run, m.store
 	return m.launchCommand("Unlocking and launching…", func(ctx context.Context) tea.Msg {
 		if err := ctx.Err(); err != nil {
-			id = nil
 			return launchFinishedMsg{err: err}
 		}
-		doc, err := readLaunchDocument(store, path, id, keyPath)
-		id = nil
+		id, err := ReadLaunchIdentity(input)
+		input = ""
+		if err != nil {
+			return launchFinishedMsg{err: err, retry: true}
+		}
+		doc, _, err := store.Open(path, id)
+		defer clear(doc)
 		if ctxErr := ctx.Err(); ctxErr != nil {
 			return launchFinishedMsg{err: ctxErr}
 		}
 		if err != nil {
-			return launchFinishedMsg{err: err, keyPath: keyPath, retry: true}
+			return launchFinishedMsg{err: errors.New("could not authenticate the encrypted file; check the key and file"), retry: true}
 		}
-		return launchFinishedMsg{err: run(ctx, doc)}
+		launched, err := run(ctx, doc)
+		return launchFinishedMsg{launched: launched, err: err}
 	})
-}
-
-func readLaunchDocument(store app.Store, path string, id *identity.Identity, keyPath string) (secrets.Document, error) {
-	if keyPath != "" {
-		var err error
-		id, err = identity.ReadRecovery(keyPath)
-		if err != nil {
-			return nil, err // Recovery errors don't include paths or key material.
-		}
-	}
-	doc, _, err := store.Open(path, id)
-	if err != nil {
-		return nil, errors.New("could not authenticate the encrypted file; check the key and file")
-	}
-	return doc, nil
 }
 
 func (m *model) finishLaunch(msg launchFinishedMsg) tea.Cmd {
 	canceled := m.launchCancel == nil
 	m.cancelLaunchWork()
 	switch {
-	case msg.err == nil:
-		m.showLaunchResult("Compose finished successfully. Application health was not checked.", false)
-	case errors.Is(msg.err, context.Canceled), errors.Is(msg.err, context.DeadlineExceeded), canceled && msg.retry:
-		m.showLaunchResult("Launch canceled. Containers already started may still be running.", true)
-	case msg.retry:
-		return m.failedOpen(msg.err, msg.keyPath)
+	case msg.launched:
+		note := "Compose project " + m.launchPlan.name + " started.\nApplication health was not checked."
+		if msg.err != nil {
+			note += "\nWarning: " + msg.err.Error() + "."
+		}
+		m.showLaunchResult(true, note, msg.err != nil)
+	case msg.retry && !canceled:
+		cmd := m.beginLaunchUnlock()
+		m.setNotice(msg.err.Error(), true)
+		return cmd
+	case msg.retry || errors.Is(msg.err, context.Canceled) && !errors.Is(msg.err, project.ErrLaunchPartial) && !errors.Is(msg.err, project.ErrLaunchCleanup):
+		m.showLaunchResult(false, "Launch canceled. No services were started.", true)
+	case msg.err != nil:
+		m.showLaunchResult(false, msg.err.Error(), true)
 	default:
-		m.showLaunchResult("Compose could not finish launching. Some resources may have started.", true)
+		m.showLaunchResult(false, "Launch did not finish.", true)
 	}
 	return nil
 }
 
-func (m *model) showLaunchResult(message string, warning bool) {
+func (m *model) showLaunchResult(started bool, message string, warning bool) {
 	m.clearLaunch()
+	m.launchStarted = started
 	m.screen = launchResult
 	m.setNotice(message, warning)
 }

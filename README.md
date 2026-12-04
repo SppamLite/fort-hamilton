@@ -6,7 +6,7 @@ Fort Hamilton (`fort`) is a local terminal editor for application secrets. It wo
 
 ![The secrets editor in Fort with three example environment variables and hidden values](docs/fort-editor.png)
 
-Current status: Fort edits SOPS secrets and manages age recovery keys. Run `fort up` to launch, `fort status` to list project containers, and `fort logs` to read their logs. The terminal menu does not offer these commands yet. Use Podman or Cockpit to stop services.
+Current status: Fort edits SOPS secrets and manages age recovery keys. Launch services and read their logs from the terminal menu or the command line. Use Podman or Cockpit to stop services.
 
 ## Installation
 
@@ -80,6 +80,8 @@ The home screen offers these actions:
 - Create secrets: Appears when no encrypted file exists in the directory. Enter a path outside the project for the new private recovery key, add entries, and press `Ctrl+S` to save.
 - Edit secrets: Appears when an encrypted file exists in the directory. Paste the private age key, or press `Ctrl+O` to open a recovery key file. A key file from `age-keygen` works if it holds one native X25519 private key.
 - Manage identities: Paste a private age key to see its public age recipient. Fort does not save the pasted key.
+- Up: Review the launch plan and press `y` to approve it. At the prompt, paste your private age key or enter `@` followed by the path to a recovery file.
+- Logs: Choose a project container, including one that exited. Press `Enter` to read recent lines or `f` to follow new lines. Press `Ctrl+C` to stop following without closing the log view. Press `Esc` to go back. Fort does not need a private key to read logs.
 
 Pasted private keys and secret values start hidden. Press `Ctrl+R` to show or hide them. Press `Home` or `End` to jump to either end of a long key. Do not show keys or secret values while you share or record your terminal.
 
@@ -103,7 +105,7 @@ The command [`podman compose`](https://docs.podman.io/en/latest/markdown/podman-
 
 Press `r` on the home screen to refresh project discovery and test whether `podman-compose` is available. Fort runs `podman compose version` from a temporary directory outside the project with `podman-compose` selected. Fort never starts containers during this test and never falls back to Docker Compose.
 
-The TUI only reports provider status. Use `fort up` from the CLI to start containers. Fort does not pass decrypted values through standard Compose variable interpolation, because that method can expose values in command-line arguments.
+The provider check tests `podman-compose`, not the state of your containers. To see container states, open Logs or run `fort status`. Fort does not pass decrypted values through standard Compose variable interpolation, because that method can expose values in command-line arguments.
 
 ## The CLI
 
@@ -159,8 +161,8 @@ Use the same non-root Linux account for Fort and Podman. Podman keeps a separate
 2. Change to the directory that contains `compose.yaml` and the project SOPS file.
 3. For a new deployment or service, define the service in `compose.yaml`. For an upgrade, change the `image:` tag. If a service needs a secret from the SOPS file, [declare it in Compose](docs/compose-secrets.md#opt-in-syntax). The SOPS file does not replace `.env`.
 4. Run `podman pull IMAGE` for each new image from a registry. Replace `IMAGE` with its full reference from `compose.yaml`. Fort does not pull or build images during launch.
-5. Run [`fort up`](#launch-with-fort-up) from the project directory. Approve the launch and unlock the SOPS file when prompted.
-6. Run [`fort logs`](#read-container-status-and-logs) and pick the service container. You can also view its logs from Podman containers in Cockpit.
+5. Run `fort` from the project directory and choose Up. Approve the launch and unlock the SOPS file when prompted. You can also run [`fort up`](#launch-with-fort-up) directly.
+6. Choose Logs and pick the service container. You can also run [`fort logs`](#read-container-status-and-logs) or view logs from Podman containers in Cockpit.
 
 Keep `compose.yaml` at the same path to update the same project. Fort can recreate containers during an update. It does not take over containers you create separately in Cockpit. If the app has a health endpoint, test it after launch. A successful launch does not tell you whether the app is ready.
 

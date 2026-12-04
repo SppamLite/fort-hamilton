@@ -22,10 +22,10 @@ func Run(ctx context.Context, config Config, store app.Store, input io.Reader, o
 	m := newModel(ctx, config, store)
 	defer func() {
 		cancel()
-		// Bubble Tea doesn't wait for commands. Wait for any active launch
-		// to cancel its subprocess group before the main process exits.
-		m.launchWork.Lock()
-		defer m.launchWork.Unlock()
+		// Bubble Tea does not wait for commands. Let active runtime work
+		// cancel its subprocess group before the main process exits.
+		m.runtimeWork.Lock()
+		defer m.runtimeWork.Unlock()
 		m.clear()
 	}()
 	_, err := tea.NewProgram(m, tea.WithContext(ctx), tea.WithInput(input), tea.WithOutput(output)).Run()
@@ -48,8 +48,11 @@ const (
 	confirmDiscard
 	busy
 	confirmLaunch
+	launchUnlock
 	launchBusy
 	launchResult
+	logsPick
+	logsView
 )
 
 type homeAction int
@@ -58,16 +61,10 @@ const (
 	editSecrets homeAction = iota
 	manageIdentities
 	launchContainers
+	viewLogs
 )
 
-var actionTitles = [...]string{"Edit secrets", "Manage identities", "Launch containers"}
-
-func (m *model) homeActions() []string {
-	if m.prepareLaunch == nil {
-		return actionTitles[:launchContainers]
-	}
-	return actionTitles[:]
-}
+var actionTitles = [...]string{"Edit secrets", "Manage identities", "Up", "Logs"}
 
 type model struct {
 	ctx          context.Context //nolint:containedctx // Bubble Tea commands inherit the lifetime of this terminal session.
@@ -85,12 +82,14 @@ type model struct {
 	publicKey    string
 	recoveryPath string
 
-	// The TUI launcher is not wired in production; use fort up.
-	prepareLaunch   func(context.Context, project.Project) (launchRunner, error)
+	prepareLaunch   func(project.Project) (launchPreview, error)
 	launchSelection project.Project
-	launchRun       launchRunner
+	launchPlan      launchPreview
+	launchPrompt    launchUnlockPrompt
+	launchStarted   bool
 	launchCancel    context.CancelFunc
-	launchWork      sync.Mutex
+	logs            logsState
+	runtimeWork     sync.Mutex
 
 	input       textinput.Model
 	value       textinput.Model
@@ -115,7 +114,7 @@ type providerMsg struct {
 }
 
 func newModel(ctx context.Context, config Config, store app.Store) *model {
-	return &model{ctx: ctx, config: config, store: store, width: 80, height: 24}
+	return &model{ctx: ctx, config: config, store: store, width: 80, height: 24, prepareLaunch: prepareProjectLaunch}
 }
 
 func (m *model) Init() tea.Cmd { return nil }
@@ -161,9 +160,14 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.finishLaunchCheck(msg)
 	case launchFinishedMsg:
 		return m, m.finishLaunch(msg)
+	case logsMsg:
+		return m, m.updateLogs(msg)
 	case tea.KeyPressMsg:
 		return m, m.key(msg)
 	default:
+		if m.screen == launchUnlock {
+			return m, m.updateLaunchUnlock(msg)
+		}
 		return m, m.updateInput(msg)
 	}
 	return m, nil
@@ -171,6 +175,12 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 func (m *model) key(key tea.KeyPressMsg) tea.Cmd {
 	k := key.String()
+	if m.screen == logsPick || m.screen == logsView {
+		return m.logsKey(k)
+	}
+	if m.screen == launchUnlock {
+		return m.updateLaunchUnlock(key)
+	}
 	if m.screen == launchBusy {
 		if k == "esc" || k == "ctrl+c" {
 			m.cancelLaunchWork()
@@ -215,8 +225,8 @@ func (m *model) key(key tea.KeyPressMsg) tea.Cmd {
 			m.screen = home
 			m.setNotice("", false)
 		}
-	case busy, launchBusy:
-		// Key presses are ignored while an operation is in flight.
+	case busy, launchBusy, launchUnlock, logsPick, logsView:
+		// Handled above.
 	}
 	return nil
 }
@@ -226,11 +236,11 @@ func (m *model) homeKey(key string) tea.Cmd {
 	case "esc", "q":
 		return tea.Quit
 	case "up", "k", "shift+tab":
-		n := homeAction(len(m.homeActions()))
+		n := homeAction(len(actionTitles))
 		m.action = (m.action + n - 1) % n
 		m.setNotice("", false)
 	case "down", "j", "tab":
-		m.action = (m.action + 1) % homeAction(len(m.homeActions()))
+		m.action = (m.action + 1) % homeAction(len(actionTitles))
 		m.setNotice("", false)
 	case "r":
 		if !m.probing {
@@ -256,8 +266,9 @@ func (m *model) homeKey(key string) tea.Cmd {
 		case manageIdentities:
 			return m.beginInput(identityInput, "Paste a private age identity", true)
 		case launchContainers:
-			m.reviewLaunch()
-
+			return m.reviewLaunch()
+		case viewLogs:
+			return m.startLogs()
 		}
 	}
 	return nil
@@ -282,6 +293,7 @@ func (m *model) setNotice(text string, warning bool) { m.notice, m.warning = tex
 
 func (m *model) clear() {
 	m.clearLaunch()
+	m.clearLogs()
 	m.resetForm()
 	m.publicKey = ""
 	if m.session != nil {

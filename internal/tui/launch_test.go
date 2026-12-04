@@ -17,17 +17,16 @@ import (
 	"fort-hamilton.sppamlitte.us/internal/secrets/sops"
 )
 
-func TestLaunchDisabledByDefault(t *testing.T) {
-	fixture, store := launchModel(t)
-	m := newModel(t.Context(), fixture.config, store)
-	m.provider = project.ProviderAvailable
-	view := ansi.Strip(m.View().Content)
-	if strings.Contains(view, "Launch containers") || !strings.Contains(view, "fort up") {
-		t.Fatal("project home must point to the CLI instead of showing a disabled Launch action")
+func TestMenuLaunchReportsMissingPodmanBeforeUnlock(t *testing.T) {
+	m := fixture(t, project.FileRegular, nil)
+	m.action = launchContainers
+	cmd := press(m, tea.KeyEnter, 0)
+	if cmd == nil || m.screen != launchBusy {
+		t.Fatal("Up must prepare a launch plan")
 	}
-	m.reviewLaunch()
-	if m.screen != home || m.launchSelection.Dir != "" || !strings.Contains(m.notice, "disabled") {
-		t.Fatal("the default model must not start a command or request an identity for Launch")
+	m.Update(cmd())
+	if m.screen != launchResult || !m.warning || !strings.Contains(m.notice, "needs Podman") {
+		t.Fatalf("expected a prerequisite error before unlocking, got %q", m.notice)
 	}
 }
 
@@ -41,26 +40,26 @@ func TestLaunchUnlocksOnceWithoutAnEditor(t *testing.T) {
 				t.Fatal(err)
 			}
 			cmd := press(m, tea.KeyEnter, 0)
-			if m.screen != confirmLaunch || cmd != nil {
-				t.Fatal("selecting Launch must first show a review without running a command")
+			if m.screen != launchBusy || cmd == nil {
+				t.Fatal("selecting Up must prepare the launch plan")
+			}
+			m.Update(cmd())
+			if m.screen != confirmLaunch {
+				t.Fatal("Up must show the review before asking for a key")
 			}
 			view := ansi.Strip(m.View().Content)
-			for _, label := range []string{"Project", "Encrypted file", "Compose file", "may access the host", "y Confirm"} {
+			for _, label := range []string{"fort-test", "Encrypted file", "Compose file", "Selected secrets: 1", "may access the host", "y Confirm"} {
 				if !strings.Contains(view, label) {
 					t.Fatalf("launch review is missing %q", label)
 				}
 			}
-			cmd = press(m, 'y', 0)
-			if cmd == nil || m.screen != launchBusy {
-				t.Fatal("confirmation must check the provider before prompting for a key")
-			}
-			m.Update(cmd())
-			if m.screen != unlock || m.input.EchoMode != textinput.EchoPassword {
-				t.Fatal("launch should ask for a masked key after the provider check")
+			press(m, 'y', 0)
+			if m.screen != launchUnlock || m.launchPrompt.input.EchoMode != textinput.EchoPassword {
+				t.Fatal("launch must show the masked prompt after confirmation")
 			}
 			m.Update(tea.PasteMsg{Content: wrong.ExportPrivate()})
 			m.Update(press(m, tea.KeyEnter, 0)())
-			if m.screen != unlock || !m.warning || m.input.Value() != "" {
+			if m.screen != launchUnlock || !m.warning || m.launchPrompt.input.Value() != "" {
 				t.Fatal("a wrong key should return to an empty unlock form")
 			}
 			marker := filepath.Join(m.config.Project.Dir, "launched")
@@ -72,13 +71,12 @@ func TestLaunchUnlocksOnceWithoutAnEditor(t *testing.T) {
 				if err := id.WriteRecovery(keyPath); err != nil {
 					t.Fatal(err)
 				}
-				press(m, 'o', tea.ModCtrl)
-				m.input.SetValue(keyPath)
+				m.Update(tea.PasteMsg{Content: "@" + keyPath})
 			} else {
 				m.Update(tea.PasteMsg{Content: id.ExportPrivate()})
 			}
 			cmd = press(m, tea.KeyEnter, 0)
-			if cmd == nil || m.screen != launchBusy || m.input.Value() != "" || m.session != nil {
+			if cmd == nil || m.screen != launchBusy || m.launchPrompt.input.Value() != "" || m.launchPrompt.result != "" || m.session != nil {
 				t.Fatal("launch should clear the form and never create an editor session")
 			}
 			m.Update(cmd())
@@ -98,7 +96,7 @@ func TestLaunchUnlocksOnceWithoutAnEditor(t *testing.T) {
 
 func TestLaunchReviewFitsOrRequiresResize(t *testing.T) {
 	m, _ := launchModel(t)
-	m.launchSelection, m.screen = m.config.Project, confirmLaunch
+	m.Update(m.reviewLaunch()())
 	m.launchSelection.Dir = "/tmp/fort"
 	m.launchSelection.Encrypted.Path = "/tmp/fort/project.sops.json"
 	m.launchSelection.Compose.Path = "/tmp/fort/compose.yaml"
@@ -130,12 +128,25 @@ func TestLaunchReviewFitsOrRequiresResize(t *testing.T) {
 
 func TestLaunchCancellationBeforeUnlock(t *testing.T) {
 	m, _ := launchModel(t)
-	press(m, tea.KeyEnter, 0)
-	cmd := press(m, 'y', 0)
+	cmd := press(m, tea.KeyEnter, 0)
 	press(m, tea.KeyEscape, 0)
 	m.Update(cmd())
 	if m.screen != launchResult || !strings.Contains(m.notice, "No services were started") || m.launchSelection.Dir != "" {
-		t.Fatal("canceling the provider check must not open the unlock prompt")
+		t.Fatal("canceling preparation must not open the unlock prompt")
+	}
+}
+
+func TestMenuLaunchCancelClearsUnlockAndPlan(t *testing.T) {
+	m, _ := launchModel(t)
+	m.Update(m.reviewLaunch()())
+	press(m, 'y', 0)
+	m.Update(tea.PasteMsg{Content: "AGE-SECRET-KEY-test-input"})
+	if cmd := press(m, tea.KeyEscape, 0); cmd != nil || m.screen != confirmLaunch || m.launchPrompt.input.Value() != "" {
+		t.Fatal("Escape must clear the unlock input and return to review")
+	}
+	press(m, tea.KeyEscape, 0)
+	if m.screen != home || m.launchPlan.run != nil {
+		t.Fatal("leaving the review must discard the launch plan")
 	}
 }
 
@@ -151,22 +162,20 @@ func launchModel(t *testing.T) (*model, secrets.FileStore) {
 	store := secrets.NewFileStore(sops.Codec{})
 	m := newModel(t.Context(), Config{Project: p}, store)
 	m.action = launchContainers
-	m.prepareLaunch = func(ctx context.Context, selected project.Project) (launchRunner, error) {
-		if err := ctx.Err(); err != nil {
-			return nil, err
-		}
+	m.prepareLaunch = func(selected project.Project) (launchPreview, error) {
 		if selected != p {
-			return nil, errors.New("unexpected project selection")
+			return launchPreview{}, errors.New("unexpected project selection")
 		}
-		return func(ctx context.Context, doc secrets.Document) error {
+		return launchPreview{name: "fort-test", secretCount: 1, run: func(ctx context.Context, doc secrets.Document) (bool, error) {
 			if err := ctx.Err(); err != nil {
-				return err
+				return false, err
 			}
 			if len(doc) != 1 || doc[0].Key != "APP_VALUE" || doc[0].Value != "dummy value only for launch" {
-				return errors.New("unexpected decrypted document")
+				return false, errors.New("unexpected decrypted document")
 			}
-			return os.WriteFile(filepath.Join(selected.Dir, "launched"), []byte("launched"), 0o600)
-		}, nil
+			err := os.WriteFile(filepath.Join(selected.Dir, "launched"), []byte("launched"), 0o600)
+			return err == nil, err
+		}}, nil
 	}
 	return m, store
 }

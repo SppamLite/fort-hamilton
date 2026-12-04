@@ -39,6 +39,9 @@ func (m *model) sizeInputs() {
 	w := max(1, m.innerWidth()-3)
 	m.input.SetWidth(w)
 	m.value.SetWidth(w)
+	if m.screen == launchUnlock {
+		m.launchPrompt.resize(m.innerWidth())
+	}
 }
 
 func (m *model) View() tea.View {
@@ -53,6 +56,10 @@ func (m *model) View() tea.View {
 			lines = []string{m.busyLabel, "Esc Cancel launch"}
 		case launchResult:
 			lines = []string{"Launch result", "Resize to read the result.", "Esc Back"}
+		case launchUnlock:
+			lines = []string{"Unlock to launch", "Resize to at least 32 × 15.", "Esc Back"}
+		case logsPick, logsView:
+			lines = []string{"Container logs", "Resize to at least 32 × 15.", "Esc Back"}
 		}
 		return altView(fitLines(lines[:min(len(lines), max(0, m.height))], m.innerWidth()))
 	}
@@ -143,7 +150,7 @@ func (m *model) homeBody() []string {
 	if m.framed() {
 		body = append(body, "")
 	}
-	for i, name := range m.homeActions() {
+	for i, name := range actionTitles {
 		action := homeAction(i)
 		if action == editSecrets && p.Encrypted.Status == project.FileMissing {
 			name = "Create secrets"
@@ -154,9 +161,7 @@ func (m *model) homeBody() []string {
 			body = append(body, text.Render("  "+name))
 		}
 	}
-	if m.prepareLaunch == nil && p.Compose.Status == project.FileRegular && p.Encrypted.Status == project.FileRegular {
-		body = append(body, muted.Render("Launch in this directory: fort up"))
-	}
+
 	return body
 }
 
@@ -220,14 +225,8 @@ func (m *model) detailBody() (title, subtitle string, rows, keys []string) {
 	//exhaustive:enforce
 	switch m.screen {
 	case unlock:
-		if m.launchSelection.Dir != "" {
-			return "Unlock to launch", escaped(m.launchSelection.Encrypted.Path), m.prompt("Paste an authorized private key. Fort does not save it."), append(m.privateKeyHints("Launch"), "Ctrl+O Use a recovery file")
-		}
 		return "Unlock secrets", path, m.prompt("Paste an authorized private key. Fort does not save it."), append(m.privateKeyHints("Unlock"), "Ctrl+O Use a recovery file")
 	case unlockFile:
-		if m.launchSelection.Dir != "" {
-			return "Launch with a recovery file", escaped(m.launchSelection.Encrypted.Path), m.prompt("Enter the path to an authorized private recovery key."), []string{"Enter Launch · Esc Back", "Ctrl+O Paste a key instead"}
-		}
 		return "Unlock from a recovery file", path, m.prompt("Enter the path to your private recovery key. Fort will not change the key file."), []string{"Enter Unlock · Esc Back", "Ctrl+O Paste a key instead"}
 	case newSecrets:
 		return "Create secrets", path, m.prompt("Fort will generate a key pair. Choose where to save the private recovery key; keep it outside the project and back it up."), []string{"Enter Generate and save key", "Esc Cancel"}
@@ -265,21 +264,29 @@ func (m *model) detailBody() (title, subtitle string, rows, keys []string) {
 	case confirmLaunch:
 		rows := m.launchReviewRows()
 		if !m.launchReviewFits(rows) {
-			return "Confirm launch", "Review the selected paths", wrap("Enlarge the terminal to review all paths before confirming.", w), []string{"Esc Cancel"}
+			return "Confirm launch", "Review the launch plan", wrap("Enlarge the terminal to review all paths before confirming.", w), []string{"Esc Cancel"}
 		}
-		return "Confirm launch", "Review the selected paths", rows, []string{"y Confirm · Esc Cancel"}
+		return "Confirm launch", "Review the launch plan", rows, []string{"y Confirm · Esc Cancel"}
+	case launchUnlock:
+		return "Unlock to launch", "Age key or @recovery-file", []string{m.launchPrompt.input.View()}, wrap(m.launchPrompt.help(), w)
 	case launchBusy:
 		return m.busyLabel, "Podman Compose", nil, []string{"Esc Cancel launch"}
 	case launchResult:
 		style, status := good, "Launch complete"
-		if m.warning {
-			style, status = warn, "Launch did not complete"
+		if !m.launchStarted {
+			status = "Launch did not complete"
 		}
-		rows := wrap(escaped(m.notice), w)
-		for i := range rows {
-			rows[i] = style.Render(rows[i])
+		if m.warning {
+			style = warn
+		}
+		for line := range strings.SplitSeq(m.notice, "\n") {
+			for _, row := range wrap(escaped(line), w) {
+				rows = append(rows, style.Render(row))
+			}
 		}
 		return status, "Podman Compose", rows, []string{"Enter or Esc Back"}
+	case logsPick, logsView:
+		return m.logsBody()
 	case home, busy:
 		return m.busyLabel, path, nil, nil
 	}

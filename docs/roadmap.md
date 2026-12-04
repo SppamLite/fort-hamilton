@@ -1,10 +1,5 @@
 # Open work
 
-
-## Launch and view logs from the terminal menu
-
-Add Up and Logs to the `fort` menu. Reuse the existing launch plan and unlock prompt for Up. Use the same container list and log reader as `fort logs`.
-
 ## Stop services
 
 Add `fort stop` for the same project without asking for a private key. Use the same directory lock as `fort up` so the two commands cannot run at the same time. Leave containers, networks, volumes, and secrets in place.

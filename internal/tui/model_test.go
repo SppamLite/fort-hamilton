@@ -53,25 +53,25 @@ func fixture(t *testing.T, status project.FileStatus, store *memoryStore) *model
 	return newModel(context.Background(), Config{Project: p}, store)
 }
 
-func TestHomeShowsOnlyAvailableActions(t *testing.T) {
+func TestHomeShowsActionsWithoutPodman(t *testing.T) {
 	m := fixture(t, project.FileMissing, nil)
 	view := m.View()
 	if !view.AltScreen {
 		t.Fatal("the project home must use the alternate screen")
 	}
-	for _, label := range []string{"FORT HAMILTON", "sops.json", "compose.yaml", "Not on PATH", "Needs Podman", "Create secrets", "Manage identities"} {
+	for _, label := range []string{"FORT HAMILTON", "sops.json", "compose.yaml", "Not on PATH", "Needs Podman", "Create secrets", "Manage identities", "Up", "Logs"} {
 		if !strings.Contains(ansi.Strip(view.Content), label) {
 			t.Fatalf("home is missing %q", label)
 		}
 	}
-	for _, title := range []string{"Launch containers", "Container status", "Stop containers"} {
+	for _, title := range []string{"Container status", "Stop containers"} {
 		if strings.Contains(ansi.Strip(view.Content), title) {
 			t.Fatalf("home shows an unavailable action: %s", title)
 		}
 	}
 	press(m, tea.KeyUp, 0)
-	if m.action != manageIdentities {
-		t.Fatal("expected the menu to wrap to Manage identities")
+	if m.action != viewLogs {
+		t.Fatal("expected the menu to wrap to Logs")
 	}
 	press(m, tea.KeyDown, 0)
 	press(m, tea.KeyEnter, 0)
