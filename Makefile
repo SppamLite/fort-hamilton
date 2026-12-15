@@ -4,10 +4,12 @@ GOLANGCI_LINT_VERSION := v2.15.0
 GORELEASER_VERSION := v2.20.6
 GORELEASER_SHA256 := 73322553fcadde34cb79b8f889d97f08065d9eb33d54aa99a14500fd3c3def02
 GORELEASER := .tools/goreleaser-$(GORELEASER_VERSION)
+# Debian trixie-slim, shared by the repository builder and offline APT clients.
+APT_IMAGE := docker.io/library/debian@sha256:ab3b3c8c5159eebfca4376430132d53c4d425f869c765ecbe47177a030da575d
 VERSION ?= development
 PATCHED_SOPS = sh scripts/with-patched-sops.sh "$(GO)"
 
-.PHONY: build release-snapshot release-build test test-example test-interop test-compose-argv test-fort-up test-sops-patch vet verify install-lint lint fmt check check-test-env vuln clean
+.PHONY: build release-snapshot release-build apt-repo apt-check test test-example test-interop test-compose-argv test-fort-up test-sops-patch vet verify install-lint lint fmt check check-test-env vuln clean
 
 build:
 	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 $(PATCHED_SOPS) "$(GO)" build -mod=readonly -trimpath -ldflags "-X main.version=$(VERSION)" -o fort ./cmd/fort
@@ -32,6 +34,12 @@ release-snapshot release-build: $(GORELEASER)
 	$(GORELEASER) check
 	GO="$(GO)" $(PATCHED_SOPS) $(GORELEASER) release --clean --skip=publish $(if $(filter release-snapshot,$@),--snapshot)
 	cd dist && sha256sum --strict -c SHA256SUMS
+
+apt-repo:
+	bash scripts/build-apt-repo.sh "$(APT_IMAGE)" dist/apt
+
+apt-check:
+	bash scripts/check-apt-repo.sh "$(APT_IMAGE)"
 
 test: check-test-env
 	$(PATCHED_SOPS) "$(GO)" test ./...

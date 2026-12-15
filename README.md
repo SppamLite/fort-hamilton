@@ -223,6 +223,8 @@ If you need `golangci-lint`, run `make install-lint` to install the version that
 | `make check` | Runs the Fort and Secret API tests, checks the code, and verifies the Go modules |
 | `make release-snapshot` | Replaces `dist/` with [local Linux packages and checksums](docs/releases.md#build-a-local-snapshot) without publishing them |
 | `make release-build` | Replaces `dist/` with [packages for a clean version tag](docs/releases.md#test-a-tagged-build-without-publishing) without publishing them |
+| `make apt-repo` | Builds an [unsigned local APT repository](docs/releases.md#test-a-local-apt-repository) in `dist/apt/` from an existing Fort `.deb` |
+| `make apt-check` | Tests installation and rejection of invalid APT downloads in disposable Debian containers |
 | `make lint` | Checks source and test files against `.golangci.yml` with the patched SOPS module |
 | `make fmt` | Formats code with `gofumpt` and `goimports` |
 | `make test-interop` | Tests two-way compatibility with the official `sops` CLI on `PATH` and decrypts the committed demo |

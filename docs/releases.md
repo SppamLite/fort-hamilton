@@ -31,6 +31,29 @@ make release-build &&
 
 GoReleaser creates the release filenames and versions without signing or publishing. The script compares the executable in each download with the binary that passed the build checks. Do not upload these local files.
 
+## Test a local APT repository
+
+Use Linux `amd64`, Bash, GNU coreutils, and local rootless Podman. For `make apt-check`, also install GnuPG (`gpg` and `gpgconf`). Podman downloads the pinned Debian 13 image if it is missing. Each build installs `apt-utils` from Debian in a temporary container. Neither target installs packages on the host or publishes files.
+
+Use a trusted local build or a [verified release download](../README.md#linux-release-download). The targets do not verify the origin of the input package. By default, they look for exactly one `dist/fort-hamilton_*_amd64.deb`, such as the output of `make release-snapshot`.
+
+```sh
+make apt-repo
+make apt-check
+```
+
+To use a different package, pass its path to either target. For example:
+
+```sh
+make apt-check APT_DEB=./fort-hamilton_0.4.0.rc.2_amd64.deb
+```
+
+`make apt-repo` copies the package into `dist/apt/` and builds unsigned indexes for `trixie/main`. The metadata expires after seven days. Move an existing `dist/apt/` aside before running this target again. Do not publish the output or disable APT signature checks to install from it.
+
+`make apt-check` works independently of `dist/apt/`. It builds a temporary repository and signs it with a disposable key. Only the public key goes into the Debian clients. Each client starts with an empty APT cache, no network, and only the local file repository configured.
+
+The test installs `fort-hamilton` by name, compares `/usr/bin/fort` with the packaged executable, and runs it as an unprivileged user. It checks both signature formats. It also requires APT to reject a wrong key, altered signed metadata, expired metadata, a changed index, and a changed package. The test removes its temporary repository and key on exit.
+
 ## Repository settings
 
 A repository administrator must [enable release immutability](https://docs.github.com/en/code-security/how-tos/secure-your-supply-chain/establish-provenance-and-integrity/prevent-release-changes) under **Settings → General → Releases**. This setting locks the tag and assets of future releases only. The workflow checks the result **after publication**. It cannot enable the setting or undo publication.
