@@ -38,33 +38,35 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
         with:
           go-version-file: go.mod
-      - name: Build, verify, and package
+      - name: Install RPM extraction tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends rpm2cpio cpio
+      - name: Build and compare GoReleaser packages
         shell: bash
         run: |
-          version=development
-          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+          if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF_TYPE" == tag ]]; then
             if [[ ! "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[[:alnum:]]+([.-][[:alnum:]]+)*)?$ ]]; then
               echo 'Expected a tag such as v0.1.0 or v0.1.0-rc.1.' >&2
               exit 1
             fi
-            version="$GITHUB_REF_NAME"
+            GORELEASER_CURRENT_TAG="$GITHUB_REF_NAME" make release-build
+            bash scripts/check-packages.sh "$GITHUB_REF_NAME"
+          else
+            make release-snapshot
+            bash scripts/check-packages.sh
           fi
-
-          make build VERSION="$version"
-          description=$(LC_ALL=C file -b fort)
-          printf '%s\n' "$description"
-          [[ "$description" == *ELF* && "$description" == *x86-64* && "$description" == *'statically linked'* ]]
-          ./fort --help
-          [[ "$(./fort --version)" == "fort ($version)" ]]
-
-          tar -czf "$RUNNER_TEMP/fort-linux-amd64.tar.gz" fort
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: fort-linux-amd64
-          path: ${{ runner.temp }}/fort-linux-amd64.tar.gz
+          path: |
+            dist/*.tar.gz
+            dist/*.deb
+            dist/*.rpm
           if-no-files-found: error
           compression-level: 0
 
@@ -85,32 +87,35 @@ jobs:
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
         with:
           cosign-release: v3.1.6
-      - name: Sign and verify the checksum with GitHub Actions OIDC
+      - name: Sign and verify the package checksums with GitHub Actions OIDC
         working-directory: release
         run: |
-          sha256sum fort-linux-amd64.tar.gz > SHA256SUMS
+          # Hash the actual handoff, not a manifest supplied by the build job.
+          sha256sum fort-linux-amd64.tar.gz fort-hamilton_*_amd64.deb fort-hamilton-*.x86_64.rpm > SHA256SUMS
           cosign sign-blob --yes --bundle SHA256SUMS.sigstore.json SHA256SUMS
           cosign verify-blob --bundle SHA256SUMS.sigstore.json \
             --certificate-identity "$GITHUB_SERVER_URL/$GITHUB_WORKFLOW_REF" \
             --certificate-oidc-issuer https://token.actions.githubusercontent.com \
             SHA256SUMS
-      - name: Attest the archive's build provenance
+      - name: Attest all three downloads in one build record
         id: provenance
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
-          subject-path: release/fort-linux-amd64.tar.gz
+          subject-checksums: release/SHA256SUMS
           create-storage-record: false
-      - name: Verify the attested archive, workflow, tag, and commit
+      - name: Verify each attested file, workflow, tag, and commit
         working-directory: release
         env:
           GH_TOKEN: ${{ github.token }}
           BUNDLE: ${{ steps.provenance.outputs.bundle-path }}
         run: |
           cp "$BUNDLE" provenance.json
-          gh attestation verify fort-linux-amd64.tar.gz --bundle provenance.json \
-            --repo "$GITHUB_REPOSITORY" --deny-self-hosted-runners \
-            --cert-identity "$GITHUB_SERVER_URL/$GITHUB_WORKFLOW_REF" \
-            --source-ref "$GITHUB_REF" --source-digest "$GITHUB_SHA"
+          while read -r _ asset; do
+            gh attestation verify "$asset" --bundle provenance.json \
+              --repo "$GITHUB_REPOSITORY" --deny-self-hosted-runners \
+              --cert-identity "$GITHUB_SERVER_URL/$GITHUB_WORKFLOW_REF" \
+              --source-ref "$GITHUB_REF" --source-digest "$GITHUB_SHA"
+          done < SHA256SUMS
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: fort-release-proof
@@ -144,7 +149,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          sha256sum --strict -c SHA256SUMS
+          downloads=(fort-linux-amd64.tar.gz fort-hamilton_*_amd64.deb fort-hamilton-*.x86_64.rpm)
+          sha256sum "${downloads[@]}" | cmp - SHA256SUMS
           if [[ "$(gh api "repos/$GH_REPO/commits/$GITHUB_REF" --jq .sha)" != "$GITHUB_SHA" ]]; then
             echo 'The release tag no longer points to the tested commit.' >&2
             exit 1
@@ -154,8 +160,8 @@ jobs:
             flags+=(--prerelease)
           fi
           gh release create "$GITHUB_REF_NAME" "${flags[@]}" \
-            fort-linux-amd64.tar.gz SHA256SUMS SHA256SUMS.sigstore.json provenance.json
-      - name: Check release immutability and the published archive
+            "${downloads[@]}" SHA256SUMS SHA256SUMS.sigstore.json provenance.json
+      - name: Check release immutability and all three published downloads
         working-directory: release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -168,7 +174,10 @@ jobs:
           # GitHub may need time to index its release attestation.
           for delay in 0 5 10 20 30; do
             sleep "$delay"
-            if gh release verify-asset "$GITHUB_REF_NAME" fort-linux-amd64.tar.gz; then
+            if gh release verify "$GITHUB_REF_NAME"; then
+              while read -r _ asset; do
+                gh release verify-asset "$GITHUB_REF_NAME" "$asset"
+              done < SHA256SUMS
               exit 0
             fi
           done

@@ -20,7 +20,18 @@ In `dist/`, look for a portable `.tar.gz` archive, a Debian `.deb` package, an R
 
 Both native packages install `/usr/bin/fort`. On Debian, `fort-validator` owns the same path. The Debian package declares this conflict. Do not remove `fort-validator` to test Fort. Use the portable archive instead.
 
-## Before the first signed release
+## Test a tagged build without publishing
+
+Use a clean checkout of the exact version tag with the full Git history. Move any files you need out of `dist/` first. Run these commands on Linux `amd64` with Bash, `ar`, `cmp`, `rpm2cpio`, `cpio`, and the snapshot tools:
+
+```bash
+make release-build &&
+  bash scripts/check-packages.sh "$(git describe --tags --exact-match)"
+```
+
+GoReleaser creates the release filenames and versions without signing or publishing. The script compares the executable in each download with the binary that passed the build checks. Do not upload these local files.
+
+## Repository settings
 
 A repository administrator must [enable release immutability](https://docs.github.com/en/code-security/how-tos/secure-your-supply-chain/establish-provenance-and-integrity/prevent-release-changes) under **Settings → General → Releases**. This setting locks the tag and assets of future releases only. The workflow checks the result **after publication**. It cannot enable the setting or undo publication.
 
@@ -39,45 +50,45 @@ Restrict creation, updates, and deletion of `v*` tags to trusted maintainers. Re
    git push origin refs/tags/v0.1.0-rc.1
    ```
 
-6. On [GitHub Releases](https://github.com/SppamLite/fort-hamilton/releases), make sure that the release shows `Immutable` and all four files listed below.
+6. On [GitHub Releases](https://github.com/SppamLite/fort-hamilton/releases), make sure that the release shows `Immutable` and all six files listed below.
 7. Follow the [Linux release download instructions](../README.md#linux-release-download) to test the published files.
 
 ## What the workflow builds and publishes
 
-Only version tag pushes to `SppamLite/fort-hamilton` can sign and publish. Pull requests, branch pushes, and manual runs do not sign or publish. The signing job waits for the tests and build. It verifies both signed records before the publishing job starts.
+Only version tag pushes to `SppamLite/fort-hamilton` can sign and publish. Pull requests, branch pushes, and manual runs build unsigned snapshots. CI compares the executable in all three downloads before signing. The signing job waits for the tests and build, then calculates the checksums from the files it receives. It verifies the Cosign signature and the build record for each download before publication.
 
 | File | Contents |
 | --- | --- |
 | `fort-linux-amd64.tar.gz` | Static Linux `amd64` executable. `fort --version` shows the tag. |
-| `SHA256SUMS` | SHA-256 digest of the archive |
+| `fort-hamilton_*_amd64.deb` | Debian package for `amd64` |
+| `fort-hamilton-*.x86_64.rpm` | RPM package for `x86_64` |
+| `SHA256SUMS` | SHA-256 digests of all three downloads |
 | `SHA256SUMS.sigstore.json` | Cosign signature and certificate for `SHA256SUMS` |
-| `provenance.json` | GitHub build attestation, a signed record that links the archive to its workflow and source commit |
+| `provenance.json` | GitHub build attestation, a signed record that links all three downloads to their workflow and source commit |
 
-The GitHub CLI uploads all four assets to a draft before it publishes the release. GitHub creates a separate release attestation for immutable releases. The workflow verifies the archive against that record. The local GoReleaser packages are not part of this workflow.
+The GitHub CLI uploads all six assets to a draft before it publishes the release. GitHub creates a separate release attestation for immutable releases. The workflow verifies all three downloads against that record.
+
+The signature covers the checksum file, not the package manager metadata in a repository. Neither package contains a native package signature. Verify the download before you install it.
 
 ## Verify the signed checksum
 
-Use [Cosign 3](https://docs.sigstore.dev/cosign/system_config/installation/) to verify the archive without a GitHub login. Download the archive, `SHA256SUMS`, and `SHA256SUMS.sigstore.json` from the same release into an empty directory. In Bash, enter the exact tag you chose:
+Use [Cosign 3](https://docs.sigstore.dev/cosign/system_config/installation/) to verify one download without a GitHub login. Download the archive or one package into an empty directory. Get `SHA256SUMS` and `SHA256SUMS.sigstore.json` from the same release. In Bash, enter the tag and the exact filename:
 
 ```bash
+unset verified
 read -r -p 'Fort release tag (including v): ' tag
+read -r -p 'Downloaded filename: ' file
 workflow=https://github.com/SppamLite/fort-hamilton/.github/workflows/build-release.yml
-[[ $tag == v[0-9]* ]] &&
+[[ $tag == v[0-9]* && -f ./$file ]] &&
   cosign verify-blob --bundle SHA256SUMS.sigstore.json \
     --certificate-identity "$workflow@refs/tags/$tag" \
     --certificate-oidc-issuer https://token.actions.githubusercontent.com \
     SHA256SUMS &&
-  sha256sum --strict -c SHA256SUMS
+  awk -v file="$file" '$2 == file' SHA256SUMS | sha256sum --strict -c - &&
+  verified=$file
 ```
 
-Expect `Verified OK` and `fort-linux-amd64.tar.gz: OK`. If either step fails, stop. Only after both succeed, extract and install `fort`:
-
-```sh
-tar -xzf fort-linux-amd64.tar.gz fort &&
-  install -Dm755 fort "$HOME/.local/bin/fort"
-```
-
-Cosign authenticates the checksum. For the separate release and build records, follow the [GitHub CLI instructions](../README.md#linux-release-download).
+Expect `Verified OK` and your exact filename followed by `: OK`. If either step fails, stop. Otherwise, follow the [installation instructions](../README.md#install-the-verified-file) in the same Bash session.
 
 ## If publishing fails
 

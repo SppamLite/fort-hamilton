@@ -14,23 +14,40 @@ Fort supports Linux on `amd64` (`x86_64`) only. Fort does not support ARM.
 
 ### Linux release download
 
-Choose an immutable release on [GitHub Releases](https://github.com/SppamLite/fort-hamilton/releases). Download `fort-linux-amd64.tar.gz` into an empty directory. Older releases such as `v0.3.0-rc.1` lack signed build records. If no signed release is available, [build from source](#build-from-source).
+Choose an immutable release on [GitHub Releases](https://github.com/SppamLite/fort-hamilton/releases). Download one file into an empty directory. Use `fort-linux-amd64.tar.gz` for an installation without root. If the release includes native packages, choose the `.deb` for Debian or the `.rpm` for Fedora instead.
+
+Both packages install `/usr/bin/fort`. If you use Debian's `fort-validator`, use the archive instead. The two packages conflict. Older releases such as `v0.3.0-rc.1` lack signed build records.
 
 Use a current [GitHub CLI](https://cli.github.com/) with `gh auth login`. In the download directory, run these commands in Bash. Enter the exact tag you chose. The commands verify the release and the build workflow before installation:
 
 ```bash
+unset verified
 repo=SppamLite/fort-hamilton
-archive=fort-linux-amd64.tar.gz
 read -r -p 'Fort release tag (including v): ' tag
-[[ $tag == v[0-9]* ]] &&
-  gh release verify-asset "$tag" "$archive" --repo "$repo" &&
-  gh attestation verify "$archive" --repo "$repo" --deny-self-hosted-runners \
+read -r -p 'Downloaded filename: ' file
+[[ $tag == v[0-9]* && -f ./$file ]] &&
+  gh release verify-asset "$tag" "./$file" --repo "$repo" &&
+  gh attestation verify "./$file" --repo "$repo" --deny-self-hosted-runners \
     --signer-workflow "$repo/.github/workflows/build-release.yml" --source-ref "refs/tags/$tag" &&
-  tar -xzf "$archive" fort &&
-  install -Dm755 fort "$HOME/.local/bin/fort"
+  verified=$file
 ```
 
-If verification fails, stop. Do not rely on an unsigned checksum. To verify the signed checksum without a GitHub account, use [Cosign](docs/releases.md#verify-the-signed-checksum). Make sure that `$HOME/.local/bin` is on your `PATH`.
+If verification fails, stop. Do not rely on an unsigned checksum. To verify a single download without a GitHub account, use [Cosign](docs/releases.md#verify-the-signed-checksum).
+
+#### Install the verified file
+
+After verification, install only the file you verified. In the same Bash session, run:
+
+```bash
+case "${verified:-}" in
+  fort-linux-amd64.tar.gz) tar -xzf "$verified" fort && install -Dm755 fort "$HOME/.local/bin/fort" ;;
+  fort-hamilton_*_amd64.deb) sudo apt install "./$verified" ;;
+  fort-hamilton-*.x86_64.rpm) sudo dnf install "./$verified" ;;
+  *) echo 'No verified Fort download. Nothing installed.' >&2 ;;
+esac
+```
+
+Run `command -v fort` and `fort --version`. Make sure that you run the version you installed. A previous copy in `$HOME/.local/bin` can take precedence over `/usr/bin/fort`. Native packages from GitHub do not add an APT or DNF repository.
 
 ### Build from source
 
@@ -205,6 +222,7 @@ If you need `golangci-lint`, run `make install-lint` to install the version that
 | --- | --- |
 | `make check` | Runs the Fort and Secret API tests, checks the code, and verifies the Go modules |
 | `make release-snapshot` | Replaces `dist/` with [local Linux packages and checksums](docs/releases.md#build-a-local-snapshot) without publishing them |
+| `make release-build` | Replaces `dist/` with [packages for a clean version tag](docs/releases.md#test-a-tagged-build-without-publishing) without publishing them |
 | `make lint` | Checks source and test files against `.golangci.yml` with the patched SOPS module |
 | `make fmt` | Formats code with `gofumpt` and `goimports` |
 | `make test-interop` | Tests two-way compatibility with the official `sops` CLI on `PATH` and decrypts the committed demo |

@@ -7,7 +7,7 @@ GORELEASER := .tools/goreleaser-$(GORELEASER_VERSION)
 VERSION ?= development
 PATCHED_SOPS = sh scripts/with-patched-sops.sh "$(GO)"
 
-.PHONY: build release-snapshot test test-example test-interop test-compose-argv test-fort-up test-sops-patch vet verify install-lint lint fmt check check-test-env vuln clean
+.PHONY: build release-snapshot release-build test test-example test-interop test-compose-argv test-fort-up test-sops-patch vet verify install-lint lint fmt check check-test-env vuln clean
 
 build:
 	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 $(PATCHED_SOPS) "$(GO)" build -mod=readonly -trimpath -ldflags "-X main.version=$(VERSION)" -o fort ./cmd/fort
@@ -28,9 +28,9 @@ $(GORELEASER):
 	tar -xzf "$$tmp/release.tar.gz" -C "$$tmp" goreleaser; \
 	mv "$$tmp/goreleaser" "$@"
 
-release-snapshot: $(GORELEASER)
+release-snapshot release-build: $(GORELEASER)
 	$(GORELEASER) check
-	GO="$(GO)" $(PATCHED_SOPS) $(GORELEASER) release --snapshot --clean
+	GO="$(GO)" $(PATCHED_SOPS) $(GORELEASER) release --clean --skip=publish $(if $(filter release-snapshot,$@),--snapshot)
 	cd dist && sha256sum --strict -c SHA256SUMS
 
 test: check-test-env
