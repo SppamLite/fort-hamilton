@@ -14,18 +14,23 @@ Fort supports Linux on `amd64` (`x86_64`) only. Fort does not support ARM.
 
 ### Linux release download
 
-Select a version on [GitHub Releases](https://github.com/SppamLite/fort-hamilton/releases). Download `fort-linux-amd64.tar.gz` and `SHA256SUMS` from that release.
+Choose an immutable release on [GitHub Releases](https://github.com/SppamLite/fort-hamilton/releases). Download `fort-linux-amd64.tar.gz` into an empty directory. Older releases such as `v0.3.0-rc.1` lack signed build records. If no signed release is available, [build from source](#build-from-source).
 
-Run these commands in your download directory to verify the archive and install `fort`:
+Use a current [GitHub CLI](https://cli.github.com/) with `gh auth login`. In the download directory, run these commands in Bash. Enter the exact tag you chose. The commands verify the release and the build workflow before installation:
 
-```sh
+```bash
+repo=SppamLite/fort-hamilton
 archive=fort-linux-amd64.tar.gz
-awk -v archive="$archive" '$2 == archive' SHA256SUMS | sha256sum --strict -c - &&
-  tar -xzf "$archive" &&
+read -r -p 'Fort release tag (including v): ' tag
+[[ $tag == v[0-9]* ]] &&
+  gh release verify-asset "$tag" "$archive" --repo "$repo" &&
+  gh attestation verify "$archive" --repo "$repo" --deny-self-hosted-runners \
+    --signer-workflow "$repo/.github/workflows/build-release.yml" --source-ref "refs/tags/$tag" &&
+  tar -xzf "$archive" fort &&
   install -Dm755 fort "$HOME/.local/bin/fort"
 ```
 
-The checksum compares your download with the published SHA-256 digest. It is not a cryptographic signature. Make sure that `$HOME/.local/bin` is on your `PATH` so you can run `fort` from any directory.
+If verification fails, stop. Do not rely on an unsigned checksum. To verify the signed checksum without a GitHub account, use [Cosign](docs/releases.md#verify-the-signed-checksum). Make sure that `$HOME/.local/bin` is on your `PATH`.
 
 ### Build from source
 

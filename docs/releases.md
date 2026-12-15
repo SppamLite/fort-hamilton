@@ -20,6 +20,12 @@ In `dist/`, look for a portable `.tar.gz` archive, a Debian `.deb` package, an R
 
 Both native packages install `/usr/bin/fort`. On Debian, `fort-validator` owns the same path. The Debian package declares this conflict. Do not remove `fort-validator` to test Fort. Use the portable archive instead.
 
+## Before the first signed release
+
+A repository administrator must [enable release immutability](https://docs.github.com/en/code-security/how-tos/secure-your-supply-chain/establish-provenance-and-integrity/prevent-release-changes) under **Settings → General → Releases**. This setting locks the tag and assets of future releases only. The workflow checks the result **after publication**. It cannot enable the setting or undo publication.
+
+Restrict creation, updates, and deletion of `v*` tags to trusted maintainers. Review changes to the release workflow before tagging. GitHub grants the signing job a short-lived identity for the tagged workflow. Cosign records the signing event in the public Sigstore transparency log. No private signing key goes into repository secrets.
+
 ## Prepare and publish
 
 1. Merge the workflow and release changes into `master`.
@@ -33,15 +39,46 @@ Both native packages install `/usr/bin/fort`. On Debian, `fort-validator` owns t
    git push origin refs/tags/v0.1.0-rc.1
    ```
 
-6. When the workflow finishes, make sure that both files appear on [GitHub Releases](https://github.com/SppamLite/fort-hamilton/releases).
+6. On [GitHub Releases](https://github.com/SppamLite/fort-hamilton/releases), make sure that the release shows `Immutable` and all four files listed below.
 7. Follow the [Linux release download instructions](../README.md#linux-release-download) to test the published files.
 
 ## What the workflow builds and publishes
 
-The workflow publishes `fort-linux-amd64.tar.gz` and `SHA256SUMS`. The archive contains the statically linked Linux `amd64` binary. `fort --version` shows the release tag.
+Only version tag pushes to `SppamLite/fort-hamilton` can sign and publish. Pull requests, branch pushes, and manual runs do not sign or publish. The signing job waits for the tests and build. It verifies both signed records before the publishing job starts.
 
-`SHA256SUMS` contains the checksum for the archive. A checksum detects changes in a download. It does not prove who published the file.
+| File | Contents |
+| --- | --- |
+| `fort-linux-amd64.tar.gz` | Static Linux `amd64` executable. `fort --version` shows the tag. |
+| `SHA256SUMS` | SHA-256 digest of the archive |
+| `SHA256SUMS.sigstore.json` | Cosign signature and certificate for `SHA256SUMS` |
+| `provenance.json` | GitHub build attestation, a signed record that links the archive to its workflow and source commit |
+
+The GitHub CLI uploads all four assets to a draft before it publishes the release. GitHub creates a separate release attestation for immutable releases. The workflow verifies the archive against that record. The local GoReleaser packages are not part of this workflow.
+
+## Verify the signed checksum
+
+Use [Cosign 3](https://docs.sigstore.dev/cosign/system_config/installation/) to verify the archive without a GitHub login. Download the archive, `SHA256SUMS`, and `SHA256SUMS.sigstore.json` from the same release into an empty directory. In Bash, enter the exact tag you chose:
+
+```bash
+read -r -p 'Fort release tag (including v): ' tag
+workflow=https://github.com/SppamLite/fort-hamilton/.github/workflows/build-release.yml
+[[ $tag == v[0-9]* ]] &&
+  cosign verify-blob --bundle SHA256SUMS.sigstore.json \
+    --certificate-identity "$workflow@refs/tags/$tag" \
+    --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+    SHA256SUMS &&
+  sha256sum --strict -c SHA256SUMS
+```
+
+Expect `Verified OK` and `fort-linux-amd64.tar.gz: OK`. If either step fails, stop. Only after both succeed, extract and install `fort`:
+
+```sh
+tar -xzf fort-linux-amd64.tar.gz fort &&
+  install -Dm755 fort "$HOME/.local/bin/fort"
+```
+
+Cosign authenticates the checksum. For the separate release and build records, follow the [GitHub CLI instructions](../README.md#linux-release-download).
 
 ## If publishing fails
 
-If publishing fails and leaves an incomplete draft release, inspect that draft before retrying. Do not replace assets on a published release to fix a bad binary. Tag and publish a new version instead.
+If the workflow fails, first find out whether GitHub published the release. Inspect any incomplete draft before retrying. If the last step fails after publication, investigate the repository setting and run `gh release verify-asset` again. Do not replace published assets. To correct a bad release, fix the cause and publish a new tag.
