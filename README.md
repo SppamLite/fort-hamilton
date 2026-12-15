@@ -225,6 +225,7 @@ If you need `golangci-lint`, run `make install-lint` to install the version that
 | `make release-build` | Replaces `dist/` with [packages for a clean version tag](docs/releases.md#test-a-tagged-build-without-publishing) without publishing them |
 | `make apt-repo` | Builds an [unsigned local APT repository](docs/releases.md#test-a-local-apt-repository) in `dist/apt/` from an existing Fort `.deb` |
 | `make apt-check` | Tests installation and rejection of invalid APT downloads in disposable Debian containers |
+| `make apt-check-release VERSION=v0.4.0-rc.2` | [Reassembles a test APT repository](docs/releases.md#rehearse-an-apt-release) from signed metadata and a verified GitHub release |
 | `make lint` | Checks source and test files against `.golangci.yml` with the patched SOPS module |
 | `make fmt` | Formats code with `gofumpt` and `goimports` |
 | `make test-interop` | Tests two-way compatibility with the official `sops` CLI on `PATH` and decrypts the committed demo |

@@ -17,7 +17,13 @@ Promotion means selecting an existing release for a channel. Publishing a GitHub
 3. The Pages workflow must verify the signatures against a previously trusted public key. It must match the indexes and packages to the signed hashes. Stop deployment on any mismatch or expired metadata.
 4. Deploy the complete site together. A homepage edit must preserve the signed repository files without regenerating or signing them. Keep package binaries out of Git history.
 
-The workflow needs a durable copy of the signed metadata and a record of which release supplies each package. Decide how to transfer and retain these files before enabling Pages. Never send private keys to GitHub.
+## Signed metadata in Git
+
+For the first testing channel, keep one release at a time. Review the exact `dists/trixie/` files in Git: `Release`, `InRelease`, `Release.gpg`, `main/binary-amd64/Packages`, and `Packages.gz`. Do not recompress the index during deployment. A different gzip header changes the signed hash.
+
+Include `X-Fort-Tag` and `X-Fort-Commit` in `Release` before signing. `Packages` identifies the package path and SHA-256 digest. A site rebuild can download the `.deb` from the named release and restore `pool/` without a private key. Keep the trusted public key separate from the metadata under review.
+
+The [local release rehearsal](releases.md#rehearse-an-apt-release) tests this handoff in a temporary directory. It does not commit test metadata. Never send private keys to GitHub.
 
 ## Proposed signing policy
 

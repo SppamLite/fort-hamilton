@@ -37,7 +37,7 @@ These targets are for local tests only. See the [APT distribution plan](apt-dist
 
 Use Linux `amd64`, Bash, GNU coreutils, and local rootless Podman. For `make apt-check`, also install GnuPG (`gpg` and `gpgconf`). Podman downloads the pinned Debian 13 image if it is missing. Each build installs `apt-utils` from Debian in a temporary container. Neither target installs packages on the host or publishes files.
 
-Use a trusted local build or a [verified release download](../README.md#linux-release-download). The targets do not verify the origin of the input package. By default, they look for exactly one `dist/fort-hamilton_*_amd64.deb`, such as the output of `make release-snapshot`.
+Use a trusted local build or a [verified release download](../README.md#linux-release-download). `make apt-repo` and `make apt-check` do not verify the origin of the input package. By default, they look for exactly one `dist/fort-hamilton_*_amd64.deb`, such as the output of `make release-snapshot`.
 
 ```sh
 make apt-repo
@@ -55,6 +55,21 @@ make apt-check APT_DEB=./fort-hamilton_0.4.0.rc.2_amd64.deb
 `make apt-check` works independently of `dist/apt/`. It builds a temporary repository and signs it with a disposable key. Only the public key goes into the Debian clients. Each client starts with an empty APT cache, no network, and only the local file repository configured.
 
 The test installs `fort-hamilton` by name, compares `/usr/bin/fort` with the packaged executable, and runs it as an unprivileged user. It checks both signature formats. It also requires APT to reject a wrong key, altered signed metadata, expired metadata, a changed index, and a changed package. The test removes its temporary repository and key on exit.
+
+## Rehearse an APT release
+
+Use `make apt-check-release` to test a published Fort package without changing `dist/`, Git, or GitHub. In addition to the [local APT test tools](#test-a-local-apt-repository), use `gpgv`, Git, a current authenticated GitHub CLI, and Cosign 3. If `cosign` is not on `PATH`, set `COSIGN` to the executable path.
+
+Choose a trusted local tag and confirm its commit before running the test. Use `vX.Y.Z` or `vX.Y.Z-rc.N`. Do not set `APT_DEB`.
+
+```sh
+git rev-parse --verify 'refs/tags/v0.4.0-rc.2^{commit}'
+make apt-check-release VERSION=v0.4.0-rc.2
+```
+
+The test downloads the `.deb` and its proofs from the immutable release. It verifies the release attestation, the Cosign signature on `SHA256SUMS`, the package checksum, and the build provenance. The provenance must match the release workflow, tag, and local commit.
+
+The test signs the [release reference and indexes](apt-distribution.md#signed-metadata-in-git) with a disposable key. It deletes the private key and package pool, verifies the signed reference, and downloads the `.deb` again. The second copy must match the first byte for byte. The offline APT tests then run against the reconstructed repository. All test files are temporary. This does not test GitHub Pages or HTTPS delivery to APT clients.
 
 ## Repository settings
 

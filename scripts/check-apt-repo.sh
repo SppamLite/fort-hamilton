@@ -2,6 +2,7 @@
 set -euo pipefail
 
 image=${1:?missing Debian image}
+tag=${2:-}
 work=$(mktemp -d)
 cleanup() {
     if [[ -d $work/keys ]]; then
@@ -13,11 +14,22 @@ trap cleanup EXIT
 repo=$work/repo
 bash scripts/build-apt-repo.sh "$image" "$repo"
 
+dist=$repo/dists/trixie
+if [[ -n $tag ]]; then
+    # Bind the immutable release reference to the same signature as the indexes.
+    commit=${3:?missing release commit}
+    version=${tag#v}
+    if ! grep -Fxq "Version: ${version/-/\~}" "$dist/main/binary-amd64/Packages"; then
+        echo "Debian package version does not match $tag." >&2
+        exit 1
+    fi
+    printf 'X-Fort-Tag: %s\nX-Fort-Commit: %s\n' "$tag" "$commit" >> "$dist/Release"
+fi
+
 # Only the public repository goes into the clients, never the GnuPG home.
 mkdir -m 700 "$work/keys"
 gpg=(gpg --no-options --homedir "$work/keys" --batch --quiet --pinentry-mode loopback --passphrase '')
 "${gpg[@]}" --quick-generate-key 'Fort APT test <test@example.invalid>' ed25519 sign 1d
-dist=$repo/dists/trixie
 "${gpg[@]}" --clearsign -o "$dist/InRelease" "$dist/Release"
 "${gpg[@]}" --armor --detach-sign -o "$dist/Release.gpg" "$dist/Release"
 # Sign stale dates so APT has to check freshness, not just the signature.
@@ -28,6 +40,26 @@ LC_ALL=C sed -e "s/^Date: .*/Date: $(LC_ALL=C date -Ru -d '2 days ago')/" \
     printf '%s\n' 'Types: deb' 'URIs: file:/repo' 'Suites: trixie' 'Components: main' 'Architectures: amd64' 'Signed-By:'
     "${gpg[@]}" --armor --export-options export-minimal --export | sed -e 's/^$/./' -e 's/^/  /'
 } > "$repo/fort-hamilton.sources"
+
+if [[ -n $tag ]]; then
+    # Keep the trusted key separate from the files a Pages build would restore.
+    "${gpg[@]}" --export > "$work/trusted.gpg"
+    gpgconf --homedir "$work/keys" --kill gpg-agent
+    rm -rf -- "$work/keys" "$repo/pool"
+
+    gpgv --keyring "$work/trusted.gpg" "$dist/Release.gpg" "$dist/Release"
+    recorded_tag=$(sed -n 's/^X-Fort-Tag: //p' "$dist/Release")
+    recorded_commit=$(sed -n 's/^X-Fort-Commit: //p' "$dist/Release")
+    if [[ $recorded_tag != "$tag" || $recorded_commit != "$commit" ]]; then
+        echo 'Signed APT metadata does not identify the expected release.' >&2
+        exit 1
+    fi
+    pool=$repo/pool/main/f/fort-hamilton
+    asset=${APT_DEB##*/}
+    gh release download "$recorded_tag" --repo SppamLite/fort-hamilton --dir "$pool" --pattern "$asset"
+    cmp -- "$APT_DEB" "$pool/$asset"
+    echo "Reassembled $recorded_tag from signed metadata and the published package."
+fi
 
 # Use a fresh APT cache and a private copy of the test files for every case.
 for test_case in install detached wrong-key signature expired index package; do
