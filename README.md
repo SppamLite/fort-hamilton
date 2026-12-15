@@ -246,4 +246,5 @@ Read these documents for more detail on Compose secrets, releases, architecture,
 - [Compose secrets guide](docs/compose-secrets.md): Opt-in syntax, runtime secret ownership, and cleanup.
 - [Open work](docs/roadmap.md): Tasks that are not yet implemented.
 - [Release process](docs/releases.md): How version tags build and publish downloads.
+- [APT distribution plan](docs/apt-distribution.md): Proposed GitHub Pages hosting, local signing, and key recovery.
 - [Product decisions](docs/product-brief.md): Design choices and tradeoffs.

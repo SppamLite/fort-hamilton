@@ -33,6 +33,8 @@ GoReleaser creates the release filenames and versions without signing or publish
 
 ## Test a local APT repository
 
+These targets are for local tests only. See the [APT distribution plan](apt-distribution.md) for the proposed publication and signing policy.
+
 Use Linux `amd64`, Bash, GNU coreutils, and local rootless Podman. For `make apt-check`, also install GnuPG (`gpg` and `gpgconf`). Podman downloads the pinned Debian 13 image if it is missing. Each build installs `apt-utils` from Debian in a temporary container. Neither target installs packages on the host or publishes files.
 
 Use a trusted local build or a [verified release download](../README.md#linux-release-download). The targets do not verify the origin of the input package. By default, they look for exactly one `dist/fort-hamilton_*_amd64.deb`, such as the output of `make release-snapshot`.
