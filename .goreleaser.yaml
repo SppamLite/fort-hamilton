@@ -1,0 +1,48 @@
+version: 2
+project_name: fort-hamilton
+
+# Publishing stays in build-release.yml. Use make release-snapshot for the SOPS patch.
+release:
+  disable: true
+changelog:
+  disable: true
+snapshot:
+  version_template: '{{ .Version }}-snapshot.{{ .ShortCommit }}'
+
+builds:
+  - id: fort
+    main: ./cmd/fort
+    binary: fort
+    tool: '{{ .Env.GO }}'
+    targets: [linux_amd64_v1]
+    env: [CGO_ENABLED=0]
+    flags: [-mod=readonly, -trimpath]
+    ldflags:
+      - '-X main.version=v{{ .Version }}'
+    hooks:
+      post:
+        - 'sh scripts/check-snapshot.sh "{{ .Path }}" "v{{ .Version }}"'
+
+archives:
+  - formats: [tar.gz]
+    name_template: '{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}'
+    # An empty list enables GoReleaser's default README and license globs.
+    files: ['.goreleaser-no-extra-files-*']
+
+nfpms:
+  - package_name: fort-hamilton
+    formats: [deb, rpm]
+    file_name_template: '{{ .ConventionalFileName }}'
+    homepage: https://github.com/SppamLite/fort-hamilton
+    maintainer: SppamLite <116047754+SppamLite@users.noreply.github.com>
+    description: Local terminal editor for SOPS secrets and launcher for rootless Podman applications
+    bindir: /usr/bin
+    section: utils
+    overrides:
+      deb:
+        # Both packages install /usr/bin/fort. Never replace the validator's files.
+        conflicts: [fort-validator]
+
+checksum:
+  name_template: SHA256SUMS
+  algorithm: sha256

@@ -1,10 +1,13 @@
 GO ?= go
 GOLANGCI_LINT ?= golangci-lint
 GOLANGCI_LINT_VERSION := v2.15.0
+GORELEASER_VERSION := v2.20.6
+GORELEASER_SHA256 := 73322553fcadde34cb79b8f889d97f08065d9eb33d54aa99a14500fd3c3def02
+GORELEASER := .tools/goreleaser-$(GORELEASER_VERSION)
 VERSION ?= development
 PATCHED_SOPS = sh scripts/with-patched-sops.sh "$(GO)"
 
-.PHONY: build test test-example test-interop test-compose-argv test-fort-up test-sops-patch vet verify install-lint lint fmt check check-test-env vuln clean
+.PHONY: build release-snapshot test test-example test-interop test-compose-argv test-fort-up test-sops-patch vet verify install-lint lint fmt check check-test-env vuln clean
 
 build:
 	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 $(PATCHED_SOPS) "$(GO)" build -mod=readonly -trimpath -ldflags "-X main.version=$(VERSION)" -o fort ./cmd/fort
@@ -13,6 +16,22 @@ check-test-env:
 	@if [ -e /etc/sops/audit.yaml ] || [ -L /etc/sops/audit.yaml ]; then \
 		echo 'The sops executable on PATH can read /etc/sops/audit.yaml; use make test-sops-patch for isolated SOPS tests' >&2; exit 1; \
 	fi
+
+$(GORELEASER):
+	@mkdir -p .tools
+	@set -eu; \
+	tmp=$$(mktemp -d .tools/download.XXXXXXXX); \
+	trap 'rm -rf "$$tmp"' EXIT; \
+	curl -fsSL --proto '=https' --max-time 120 -o "$$tmp/release.tar.gz" \
+	  'https://github.com/goreleaser/goreleaser/releases/download/$(GORELEASER_VERSION)/goreleaser_Linux_x86_64.tar.gz'; \
+	printf '%s  %s\n' '$(GORELEASER_SHA256)' "$$tmp/release.tar.gz" | sha256sum --strict -c -; \
+	tar -xzf "$$tmp/release.tar.gz" -C "$$tmp" goreleaser; \
+	mv "$$tmp/goreleaser" "$@"
+
+release-snapshot: $(GORELEASER)
+	$(GORELEASER) check
+	GO="$(GO)" $(PATCHED_SOPS) $(GORELEASER) release --snapshot --clean
+	cd dist && sha256sum --strict -c SHA256SUMS
 
 test: check-test-env
 	$(PATCHED_SOPS) "$(GO)" test ./...
