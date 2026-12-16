@@ -14,6 +14,56 @@ Current status: Fort edits SOPS secrets and manages age recovery keys. Launch se
 
 Fort supports Linux on `amd64` (`x86_64`) only. Fort does not support ARM.
 
+### Debian 13 via APT
+
+[Cloudsmith](https://cloudsmith.com) provides free open-source hosting for Fort’s public **testing channel**. It includes release candidates, starting with `v0.4.0-rc.3`. Use Debian 13 (`trixie`) on `amd64`. No Cloudsmith or GitHub account is required.
+
+If you use `fort-validator`, choose the [portable archive](#linux-release-download) instead. Both packages install `/usr/bin/fort`.
+
+You’ll need `sudo` and `ca-certificates`. Copy and paste one command at a time. **Stop if a command fails.**
+
+**1. Download and verify the signing key.** Debian’s APT helper saves the key in your home directory and checks its [SHA-256](docs/apt-distribution.md#cloudsmith-testing-repository).
+
+```sh
+/usr/lib/apt/apt-helper download-file https://dl.cloudsmith.io/public/sppamlitte/fort-hamilton/gpg.key "$HOME/fort-hamilton.asc" SHA256:68ccdf3d7bd96c1fd62d43fe82636f9e033caa2f30ffa8cc7d145f4f687ff330
+```
+
+If the download succeeds, install the verified key:
+
+```sh
+sudo install -Dm644 "$HOME/fort-hamilton.asc" /etc/apt/keyrings/fort-hamilton.asc
+```
+
+**2. Add the repository.** `signed-by` limits the key to this repository.
+
+```sh
+echo 'deb [arch=amd64 signed-by=/etc/apt/keyrings/fort-hamilton.asc] https://dl.cloudsmith.io/public/sppamlitte/fort-hamilton/deb/debian trixie main' | sudo tee /etc/apt/sources.list.d/fort-hamilton.list
+```
+
+**3. Refresh APT and check the available version.**
+
+```sh
+sudo apt update --error-on=any
+```
+
+```sh
+apt policy fort-hamilton
+```
+
+Confirm that the candidate comes from `dl.cloudsmith.io` under `trixie/main` and is the version you want (`0.4.0~rc.3` for this release).
+
+**4. Install Fort and check its version.**
+
+```sh
+sudo apt install --no-remove fort-hamilton
+```
+
+```sh
+/usr/bin/fort --version
+```
+
+APT can now offer later testing releases during normal upgrades. For a one-time install without adding a repository, use a verified GitHub download below.
+
 ### Linux release download
 
 Choose an immutable release on [GitHub Releases](https://github.com/SppamLite/fort-hamilton/releases). Download one file into an empty directory. Use `fort-linux-amd64.tar.gz` for an installation without root. If the release includes native packages, choose the `.deb` for Debian or the `.rpm` for Fedora instead.
@@ -51,7 +101,6 @@ esac
 
 Run `command -v fort` and `fort --version`. Make sure that you run the version you installed. A previous copy in `$HOME/.local/bin` can take precedence over `/usr/bin/fort`. Native packages from GitHub do not add an APT or DNF repository.
 
-[Cloudsmith](https://cloudsmith.com) provides free open-source package hosting for Fort Hamilton. Repository installation is not yet available. Use the verified GitHub downloads above for now.
 
 ### Build from source
 
@@ -229,7 +278,7 @@ If you need `golangci-lint`, run `make install-lint` to install the version that
 | `make release-build` | Replaces `dist/` with [packages for a clean version tag](docs/releases.md#test-a-tagged-build-without-publishing) without publishing them |
 | `make apt-repo` | Builds an [unsigned local APT repository](docs/releases.md#test-a-local-apt-repository) in `dist/apt/` from an existing Fort `.deb` |
 | `make apt-check` | Tests installation and rejection of invalid APT downloads in disposable Debian containers |
-| `make apt-check-release VERSION=v0.4.0-rc.2` | [Reassembles a test APT repository](docs/releases.md#rehearse-an-apt-release) from signed metadata and a verified GitHub release |
+| `make apt-check-release VERSION=v0.4.0-rc.3` | [Reassembles a test APT repository](docs/releases.md#rehearse-an-apt-release) from signed metadata and a verified GitHub release |
 | `make lint` | Checks source and test files against `.golangci.yml` with the patched SOPS module |
 | `make fmt` | Formats code with `gofumpt` and `goimports` |
 | `make test-interop` | Tests two-way compatibility with the official `sops` CLI on `PATH` and decrypts the committed demo |
@@ -251,11 +300,11 @@ Read these documents for more detail on Compose secrets, releases, architecture,
 - [Compose secrets guide](docs/compose-secrets.md): Opt-in syntax, runtime secret ownership, and cleanup.
 - [Open work](docs/roadmap.md): Tasks that are not yet implemented.
 - [Release process](docs/releases.md): How version tags build and publish downloads.
-- [APT distribution plan](docs/apt-distribution.md): Cloudsmith rollout and the self-hosted fallback.
+- [APT distribution](docs/apt-distribution.md): Cloudsmith signing key, verification record and self-hosted fallback.
 - [Product decisions](docs/product-brief.md): Design choices and tradeoffs.
 
 ## License
 
 Fort Hamilton's own code is licensed under the [MIT License](LICENSE). Third-party code retains its original licenses. The [modified SOPS files](#the-sops-patch) remain under the [Mozilla Public License 2.0](https://github.com/getsops/sops/blob/v3.13.3/LICENSE).
 
-New [release builds](docs/releases.md#licenses-and-source) include license notices and `MPL-SOURCES.zip` with the MPL-covered source used to build Fort. Find the ZIP in the portable archive or under `/usr/share/doc/fort-hamilton/` after installing a native package. Older downloads through `v0.4.0-rc.2` predate this bundle.
+[Release builds](docs/releases.md#licenses-and-source) from `v0.4.0-rc.3` include license notices and `MPL-SOURCES.zip` with the MPL-covered source used to build Fort. Native packages place the ZIP under `/usr/share/doc/fort-hamilton/`. If your system excludes documentation (as Debian slim does), use the ZIP in the matching portable archive.

@@ -20,7 +20,7 @@ Fort edits application secrets locally in a terminal. It stores key-value pairs 
 
 ## Capabilities and Constraints
 
-Offer the current release candidate explicitly as a prerelease. Prioritize the Debian package and provide the portable archive and RPM. Public APT delivery is not live. Keep release verification ahead of installation. Do not publish the local rehearsal's credentials or URLs.
+Offer the current release candidate explicitly as a prerelease. Prioritize the Debian package and provide the portable archive and RPM. Link to the Cloudsmith testing channel for Debian 13 amd64. Keep direct GitHub downloads available without adding a repository. Keep release verification ahead of installation. Do not publish the local rehearsal's credentials or URLs.
 
 ## Brand Commitments
 

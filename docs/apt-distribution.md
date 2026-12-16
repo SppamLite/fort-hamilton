@@ -1,24 +1,38 @@
-# APT distribution plan
+# APT distribution
 
-Fort is not available through APT yet. Use [verified GitHub release downloads](../README.md#linux-release-download) for now.
+[Install Fort on Debian 13 via APT](../README.md#debian-13-via-apt) or use a [verified GitHub download](../README.md#linux-release-download) without adding a repository.
 
 ## Cloudsmith testing repository
 
 [Cloudsmith](https://cloudsmith.com) provides free open-source hosting for `sppamlitte/fort-hamilton`. GitHub Pages serves only the homepage. GitHub Releases remains the source of the original packages and proofs, including the portable recovery download. Publishing a tag does not promote it to Cloudsmith.
 
-Start with one public testing channel for Debian 13 `amd64`. Target `debian/trixie` and the `main` component. Testing describes Fort's release policy, **not** Debian's suite. A release candidate is permitted here, never in a future stable channel. Do not mix stable-only consumers into this repository.
+The public **testing** channel serves Debian 13 `amd64` at `https://dl.cloudsmith.io/public/sppamlitte/fort-hamilton/deb/debian`. The suite is `trixie`, not `testing`, and the component is `main`. This repository accepts release candidates. Keep any future stable channel separate.
 
-Cloudsmith generates and [signs repository metadata](https://docs.cloudsmith.com/supply-chain-security/signing-keys) with its own key. The client trusts Cloudsmith for repository signing, not the GitHub build identity. Do not upload a private key, create a local APT identity, or give CI personal Cloudsmith credentials. Confirm the workspace retains the required features after the trial. Follow the [open-source hosting policy](https://docs.cloudsmith.com/resources/open-source-hosting-policy), including linked attribution.
+Cloudsmith [signs repository metadata](https://docs.cloudsmith.com/supply-chain-security/signing-keys) with its own key. APT verifies that signature, not the GitHub build identity. We checked the fingerprint of the [public key](https://dl.cloudsmith.io/public/sppamlitte/fort-hamilton/gpg.key) against **Public Keys** in the authenticated Cloudsmith dashboard.
 
-## Before the first testing publication
+- OpenPGP fingerprint: `0672 B63D 3C2C EC48 0997 E5E3 C645 7CE2 6755 3125`
+- SHA-256 of the ASCII-armored key file: `68ccdf3d7bd96c1fd62d43fe82636f9e033caa2f30ffa8cc7d145f4f687ff330`
 
-- [ ] Review [licenses and source](releases.md#licenses-and-source), publish the MIT license and attribution with the project, and select a **new** immutable release containing the bundle. Do not promote `v0.4.0-rc.2` or repackage an existing release.
-- [ ] Verify the release attestation, Cosign checksum and build provenance against the reviewed tag and source commit. Record the exact `.deb` name, version, architecture and SHA-256. Obtain explicit approval for the package and destination before any upload.
-- [ ] Confirm the full signing fingerprint in the authenticated dashboard and record the public key independently. Decide on a freshness policy: the initial empty `trixie` index lacked `Valid-Until`. Confirm the provider's refresh cadence before relying on a client-side maximum age. The fallback's 90-day policy does not apply automatically.
-- [ ] For the first approved upload, use the Cloudsmith web interface with only the verified `.deb`. Check synchronization and compare the served package against the original SHA-256. Keep generated local indexes, snapshots and disposable keys out of Cloudsmith.
-- [ ] Before announcing the channel, verify `InRelease`, `Release.gpg`, index and package hashes. Test a repository-scoped `Signed-By` configuration on clean Debian 13 `amd64` over HTTPS, without SSH or Cloudsmith credentials. Authenticate the bootstrap independently. Confirm `apt policy fort-hamilton`, version and installed binary match the approved package. Avoid systems with `fort-validator`. Test upgrades with the next approved version.
+If the key download changes, stop. Check the full fingerprint and review the change independently before updating the README digest. Plan an authenticated update for existing clients before rotating the key or moving providers. Do not upload private keys or give CI personal Cloudsmith credentials. Retain [linked attribution](https://docs.cloudsmith.com/resources/open-source-hosting-policy).
 
-Plan an authenticated client key update before rotating the hosted key or moving providers. Existing clients do not follow a new embedded key automatically. For future [Fedora distribution](https://docs.cloudsmith.com/formats/redhat-repository), Cloudsmith signs RPM files on upload, changing the package checksum. Verify the original before upload, then verify the hosted RPM signature and compare executable bytes.
+## First testing publication
+
+On 2026-12-16, [GitHub release `v0.4.0-rc.3`](https://github.com/SppamLite/fort-hamilton/releases/tag/v0.4.0-rc.3) became the first [Cloudsmith package](https://cloudsmith.io/~sppamlitte/repos/fort-hamilton/packages/detail/deb/fort-hamilton/0.4.0~rc.3/). Use the [promotion procedure](releases.md#promote-a-debian-package-to-cloudsmith) for subsequent releases.
+
+| Verified item | Value |
+| --- | --- |
+| Source commit | `873841fa549ea7b5ac07f148a0aebf90b0ccaace` |
+| Debian package | `fort-hamilton_0.4.0.rc.3_amd64.deb` |
+| Version and architecture | `0.4.0~rc.3`, `amd64` |
+| Package SHA-256 | `a496559244eb17e3a8a928acdab07f52f7039faf018331ae6c06632bd9619708` |
+| `/usr/bin/fort` SHA-256 | `5978bde861a8edae8f4077008ba23c7a54ea10432ab73e44b9b153831359e4fd` |
+
+- [x] Reviewed the license notices and MPL sources. Verified the immutable release, signed checksums and build provenance against the approved tag and commit.
+- [x] Obtained separate approval for the package and destination. Uploaded only the verified `.deb` through the web interface. The public download matched GitHub byte for byte.
+- [x] Verified both `InRelease` and `Release.gpg`, the signed hashes of `Packages` and `Packages.gz`, and the package hash in the index.
+- [x] Installed over public HTTPS in a clean Debian 13 `amd64` container with a repository-scoped key, no credentials and no SSH. APT selected `0.4.0~rc.3`. The executable matched the release and reported `fort (v0.4.0-rc.3)`.
+
+**Still open:** The signed metadata lacked `Valid-Until`. Confirm Cloudsmith’s refresh cadence before setting a client-side maximum age. The fallback’s 90-day policy does not apply here. Also confirm post-trial hosting features and test an upgrade with the next approved version. See the [roadmap](roadmap.md#package-distribution).
 
 ## Self-hosted fallback only
 

@@ -47,7 +47,7 @@ GoReleaser creates the release filenames and versions without signing or publish
 
 ## Test a local APT repository
 
-These targets are local tests of the [self-hosted fallback](apt-distribution.md#self-hosted-fallback-only). They do not prepare or upload a Cloudsmith release. For hosted distribution, follow the [Cloudsmith publication checklist](apt-distribution.md#before-the-first-testing-publication).
+These targets are local tests of the [self-hosted fallback](apt-distribution.md#self-hosted-fallback-only). They do not prepare or upload a Cloudsmith release. For hosted distribution, follow the [Cloudsmith promotion procedure](#promote-a-debian-package-to-cloudsmith).
 
 To rehearse signing key recovery without a package, Podman, or network access, run [`make apt-check-keys`](apt-key-ceremony.md#run-the-disposable-software-rehearsal). This test is separate from the repository and release tests below.
 
@@ -81,8 +81,8 @@ In addition to the [local APT test tools](#test-a-local-apt-repository), use `gp
 Choose a trusted local tag and confirm its commit before running the test. Use `vX.Y.Z` or `vX.Y.Z-rc.N`. Do not set `APT_DEB`.
 
 ```sh
-git rev-parse --verify 'refs/tags/v0.4.0-rc.2^{commit}'
-make apt-promote-check VERSION=v0.4.0-rc.2 CHANNEL=testing
+git rev-parse --verify 'refs/tags/v0.4.0-rc.3^{commit}'
+make apt-promote-check VERSION=v0.4.0-rc.3 CHANNEL=testing
 ```
 
 `CHANNEL` defaults to `testing`. Use `CHANNEL=stable` only for final releases. The test rejects release candidates for `stable` before any download. The GitHub prerelease flag must match the tag.
@@ -111,10 +111,10 @@ The deliberate substitution test changes the first byte of a separate package co
 
 This is a local review step for the self-hosted fallback, **not approval to sign or publish**. Cloudsmith generates its own indexes; skip this step for hosted packages. Use a trusted checkout and the [promotion tools](#rehearse-an-apt-release) under the normal development account, without a signing key. Review the immutable release and its source commit independently. Supply the full 40-character commit, not the annotated tag object ID. Do not automatically derive the expected value from the checkout.
 
-For example, after reviewing `v0.4.0-rc.2`:
+For example, after reviewing `v0.4.0-rc.3`:
 
 ```sh
-make apt-prepare VERSION=v0.4.0-rc.2 CHANNEL=testing APT_COMMIT=d4b565f3287ef48196b717104868d1771b45bf73
+make apt-prepare VERSION=v0.4.0-rc.3 CHANNEL=testing APT_COMMIT=873841fa549ea7b5ac07f148a0aebf90b0ccaace
 ```
 
 The target rejects another channel, a missing or mismatched commit, `APT_DEB`, and an existing `dist/apt-review` path. It checks the immutable release, release attestation, Cosign signature, exact checksum and build provenance as in the rehearsal. Rootless Podman builds the indexes. The [preparation script](../scripts/prepare-apt-metadata.sh) checks the 90-day metadata against the package and verified digest before exposing only these unsigned files under `dist/apt-review/dists/trixie/`:
@@ -139,7 +139,7 @@ The [Publish homepage workflow](../.github/workflows/pages.yml) runs manually on
 2. Under **Settings → Pages → Build and deployment**, choose **GitHub Actions** as the source. Do not select the `docs/` folder or generate another workflow.
 3. Under **Settings → Environments**, create or edit `github-pages`. Restrict deployments to the `master` branch under **Selected branches and tags**. Add a required reviewer if you want a separate approval step.
 4. Once the workflow is on `master`, open **Actions → Publish homepage → Run workflow**, select `master`, and run it. Approve the deployment if prompted.
-5. Open the deployment URL. Check the stylesheet, screenshot, and all three download links. With the default domain, the project URL is `https://sppamlite.github.io/fort-hamilton/`.
+5. Open the deployment URL. Check the stylesheet, screenshot, Debian APT instructions link, and all three download links. With the default domain, the project URL is `https://sppamlite.github.io/fort-hamilton/`.
 
 ## Rehearse Pages delivery
 
@@ -148,7 +148,7 @@ The local rehearsal uses the same [homepage staging script](../scripts/stage-hom
 For the full delivery test, use `diff` and the [promotion tools and trusted tag](#rehearse-an-apt-release) above. Podman pulls the pinned BusyBox image if it is missing.
 
 ```sh
-make apt-pages-check VERSION=v0.4.0-rc.2 CHANNEL=testing
+make apt-pages-check VERSION=v0.4.0-rc.3 CHANNEL=testing
 ```
 
 This runs the promotion and offline APT checks plus an HTTP installation. The test stages the [public files](apt-distribution.md#local-pages-rehearsal) after removing the private key. A read-only BusyBox server and a fresh Debian 13 client share an isolated loopback network. The client has no mount of the repository. Neither container has external network access. The test publishes no host port.
@@ -180,9 +180,9 @@ Restrict creation, updates, and deletion of `v*` tags to trusted maintainers. Re
 
 1. Merge the workflow and release changes into `master`.
 2. Make sure **Build and release** passes on the commit you plan to release. If path filters skipped it, run the workflow manually on that revision before tagging.
-3. Review [licenses and source](#licenses-and-source) for all release artifacts. Cloudsmith promotion is a [separate approval](apt-distribution.md#before-the-first-testing-publication), not part of the tag workflow.
+3. Review [licenses and source](#licenses-and-source) for all release artifacts. [Cloudsmith promotion](#promote-a-debian-package-to-cloudsmith) requires separate approval and is not part of the tag workflow.
 4. Run the [Podman launch smoke test](../examples/podman-secrets-smoke/) on a Linux `amd64` host that runs Podman without root. CI does not run this test.
-5. From the repository root, create a tag with a message on the commit you tested. Push only that tag. For example:
+5. Obtain explicit approval for the tag and full tested commit. From the repository root, create an annotated tag on that commit. Push only that tag. For example:
 
    ```sh
    git tag -a v0.1.0-rc.1 -m 'Fort v0.1.0-rc.1'
@@ -191,6 +191,17 @@ Restrict creation, updates, and deletion of `v*` tags to trusted maintainers. Re
 
 6. On [GitHub Releases](https://github.com/SppamLite/fort-hamilton/releases), make sure that the release shows `Immutable` and all six files listed below.
 7. Follow the [Linux release download instructions](../README.md#linux-release-download) to test the published files.
+
+## Promote a Debian package to Cloudsmith
+
+This manual step publishes to the [public testing channel](apt-distribution.md#cloudsmith-testing-repository). It does not require a Pages deployment or a local signing key. See the [first verified publication](apt-distribution.md#first-testing-publication) for an example.
+
+1. Confirm the immutable release tag resolves to the approved source commit. Download the original `amd64` `.deb`, `SHA256SUMS`, `SHA256SUMS.sigstore.json` and `provenance.json` into an empty directory. Never promote a snapshot, a rebuilt package or a release without the [license and source bundle](#licenses-and-source).
+2. Verify the [signed checksum](#verify-the-signed-checksum) and run `gh release verify-asset` for the package. Verify `provenance.json` with `gh attestation verify --bundle` against the GitHub-hosted release workflow, exact tag and approved source commit. Inspect the package name, version, architecture and contents. Stop on any mismatch.
+3. **Obtain separate upload approval** for the filename, version, architecture, SHA-256 and destination. In the authenticated [Cloudsmith repository](https://cloudsmith.io/~sppamlitte/repos/fort-hamilton/), compare **Public Keys** with the [recorded fingerprint](apt-distribution.md#cloudsmith-testing-repository).
+4. Choose **Upload → Debian**. Select only the verified `.deb`, distribution `debian/trixie`, component `main`. Leave the optional source and changes files empty and **Replace Packages w/ Same Version** unchecked. Wait for synchronization.
+5. Verify `InRelease` and the detached `Release.gpg` signature over `Release` with the confirmed key. Check the signed SHA-256 hashes for `main/binary-amd64/Packages` and `Packages.gz`. Compare the indexed and downloaded `.deb` against the approved SHA-256.
+6. Follow the [README installation steps](../README.md#debian-13-via-apt) on clean Debian 13 `amd64` over HTTPS without credentials, SSH, a local package or `fort-validator`. Check `apt policy fort-hamilton` before and after installation. Compare `/usr/bin/fort` with the executable in the verified release and check `fort --version`. Test upgrades from the previous package when available.
 
 ## What the workflow builds and publishes
 

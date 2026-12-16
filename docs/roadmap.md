@@ -14,11 +14,13 @@ Test the Linux `amd64` release on Debian and Alpine. Test launch with the built 
 
 Before each release, review the [packaged licenses and source](releases.md#licenses-and-source) against the dependency changes. Add a `govulncheck` job to CI and set an exact tool version.
 
-## First APT testing channel
+## Package distribution
 
-Complete the [Cloudsmith publication checklist](apt-distribution.md#before-the-first-testing-publication) with a new, explicitly approved release candidate. Test installation and upgrade on a clean Debian 13 `amd64` client over public HTTPS without SSH. Keep GitHub Pages homepage-only and the local signing rehearsals as a fallback.
+The [first Cloudsmith publication](apt-distribution.md#first-testing-publication) passed a clean Debian 13 `amd64` installation test for `v0.4.0-rc.3`. The public channel is for testing, not stable releases.
 
-After Debian, evaluate Fedora 45 `x86_64` and verify the installed executable after Cloudsmith signs the RPM. Automate local promotion only after the manual procedure works.
+- Test an upgrade from `0.4.0~rc.3` when the next approved package is available. Check the APT candidate and installed executable before and after the upgrade.
+- Confirm Cloudsmith’s metadata refresh schedule and decide how to detect stale indexes without `Valid-Until`. Verify that the open-source plan retains the required features after the trial.
+- Evaluate Fedora 45 `x86_64` and verify the installed executable after Cloudsmith signs the RPM. Keep GitHub Pages homepage-only and the local signing rehearsals as a fallback.
 
 ## Later ideas
 
