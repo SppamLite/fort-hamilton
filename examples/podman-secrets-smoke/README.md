@@ -25,7 +25,7 @@ This test builds Fort, prepares a disposable copy of the public demo SOPS file, 
 
 Before inspection, the test removes the SOPS file and age key from the temporary project. It passes no SOPS or age key variables to either command. For `fort logs`, the test waits for the exact prompt `Container number (Enter to cancel): `, including the trailing space. It types `1` and presses Enter. It does not test `--follow`.
 
-When the test finishes, it deletes its temporary containers and Podman secrets.
+The test refuses to start if its generated project already has containers, secrets, or a pod. On exit, it removes its containers and secrets, removes the matching empty Compose pod without force, and checks that none remain.
 
 ## Native Podman fixture
 

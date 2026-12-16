@@ -167,17 +167,20 @@ if [[ -n $tag ]]; then
     echo "Reassembled $tag for $channel from signed metadata and the published package."
 
     if [[ -n $http_image ]]; then
-        # Stage only public files. Never serve the work directory or the test fixtures.
-        install -Dm644 -t "$work/site/fort-hamilton" docs/index.html docs/fort.css docs/fort-editor.png
-        site=$work/site/$path
-        for file in Release InRelease Release.gpg "$index/Packages"{,.gz}; do
-            install -Dm644 "$handoff/$file" "$site/dists/trixie/$file"
-        done
-        pages_deb=$site/pool/main/f/fort-hamilton/$asset
-        install -Dm644 "$pool/$asset" "$pages_deb"
-        install -m644 "$work/$source_name" "$site/$source_name"
+        mkdir -m755 "$work/site"
+        stage_pages() {
+            bash scripts/stage-apt-pages.sh "$work/site/fort-hamilton" "$work/$source_name" "$1" \
+                "$handoff" "$work/trusted.gpg" "$signer" "$tag" "$commit" "$channel" "$pool/$asset"
+        }
+        if stage_pages "$(printf '%064d' 0)" > "$work/check.log" 2>&1 ||
+            ! grep -Fq 'sources digest mismatch' "$work/check.log" || [[ -e $work/site/fort-hamilton ]]; then
+            cat "$work/check.log" >&2
+            echo 'Expected staging to reject an untrusted .sources file without exposing a site.' >&2
+            exit 1
+        fi
+        stage_pages "${source_hash%% *}" 2>&1
+        pages_deb=$work/site/$path/pool/main/f/fort-hamilton/$asset
         check_package 'Pages staging' "$pages_deb"
-        verify "$site/dists/trixie" "$pages_deb" 2>&1
         bash scripts/check-apt-pages.sh "$image" "$http_image" "$work/site" "$channel" "$tag" "${source_hash%% *}" "$digest"
     fi
 fi

@@ -210,6 +210,9 @@ os.execv({real!r}, [{real!r}, *args])
         def containers():
             return runtime("ps", "-aq", "--no-trunc", "--filter", f"label=com.docker.compose.project={scope}").split()
 
+        def pods():
+            return runtime("pod", "ps", "-q", "--no-trunc", "--filter", f"name=^pod_{scope}$").split()
+
         def check_values(expected_env):
             (container,) = containers()
             file_hash = runtime("exec", container, "sha256sum", "/run/secrets/app-token").split()[0]
@@ -218,6 +221,7 @@ os.execv({real!r}, [{real!r}, *args])
             assert env_hash == hashlib.sha256(expected_env).hexdigest(), "environment bytes did not match"
             return container
 
+        assert not ids() and not containers() and not pods(), "smoke project already has Podman resources"
         try:
             compose.unlink()
             confirm_up(project, test_env, expected_error=b"needs a regular compose.yaml")
@@ -230,7 +234,7 @@ os.execv({real!r}, [{real!r}, *args])
             duplicate = project / "production.sops.json"
             shutil.copyfile(encrypted, duplicate)
             confirm_up(project, test_env, expected_error=b"multiple SOPS files found")
-            assert not ids() and not containers(), "failed project discovery started the stack"
+            assert not ids() and not containers() and not pods(), "failed project discovery started the stack"
             duplicate.unlink()
             set_key("APP_ENV", VALUES[0])
             set_key("API_TOKEN", VALUES[1])
@@ -265,7 +269,10 @@ os.execv({real!r}, [{real!r}, *args])
                 runtime("rm", "-f", "-t", "2", container)
             for secret in ids():
                 runtime("secret", "rm", secret)
-        assert not ids() and not containers(), "fixture cleanup left Podman resources behind"
+            # Compose can recreate the pod during rotation. Remove only the final empty pod.
+            for pod in pods():
+                runtime("pod", "rm", pod)
+        assert not ids() and not containers() and not pods(), "fixture cleanup left Podman resources behind"
     print("Fort launch, mounted and env secrets, missing-image preflight, rotation, restart, status, logs, and cleanup passed.")
 
 

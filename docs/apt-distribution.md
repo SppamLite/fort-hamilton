@@ -8,6 +8,14 @@ Use GitHub Pages in `SppamLite/fort-hamilton` for a minimal homepage, public key
 
 GitHub Releases remains the source of the packages. Keep the verified portable archive available even when Pages or APT is unavailable.
 
+## Before the first testing publication
+
+- [ ] Complete the [offline rehearsal](apt-key-ceremony.md) with disposable keys and independent recovery media. The automated `make apt-check-keys` test is not a substitute. Record custody, recovery contacts, and the independent trust channel before approving permanent keys.
+- [ ] After approval, verify the permanent backup and workstation signer. Record the trusted public keyring, signing fingerprint, and SHA-256 of the final HTTPS `.sources` file outside the candidate changes. Do not reuse the loopback bootstrap file.
+- [ ] Review the selected immutable release, tag commit, proofs, and Debian package. Run the [Pages rehearsal](releases.md#rehearse-pages-delivery). Separately review and sign the actual testing metadata locally. Never promote a rehearsal signature.
+- [ ] Review a Pages workflow that uses trusted verification code and independent pins, stages the complete site without private keys, and deploys only on approval. Confirm that a homepage-only update preserves the repository.
+- [ ] Assign a renewal owner and schedule the day-60 reminder. Before announcing the channel, verify the live HTTPS bootstrap digest and test installation on a clean Debian 13 `amd64` client.
+
 ## From a release to APT
 
 Promotion means selecting an existing release for a channel. Publishing a GitHub release does not automatically promote it.
@@ -25,7 +33,9 @@ Include `X-Fort-Tag`, `X-Fort-Commit`, and `X-Fort-Channel` in `Release` before 
 
 The [local promotion rehearsal](releases.md#rehearse-an-apt-release) stages these five files under `metadata/<channel>/dists/trixie/` in a temporary directory. It keeps the public keyring and signing fingerprint outside that tree. The [public verifier](../scripts/verify-apt-promotion.sh) compares both signatures with the same `Release` and checks the expected tag, commit, channel, dates, and index hashes. It returns the validated asset name for download. A second pass checks the package size and SHA-256 digest against `Packages`.
 
-The rehearsal does not commit metadata or deploy a site. Never send private keys to GitHub.
+The [Pages staging script](../scripts/stage-apt-pages.sh) assembles a single channel from this public handoff. It checks the signed metadata before using the package name, verifies the staged `.sources` against a separate digest, and checks both signatures, indexes, and package again on the copied files. It does not download, sign, or deploy anything. The rehearsal uses the same script with disposable inputs.
+
+Never send private keys to GitHub.
 
 ## Local Pages rehearsal
 

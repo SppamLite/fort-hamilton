@@ -105,9 +105,20 @@ make apt-pages-check VERSION=v0.4.0-rc.2 CHANNEL=testing
 
 This runs the promotion and offline APT checks plus an HTTP installation. The test stages the [public files](apt-distribution.md#local-pages-rehearsal) after removing the private key. A read-only BusyBox server and a fresh Debian 13 client share an isolated loopback network. The client has no mount of the repository. Neither container has external network access. The test publishes no host port.
 
-The client compares the served homepage, stylesheet, and screenshot with the original files by SHA-256. It rejects the `.sources` download with an incorrect SHA-256 digest. It then authenticates the download with the digest from outside the site. APT fetches the signed indexes and package over HTTP. The test compares the installed binary with the downloaded package, checks the version, and runs Fort without root.
+Before starting the server, the rehearsal checks that an incorrect `.sources` digest prevents staging and leaves no site at the output path. The client compares the served homepage, stylesheet, and screenshot with the original files by SHA-256. It rejects the `.sources` download with an incorrect SHA-256 digest. It then authenticates the download with the digest from outside the site. APT fetches the signed indexes and package over HTTP. The test compares the installed binary with the downloaded package, checks the version, and runs Fort without root.
 
 The test removes the site and containers on exit. It does not change the host APT configuration, deploy to GitHub Pages, or test public DNS or HTTPS.
+
+### Stage a public handoff without signing
+
+Run [the staging script](../scripts/stage-apt-pages.sh) from a trusted checkout, using an existing parent directory and a new output path. It needs no GitHub token, network, or private key. The last seven arguments follow [the promotion verifier](../scripts/verify-apt-promotion.sh). Use the approved tag, commit, channel, public keyring, signing subkey fingerprint, and full `.sources` SHA-256 from outside the candidate handoff.
+
+```bash
+bash scripts/stage-apt-pages.sh "$out" "$sources" "$sources_sha256" \
+  "$dist" "$keyring" "$signer" "$tag" "$commit" "$channel" "$deb"
+```
+
+`dist` is the signed `dists/trixie` directory. `deb` is the verified release package. The output is the project site root (`index.html` and `apt/` are siblings), not the parent of `fort-hamilton/`. Stage only one channel until multi-channel assembly is supported. Never deploy a partial replacement for a live site. See the [first publication checklist](apt-distribution.md#before-the-first-testing-publication).
 
 ## Repository settings
 
