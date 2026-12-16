@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# Pages replaces the entire site. This is the complete homepage, not a docs tree.
+set -euo pipefail
+
+if (( $# != 1 )); then
+    echo 'Usage: stage-homepage.sh NEW_DIRECTORY' >&2
+    exit 2
+fi
+files=(docs/index.html docs/fort.css docs/fort-editor.png)
+for file in "${files[@]}"; do
+    if [[ -L docs || -L $file || ! -f $file || ! -s $file ]]; then
+        echo "Expected a nonempty regular homepage file: $file" >&2
+        exit 1
+    fi
+done
+mkdir -m755 -- "$1"
+install -m644 -t "$1" -- "${files[@]}"

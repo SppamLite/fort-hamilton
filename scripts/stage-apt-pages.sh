@@ -21,8 +21,10 @@ fail() { echo "APT Pages: $*" >&2; exit 1; }
 asset=$(bash scripts/verify-apt-promotion.sh "${@:1:6}")
 
 # Keep incomplete output outside the site, on the same filesystem as the final rename.
-stage=$(mktemp -d -- "$(dirname -- "$out")/.fort-pages.XXXXXXXX")
-trap 'rm -rf -- "$stage"' EXIT
+work=$(mktemp -d -- "$(dirname -- "$out")/.fort-pages.XXXXXXXX")
+trap 'rm -rf -- "$work"' EXIT
+stage=$work/site
+bash scripts/stage-homepage.sh "$stage"
 copy() {
     [[ -f $1 && ! -L $1 ]] || fail "expected a regular file: $1"
     install -Dm644 -- "$1" "$2"
@@ -33,9 +35,6 @@ copy "$sources" "$bootstrap"
 hash=$(sha256sum < "$bootstrap")
 [[ ${hash%% *} == "$pin" ]] || fail 'sources digest mismatch'
 
-for file in index.html fort.css fort-editor.png; do
-    copy "docs/$file" "$stage/$file"
-done
 metadata=$repo/dists/trixie
 for file in Release InRelease Release.gpg main/binary-amd64/Packages{,.gz}; do
     copy "$dist/$file" "$metadata/$file"
@@ -43,5 +42,4 @@ done
 package=$repo/pool/main/f/fort-hamilton/$asset
 copy "$deb" "$package"
 bash scripts/verify-apt-promotion.sh "$metadata" "${@:2:5}" "$package"
-chmod 755 "$stage"
 mv -T -- "$stage" "$out"

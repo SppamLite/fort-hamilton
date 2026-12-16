@@ -93,9 +93,21 @@ If a release rehearsal fails during or after download, it prints the path to a p
 
 The deliberate substitution test changes the first byte of a separate package copy. The scripts do not save that copy as evidence. A `package SHA256 mismatch` from the public verifier during a normal comparison stops the rehearsal.
 
+## Publish the installation homepage
+
+The [Publish homepage workflow](../.github/workflows/pages.yml) runs manually on `master` in `SppamLite/fort-hamilton`. It publishes only `index.html`, `fort.css`, and `fort-editor.png`. Pushes, tags, and release builds do not deploy the site. Downloads come from GitHub Releases. No APT repository, signing keys, or personal tokens are needed.
+
+**Pages replaces the whole site.** Retire this homepage-only workflow before the first APT publication. After that, every deployment must include the verified repository, even for a homepage edit. Do not rerun an old homepage-only deployment.
+
+1. Review [index.html](index.html) in a browser. When featuring a new release, update its status, tag, asset links, filenames, sizes, and verification commands together. To inspect the exact files locally, run `mkdir -p dist && bash scripts/stage-homepage.sh dist/homepage` from the repository root. The script requires a new output directory.
+2. Under **Settings → Pages → Build and deployment**, choose **GitHub Actions** as the source. Do not select the `docs/` folder or generate another workflow.
+3. Under **Settings → Environments**, create or edit `github-pages`. Restrict deployments to the `master` branch under **Selected branches and tags**. Add a required reviewer if you want a separate approval step.
+4. Once the workflow is on `master`, open **Actions → Publish homepage → Run workflow**, select `master`, and run it. Approve the deployment if prompted.
+5. Open the deployment URL. Check the stylesheet, screenshot, and all three download links. With the default domain, the project URL is `https://sppamlite.github.io/fort-hamilton/`.
+
 ## Rehearse Pages delivery
 
-For a local preview, open [index.html](index.html) in a browser. No build or server is required. The homepage links to a specific GitHub release, not the test repository. When you feature a new release, update its status, tag, asset links, filenames, sizes, and verification commands together.
+The local rehearsal uses the same [homepage staging script](../scripts/stage-homepage.sh) as the public workflow. It adds a disposable APT channel for testing only.
 
 For the full delivery test, use the [promotion tools and trusted tag](#rehearse-an-apt-release) above. Podman pulls the pinned BusyBox image if it is missing.
 
