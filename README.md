@@ -2,6 +2,8 @@
 
 Your secrets. Your machine.
 
+[Linux downloads and installation instructions](https://sppamlite.github.io/fort-hamilton/)
+
 Fort Hamilton (`fort`) is a local terminal editor for application secrets. It works with any application that reads configuration from environment variables or mounted secret files, in any language or framework. Fort stores the same key-value pairs that a `.env` file holds, but saves them as standard [SOPS](https://getsops.io/) JSON encrypted for [age](https://age-encryption.org/) recipients. You can open supported files with Fort or with the official SOPS CLI.
 
 ![The secrets editor in Fort with three example environment variables and hidden values](docs/fort-editor.png)
