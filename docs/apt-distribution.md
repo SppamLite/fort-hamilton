@@ -27,7 +27,7 @@ The [local release rehearsal](releases.md#rehearse-an-apt-release) tests this ha
 
 ## Proposed signing policy
 
-Use a dedicated Ed25519 OpenPGP identity. Keep it separate from personal Git signing keys and application age identities.
+Use a dedicated Ed25519 OpenPGP identity. Keep it separate from personal Git signing keys and application age identities. Before generating permanent keys, review the [key ceremony and recovery procedure](apt-key-ceremony.md) and complete the disposable offline rehearsal.
 
 | Item | Proposed lifetime | Responsibility |
 |---|---|---|

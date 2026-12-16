@@ -1,5 +1,9 @@
 # Open work
 
+## Platform priorities
+
+Plan to move the development workstation to Linux Mint 27 after its release. Debian stable remains the production server OS and the first target for [APT distribution](apt-distribution.md). Fedora-specific work is no longer a priority.
+
 ## Stop services
 
 Add `fort stop` for the same project without asking for a private key. Use the same directory lock as `fort up` so the two commands cannot run at the same time. Leave containers, networks, volumes, and secrets in place.
