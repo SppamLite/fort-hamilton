@@ -102,6 +102,9 @@ if [[ -n $http_image ]]; then
     path=fort-hamilton/apt/$channel
     source_name=fort-hamilton-$channel.sources
     write_sources "http://127.0.0.1:8080/$path" > "$work/$source_name"
+    if [[ $channel == testing ]]; then
+        write_sources "https://sppamlite.github.io/$path/" > "$work/https.sources"
+    fi
     # Pin the complete bootstrap file before assembling the public tree.
     source_hash=$(sha256sum < "$work/$source_name")
 fi
@@ -136,6 +139,14 @@ if [[ -n $tag ]]; then
         if [[ $channel == testing ]]; then other=stable; fi
         channel=$other reject_handoff 'unexpected X-Fort-Channel' "$handoff"
     fi
+    if [[ -n $http_image && $channel == testing ]]; then
+        bash scripts/check-apt-deployment.sh "$work" "$dist" "$signer" "$tag" "$commit"
+        mkdir -p "$pool"
+        cp -- "$work/deployment/apt/testing/pool/main/f/fort-hamilton/$asset" "$pool/$asset"
+    else
+        gh release download "$tag" --repo SppamLite/fort-hamilton --dir "$pool" --pattern "$asset"
+    fi
+
     # Each signature is genuine, but the old InRelease cannot accompany a renewal.
     cp "$handoff/Release" "$handoff/Release.gpg" "$dist/"
     reject_handoff 'InRelease and Release differ' "$dist"
@@ -145,7 +156,6 @@ if [[ -n $tag ]]; then
     reject_handoff 'index mismatch' "$dist"
     cp "$handoff/$index/Packages.gz" "$dist/$index/"
 
-    gh release download "$tag" --repo SppamLite/fort-hamilton --dir "$pool" --pattern "$asset"
     check_package 'Reconstructed pool' "$pool/$asset"
     verify "$dist" "$pool/$asset" 2>&1
     cp "$pool/$asset" "$work/changed.deb"
@@ -161,7 +171,7 @@ if [[ -n $tag ]]; then
         mkdir -m755 "$work/site"
         stage_pages() {
             bash scripts/stage-apt-pages.sh "$2" "$work/$source_name" "$1" \
-                "$handoff" "$work/trusted.gpg" "$signer" "$tag" "$commit" "$channel" "$pool/$asset"
+                "$handoff" "$work/trusted.gpg" "$signer" "$tag" "$commit" "$channel" "$pool/$asset" "${3:-.}"
         }
         if stage_pages "$(printf '%064d' 0)" "$work/site/fort-hamilton" > "$work/check.log" 2>&1 ||
             ! grep -Fq 'sources digest mismatch' "$work/check.log" || [[ -e $work/site/fort-hamilton ]]; then
@@ -174,8 +184,7 @@ if [[ -n $tag ]]; then
         mkdir -p "$work/edit/docs"
         cp docs/{index.html,fort.css,fort-editor.png} "$work/edit/docs/"
         printf '\n<!-- rehearsal -->\n' >> "$work/edit/docs/index.html"
-        ln -s "$PWD/scripts" "$work/edit/scripts"
-        (cd "$work/edit" && stage_pages "${source_hash%% *}" "$work/rebuilt")
+        stage_pages "${source_hash%% *}" "$work/rebuilt" "$work/edit"
         cmp "$work/edit/docs/index.html" "$work/rebuilt/index.html"
         diff -r "$work/site/fort-hamilton/apt" "$work/rebuilt/apt"
         echo 'APT Pages: homepage edit preserved the complete repository.'

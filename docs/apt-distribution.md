@@ -39,12 +39,32 @@ Never send private keys to GitHub.
 
 ## Replacement Pages workflow design
 
-This is a design, not the live workflow. Keep manual dispatch on `master` and serialize deployments. Before switching, protect changes to the workflow and its trust configuration, retire homepage-only runs (including reruns), and restrict the `github-pages` environment to `master`. A sole maintainer can approve a separate deployment step, but that is not independent review.
+[The draft](apt-pages.yml) lives outside `.github/workflows/` and cannot run on GitHub. The [homepage workflow](../.github/workflows/pages.yml) remains live. The draft supports only `testing` in `SppamLite/fort-hamilton`. There is no homepage-only fallback.
 
-1. Use a separately reviewed, immutable revision of the staging and verification scripts. Treat the candidate homepage, `.sources`, and signed metadata as data only. Do not execute candidate scripts or accept a verifier revision from the candidate.
-2. Keep a separately approved public trust record outside the candidate change: public keyring digest, full signing fingerprint, HTTPS `.sources` digest, channel, tag, commit, and approved `Release` digest. Verify the keyring bytes before use. Check the record against the offline inventory. Update the `Release` pin on every renewal; signatures and freshness alone do not prevent replay of an older, still-valid release.
-3. In a read-only job, check the `Release` pin and use `verify-apt-promotion.sh` to authenticate the metadata before downloading the named asset from the pinned release. Run `stage-apt-pages.sh` with the approved inputs, then upload only the complete site. Reject a missing channel or any mismatch, including on homepage edits.
-4. Require explicit approval of the revision and staged artifact. Only the deploy job gets `pages: write` and `id-token: write`. Deploy that artifact without checking out candidate code, signing, or rebuilding. Check the live files against the independent record before announcing the channel.
+### Independent trust record
+
+The draft reads these **repository Actions variables**, not dispatch inputs, GitHub secrets, or files from the candidate. They are public integrity checks. Restrict who can change them and compare them to the offline approval record. Do not configure them from rehearsal output.
+
+| Variable | Approved value |
+|---|---|
+| `FORT_APT_VERIFIER_SHA` | Full commit of a separately reviewed checkout containing `scripts/` and the binary public keyring `apt-trust/testing.gpg` |
+| `FORT_APT_KEYRING_SHA256` | SHA-256 of that exact public keyring |
+| `FORT_APT_SIGNER` | Full 40-character uppercase signing subkey fingerprint, not the primary |
+| `FORT_APT_SOURCES_SHA256` | SHA-256 of the complete HTTPS `fort-hamilton-testing.sources` with the reviewed embedded key |
+| `FORT_APT_TAG` | Immutable GitHub release tag |
+| `FORT_APT_COMMIT` | Full source commit of that tag, not the annotated tag object or the site revision |
+| `FORT_APT_RELEASE_SHA256` | SHA-256 of the approved `Release` bytes, including dates and index hashes |
+
+Use lowercase hex for commits and SHA-256 values. Update the `Release` pin on **every renewal**: signatures and freshness alone cannot prevent replay of older, still-valid metadata. Cancel pending runs before changing pins; a queued run may retain earlier values. The workflow definition and permission to change these variables remain trusted. A compromised GitHub administrator is not isolated by repository variables.
+
+The **site commit** supplies only the three homepage assets under `docs/`, `metadata/testing/fort-hamilton-testing.sources`, and the five files under `metadata/testing/dists/trixie/`. No package or private key belongs in that checkout. [Assembly](../scripts/assemble-apt-pages.sh) runs from the pinned verifier checkout. It rejects symlinks and checks the pins and both signatures before fetching the one expected `.deb` from the immutable release. It verifies the staged copy before uploading the complete site as one artifact. The read-only staging job needs no signing credentials.
+
+### Activation and approval gates
+
+1. After separate approval, protect the workflow and trust configuration. Restrict `github-pages` deployments to `master`, configure a required reviewer, and check the bypass policy. For a sole maintainer, allow that maintainer to review their own dispatch. This is a deliberate second step, not independent human review.
+2. Only after the signed handoff, trust record, and [local rehearsal](releases.md#rehearse-pages-delivery) are ready, retire pending homepage-only deployments and replace `.github/workflows/pages.yml` with the reviewed draft in a separate, approved change. Do not add a second deploy workflow or rerun the old one.
+3. Dispatch manually on `master` with `site_commit` equal to the full reviewed site SHA. Check the run summary, staged artifact, and trust record before approving the environment, including for a homepage edit. Reject an unexpected revision, missing channel or stale approval. Start a new dispatch after a failure; the draft excludes reruns.
+4. The deploy job checks the run's `github-pages` approval history, current `master`, and metadata expiry again after waiting. It alone has `pages: write` and `id-token: write`. It deploys the run-specific artifact without checkout or rebuilding. Verify the live HTTPS files and clean-client install before announcing the channel. Local rehearsals do not exercise GitHub environment rules, artifact transport, or public HTTPS.
 
 ## Local Pages rehearsal
 

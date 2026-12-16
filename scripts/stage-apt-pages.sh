@@ -3,18 +3,19 @@
 set -euo pipefail
 export LC_ALL=C
 
-if (( $# != 10 )); then
-    echo 'Usage: stage-apt-pages.sh OUT SOURCES SOURCES_SHA256 DIST KEYRING SIGNER TAG COMMIT CHANNEL DEB' >&2
+if (( $# != 10 && $# != 11 )); then
+    echo 'Usage: stage-apt-pages.sh OUT SOURCES SOURCES_SHA256 DIST KEYRING SIGNER TAG COMMIT CHANNEL DEB [HOMEPAGE_CHECKOUT]' >&2
     exit 2
 fi
 out=$1
 sources=$2
 pin=$3
 shift 3
-# The remaining arguments follow verify-apt-promotion.sh's public interface.
+# The next seven arguments follow verify-apt-promotion.sh's public interface.
 dist=$1
 channel=$6
 deb=$7
+homepage=${8:-.}
 fail() { echo "APT Pages: $*" >&2; exit 1; }
 [[ ! -e $out && ! -L $out ]] || fail "output already exists: $out"
 [[ $pin =~ ^[0-9a-f]{64}$ ]] || fail 'invalid sources digest'
@@ -23,8 +24,10 @@ asset=$(bash scripts/verify-apt-promotion.sh "${@:1:6}")
 # Keep incomplete output outside the site, on the same filesystem as the final rename.
 work=$(mktemp -d -- "$(dirname -- "$out")/.fort-pages.XXXXXXXX")
 trap 'rm -rf -- "$work"' EXIT
-stage=$work/site
-bash scripts/stage-homepage.sh "$stage"
+stage=$(realpath -m -- "$work/site")
+# Read docs/ from the candidate but never run its scripts.
+homepage_script=$PWD/scripts/stage-homepage.sh
+(cd -- "$homepage" && bash "$homepage_script" "$stage")
 copy() {
     [[ -f $1 && ! -L $1 ]] || fail "expected a regular file: $1"
     install -Dm644 -- "$1" "$2"
