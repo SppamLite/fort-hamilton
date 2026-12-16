@@ -1,0 +1,32 @@
+name: Check Pages and APT
+
+on:
+  pull_request:
+    paths: &distribution_paths
+      - '.github/workflows/pages.yml'
+      - '.github/workflows/check-distribution.yml'
+      - 'docs/index.html'
+      - 'docs/fort.css'
+      - 'docs/fort-editor.png'
+      - 'scripts/stage-homepage.sh'
+      - 'scripts/*-apt-*.sh'
+  push:
+    branches: [master]
+    paths: *distribution_paths
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Check distribution scripts and stage the homepage
+        run: |
+          for script in scripts/*-apt-*.sh scripts/stage-homepage.sh; do
+            bash -n "$script"
+          done
+          bash scripts/stage-homepage.sh "$RUNNER_TEMP/site"

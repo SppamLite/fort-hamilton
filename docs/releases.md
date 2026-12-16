@@ -141,7 +141,7 @@ Restrict creation, updates, and deletion of `v*` tags to trusted maintainers. Re
 ## Prepare and publish
 
 1. Merge the workflow and release changes into `master`.
-2. Make sure that CI passes on the commit you plan to release.
+2. Make sure **Build and release** passes on the commit you plan to release. If path filters skipped it, run the workflow manually on that revision before tagging.
 3. If the release is public, review the project license and third-party notices.
 4. Run the [Podman launch smoke test](../examples/podman-secrets-smoke/) on a Linux `amd64` host that runs Podman without root. CI does not run this test.
 5. From the repository root, create a tag with a message on the commit you tested. Push only that tag. For example:
@@ -156,7 +156,13 @@ Restrict creation, updates, and deletion of `v*` tags to trusted maintainers. Re
 
 ## What the workflow builds and publishes
 
-Only version tag pushes to `SppamLite/fort-hamilton` can sign and publish. Pull requests, branch pushes, and manual runs build unsigned snapshots. CI compares the executable in all three downloads before signing. The signing job waits for the tests and build, then calculates the checksums from the files it receives. It verifies the Cosign signature and the build record for each download before publication.
+On pull requests and pushes to `master`, [Build and release](../.github/workflows/build-release.yml) runs the Go checks and compares all three unsigned snapshot packages without uploading them. It skips changes confined to the root README and design documents, `.impeccable/`, `docs/`, and the Pages and APT scripts and workflows. Changes to the Makefile, build workflow, or application still run the full checks, even alongside documentation edits.
+
+[Check Pages and APT](../.github/workflows/check-distribution.yml) checks Bash syntax and stages the homepage when distribution scripts, homepage assets, or Pages workflows change. It neither deploys nor runs the full [APT rehearsal](#rehearse-an-apt-release). Publishing the homepage remains [manual](#publish-the-installation-homepage).
+
+To download an unsigned snapshot, run **Actions → Build and release → Run workflow**. The `fort-linux-amd64` artifact is available for three days. A manual run never signs or publishes, even when you select a tag.
+
+Only pushes to `master` save the compiled check tools. Pull requests can reuse an exact match. Tag pushes bypass path filters and install the pinned tools afresh. Only version tag pushes to `SppamLite/fort-hamilton` can sign and publish. The release artifacts use the repository's default retention. The signing job waits for the tests and package comparisons, then calculates the checksums from the files it receives. It verifies the Cosign signature and the build record for each download before publication.
 
 | File | Contents |
 | --- | --- |

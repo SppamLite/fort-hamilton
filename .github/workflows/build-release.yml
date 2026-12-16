@@ -2,9 +2,21 @@ name: Build and release
 
 on:
   pull_request:
+    paths-ignore: &non_app_paths
+      - 'README.md'
+      - 'DESIGN.md'
+      - 'PRODUCT.md'
+      - '.impeccable/**'
+      - 'docs/**'
+      - '.github/workflows/pages.yml'
+      - '.github/workflows/check-distribution.yml'
+      - 'scripts/*-apt-*.sh'
+      - 'scripts/stage-homepage.sh'
   push:
     branches: [master]
+    # GitHub does not apply path filters to tag pushes.
     tags: ['v[0-9]*']
+    paths-ignore: *non_app_paths
   workflow_dispatch:
 
 permissions:
@@ -21,14 +33,30 @@ jobs:
         with:
           persist-credentials: false
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        id: go
         with:
           go-version-file: go.mod
+      # The Makefile pins golangci-lint; go.mod pins SOPS. Never fall back to older tools.
+      - name: Restore pinned check tools
+        if: github.ref_type != 'tag'
+        id: tools
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/fort-check-bin
+          key: fort-tools-${{ runner.os }}-${{ runner.arch }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('Makefile', 'go.mod', 'go.sum', '.github/workflows/build-release.yml') }}
       - name: Install pinned check tools
+        if: steps.tools.outputs.cache-hit != 'true'
         run: |
           export GOBIN="$RUNNER_TEMP/fort-check-bin"
           make install-lint
           sops_version=$(go list -m -f '{{.Version}}' github.com/getsops/sops/v3)
           go install "github.com/getsops/sops/v3/cmd/sops@$sops_version"
+      - name: Save pinned check tools before running project tests
+        if: github.event_name == 'push' && github.ref == 'refs/heads/master' && steps.tools.outputs.cache-hit != 'true' && steps.tools.outputs.cache-primary-key != ''
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/fort-check-bin
+          key: ${{ steps.tools.outputs.cache-primary-key }}
       - name: Check with the official SOPS CLI
         run: PATH="$RUNNER_TEMP/fort-check-bin:$PATH" FORT_REQUIRE_SOPS=1 make check
 
@@ -60,9 +88,12 @@ jobs:
             make release-snapshot
             bash scripts/check-packages.sh
           fi
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+      - name: Upload manual snapshot or release packages
+        if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref_type == 'tag')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: fort-linux-amd64
+          retention-days: ${{ github.event_name == 'workflow_dispatch' && 3 || 0 }}
           path: |
             dist/*.tar.gz
             dist/*.deb
