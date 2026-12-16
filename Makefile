@@ -7,9 +7,10 @@ GORELEASER := .tools/goreleaser-$(GORELEASER_VERSION)
 # Debian trixie-slim, shared by the repository builder and offline APT clients.
 APT_IMAGE := docker.io/library/debian@sha256:ab3b3c8c5159eebfca4376430132d53c4d425f869c765ecbe47177a030da575d
 VERSION ?= development
+CHANNEL ?= testing
 PATCHED_SOPS = sh scripts/with-patched-sops.sh "$(GO)"
 
-.PHONY: build release-snapshot release-build apt-repo apt-check apt-check-keys apt-check-release test test-example test-interop test-compose-argv test-fort-up test-sops-patch vet verify install-lint lint fmt check check-test-env vuln clean
+.PHONY: build release-snapshot release-build apt-repo apt-check apt-check-keys apt-check-release apt-promote-check test test-example test-interop test-compose-argv test-fort-up test-sops-patch vet verify install-lint lint fmt check check-test-env vuln clean
 
 build:
 	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 $(PATCHED_SOPS) "$(GO)" build -mod=readonly -trimpath -ldflags "-X main.version=$(VERSION)" -o fort ./cmd/fort
@@ -44,8 +45,9 @@ apt-check:
 apt-check-keys:
 	bash scripts/check-apt-keys.sh
 
-apt-check-release: export VERSION := $(VERSION)
-apt-check-release:
+apt-check-release apt-promote-check: export VERSION := $(VERSION)
+apt-check-release apt-promote-check: export CHANNEL := $(CHANNEL)
+apt-check-release apt-promote-check:
 	bash scripts/check-apt-release.sh "$(APT_IMAGE)"
 
 test: check-test-env

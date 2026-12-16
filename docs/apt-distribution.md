@@ -1,10 +1,10 @@
 # APT distribution plan
 
-Fort does not publish an APT repository yet. Use the [verified release downloads](../README.md#linux-release-download) to install Fort. The [local APT tests](releases.md#test-a-local-apt-repository) use disposable keys and seven-day metadata. Never publish their output.
+Fort does not publish an APT repository yet. Use the [verified release downloads](../README.md#linux-release-download) to install Fort. The [local package test](releases.md#test-a-local-apt-repository) uses seven-day metadata. The [promotion rehearsal](releases.md#rehearse-an-apt-release) tests 90-day metadata and renewal. Both use disposable keys. Never publish their output.
 
 ## One site, two release channels
 
-Use GitHub Pages in `SppamLite/fort-hamilton` for a minimal homepage, public keys, and Debian packages. Start with a testing channel for Debian 13 (`trixie`) on `amd64`. Keep release candidates out of the future stable channel. Each channel needs its own repository URL and `.sources` file.
+Use GitHub Pages in `SppamLite/fort-hamilton` for a minimal homepage, public keys, and Debian packages. Start with a testing channel for Debian 13 (`trixie`) on `amd64`. Allow final releases in either channel. Allow release candidates only in `testing`. Each channel needs its own repository URL and `.sources` file. Both use the Debian suite `trixie`. The channel is not the Debian suite.
 
 GitHub Releases remains the source of the packages. Keep the verified portable archive available even when Pages or APT is unavailable.
 
@@ -21,9 +21,11 @@ Promotion means selecting an existing release for a channel. Publishing a GitHub
 
 For the first testing channel, keep one release at a time. Review the exact `dists/trixie/` files in Git: `Release`, `InRelease`, `Release.gpg`, `main/binary-amd64/Packages`, and `Packages.gz`. Do not recompress the index during deployment. A different gzip header changes the signed hash.
 
-Include `X-Fort-Tag` and `X-Fort-Commit` in `Release` before signing. `Packages` identifies the package path and SHA-256 digest. A site rebuild can download the `.deb` from the named release and restore `pool/` without a private key. Keep the trusted public key separate from the metadata under review.
+Include `X-Fort-Tag`, `X-Fort-Commit`, and `X-Fort-Channel` in `Release` before signing. `Packages` identifies the package path and SHA-256 digest. A site rebuild can download the `.deb` from the named release and restore `pool/` without a private key. Keep the trusted public key separate from the metadata under review.
 
-The [local release rehearsal](releases.md#rehearse-an-apt-release) tests this handoff in a temporary directory. It does not commit test metadata. Never send private keys to GitHub.
+The [local promotion rehearsal](releases.md#rehearse-an-apt-release) stages these five files under `metadata/<channel>/dists/trixie/` in a temporary directory. It keeps the public keyring and signing fingerprint outside that tree. The [public verifier](../scripts/verify-apt-promotion.sh) compares both signatures with the same `Release` and checks the expected tag, commit, channel, dates, and index hashes. It returns the validated asset name for download. A second pass checks the package size and SHA-256 digest against `Packages`.
+
+The rehearsal does not commit metadata or deploy a site. Never send private keys to GitHub.
 
 ## Proposed signing policy
 

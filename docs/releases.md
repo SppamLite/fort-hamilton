@@ -60,18 +60,26 @@ The test installs `fort-hamilton` by name, compares `/usr/bin/fort` with the pac
 
 ## Rehearse an APT release
 
-Use `make apt-check-release` to test a published Fort package without changing `dist/`, Git, or GitHub. In addition to the [local APT test tools](#test-a-local-apt-repository), use `gpgv`, Git, a current authenticated GitHub CLI, and Cosign 3. If `cosign` is not on `PATH`, set `COSIGN` to the executable path.
+Use `make apt-promote-check` to rehearse promotion of an existing GitHub release. `make apt-check-release` runs the same check. Neither command builds a package, changes `dist/`, commits files, or publishes anything.
+
+In addition to the [local APT test tools](#test-a-local-apt-repository), use `gpgv`, `awk`, `gzip`, `cmp`, Git, a current authenticated GitHub CLI, and Cosign 3. If `cosign` is not on `PATH`, set `COSIGN` to the executable path.
 
 Choose a trusted local tag and confirm its commit before running the test. Use `vX.Y.Z` or `vX.Y.Z-rc.N`. Do not set `APT_DEB`.
 
 ```sh
 git rev-parse --verify 'refs/tags/v0.4.0-rc.2^{commit}'
-make apt-check-release VERSION=v0.4.0-rc.2
+make apt-promote-check VERSION=v0.4.0-rc.2 CHANNEL=testing
 ```
 
-The test downloads the `.deb` and its proofs from the immutable release. It verifies the release attestation, the Cosign signature on `SHA256SUMS`, the package checksum, and the build provenance. The provenance must match the release workflow, tag, and local commit.
+`CHANNEL` defaults to `testing`. Use `CHANNEL=stable` only for final releases. The test rejects release candidates for `stable` before any download. The GitHub prerelease flag must match the tag.
 
-The test signs the [release reference and indexes](apt-distribution.md#signed-metadata-in-git) with a disposable key. It deletes the private key and package pool, verifies the signed reference, and downloads the `.deb` again. The second copy must match the first byte for byte. The offline APT tests then run against the reconstructed repository. All test files are temporary. This does not test GitHub Pages or HTTPS delivery to APT clients.
+1. The test downloads the `.deb` and proofs from the immutable release. It checks the release attestation, Cosign signature on `SHA256SUMS`, package checksum, and build provenance. The provenance must match the release workflow, tag, and local commit.
+2. Review the printed channel, tag, commit, package, version, architecture, filename, and SHA-256 digest. The rehearsal continues automatically with a disposable signing subkey. It does not request production approval.
+3. The test simulates a [90-day release](apt-distribution.md#proposed-signing-policy) issued 60 days ago. It verifies the original signatures and renews only the dates and signatures. The indexes and package bytes stay unchanged.
+4. The test removes the private keys and package pool. It verifies the [metadata handoff](apt-distribution.md#signed-metadata-in-git) and downloads the package again. The new download must match both the signed index and the original bytes.
+5. The test requires rejection of a wrong signer or channel, mismatched signed files, expired metadata, an altered index, and a substituted package. The offline Debian client tests then run against the reconstructed repository.
+
+All test files are temporary. This does not test GitHub Pages or HTTPS delivery to APT clients.
 
 ## Repository settings
 

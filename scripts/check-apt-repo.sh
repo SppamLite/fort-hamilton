@@ -3,6 +3,8 @@ set -euo pipefail
 
 image=${1:?missing Debian image}
 tag=${2:-}
+channel=${4-testing}
+export LC_ALL=C
 work=$(mktemp -d)
 cleanup() {
     if [[ -d $work/keys ]]; then
@@ -12,7 +14,7 @@ cleanup() {
 }
 trap cleanup EXIT
 repo=$work/repo
-bash scripts/build-apt-repo.sh "$image" "$repo"
+bash scripts/build-apt-repo.sh "$image" "$repo" "$channel"
 
 dist=$repo/dists/trixie
 if [[ -n $tag ]]; then
@@ -23,42 +25,101 @@ if [[ -n $tag ]]; then
         echo "Debian package version does not match $tag." >&2
         exit 1
     fi
-    printf 'X-Fort-Tag: %s\nX-Fort-Commit: %s\n' "$tag" "$commit" >> "$dist/Release"
+    printf 'X-Fort-Tag: %s\nX-Fort-Commit: %s\nX-Fort-Channel: %s\n' "$tag" "$commit" "$channel" >> "$dist/Release"
+    printf 'Disposable promotion: %s / %s (%s)\n' "$channel" "$tag" "$commit"
+    grep -E '^(Package|Version|Architecture|Filename|SHA256): ' "$dist/main/binary-amd64/Packages"
 fi
 
 # Only the public repository goes into the clients, never the GnuPG home.
 mkdir -m 700 "$work/keys"
-gpg=(gpg --no-options --homedir "$work/keys" --batch --quiet --pinentry-mode loopback --passphrase '')
-"${gpg[@]}" --quick-generate-key 'Fort APT test <test@example.invalid>' ed25519 sign 1d
-"${gpg[@]}" --clearsign -o "$dist/InRelease" "$dist/Release"
-"${gpg[@]}" --armor --detach-sign -o "$dist/Release.gpg" "$dist/Release"
-# Sign stale dates so APT has to check freshness, not just the signature.
-LC_ALL=C sed -e "s/^Date: .*/Date: $(LC_ALL=C date -Ru -d '2 days ago')/" \
-    -e "s/^Valid-Until: .*/Valid-Until: $(LC_ALL=C date -Ru -d yesterday)/" "$dist/Release" |
-    "${gpg[@]}" --clearsign -o "$repo/expired"
+gpg=(gpg --no-options --homedir "$work/keys" --batch --quiet --no-tty --disable-dirmngr --pinentry-mode loopback --passphrase '')
+create_key() {
+    "${gpg[@]}" --status-fd 1 "$@" | awk '$2 == "KEY_CREATED" { print $4; n++ } END { exit n != 1 }'
+}
+primary=$(create_key --quick-generate-key 'Fort APT test <test@example.invalid>' ed25519 cert 1d)
+signer=$(create_key --quick-add-key "$primary" ed25519 sign 1d)
+sign() {
+    "${gpg[@]}" --local-user "$signer!" --clearsign -o "$1/InRelease" "$1/Release"
+    "${gpg[@]}" --local-user "$signer!" --armor --detach-sign -o "$1/Release.gpg" "$1/Release"
+}
+# Simulate the day-60 renewal without waiting or changing the system clock.
+with_dates() {
+    local start=$1
+    sed -e "s/^Date: .*/Date: $(date -Ru -d "@$start")/" \
+        -e "s/^Valid-Until: .*/Valid-Until: $(date -Ru -d "@$((start + 90 * 86400))")/" "$2"
+}
+verify() {
+    local tree=$1
+    shift
+    bash scripts/verify-apt-promotion.sh "$tree" "$work/trusted.gpg" "$signer" "$tag" "$commit" "$channel" "$@"
+}
+now=$(date -u +%s)
+if [[ -n $tag ]]; then
+    "${gpg[@]}" --export "$primary" > "$work/trusted.gpg"
+    with_dates "$((now - 60 * 86400))" "$dist/Release" > "$work/initial"
+    mv "$work/initial" "$dist/Release"
+fi
+sign "$dist"
+# Both the public verifier and APT must reject a genuine but expired signature set.
+mkdir "$work/stale"
+with_dates "$((now - 91 * 86400))" "$dist/Release" > "$work/stale/Release"
+sign "$work/stale"
+cp "$work/stale/InRelease" "$repo/expired"
 {
     printf '%s\n' 'Types: deb' 'URIs: file:/repo' 'Suites: trixie' 'Components: main' 'Architectures: amd64' 'Signed-By:'
     "${gpg[@]}" --armor --export-options export-minimal --export | sed -e 's/^$/./' -e 's/^/  /'
 } > "$repo/fort-hamilton.sources"
 
 if [[ -n $tag ]]; then
-    # Keep the trusted key separate from the files a Pages build would restore.
-    "${gpg[@]}" --export > "$work/trusted.gpg"
+    verify "$dist" "$APT_DEB"
+    # Only these five files cross the handoff. Do not rebuild or recompress the indexes.
+    handoff=$work/metadata/$channel/dists/trixie
+    index=main/binary-amd64
+    mkdir -p "$handoff/$index"
+    cp "$dist/$index/Packages"{,.gz} "$handoff/$index/"
+    with_dates "$now" "$dist/Release" > "$handoff/Release"
+    sign "$handoff"
     gpgconf --homedir "$work/keys" --kill gpg-agent
     rm -rf -- "$work/keys" "$repo/pool"
+    asset=$(verify "$handoff")
+    echo 'APT promotion: signed 90-day metadata renewed on day 60 with unchanged indexes.'
 
-    gpgv --keyring "$work/trusted.gpg" "$dist/Release.gpg" "$dist/Release"
-    recorded_tag=$(sed -n 's/^X-Fort-Tag: //p' "$dist/Release")
-    recorded_commit=$(sed -n 's/^X-Fort-Commit: //p' "$dist/Release")
-    if [[ $recorded_tag != "$tag" || $recorded_commit != "$commit" ]]; then
-        echo 'Signed APT metadata does not identify the expected release.' >&2
-        exit 1
+    reject_handoff() {
+        local reason=$1
+        shift
+        if verify "$@" > "$work/check.log" 2>&1 || ! grep -Fq "$reason" "$work/check.log"; then
+            cat "$work/check.log" >&2
+            echo "Expected rejection: $reason" >&2
+            exit 1
+        fi
+    }
+    reject_handoff 'invalid or expired metadata window' "$work/stale"
+    signer=$primary reject_handoff 'signature verification failed' "$handoff"
+    if [[ $tag == *-rc.* ]]; then
+        channel=stable reject_handoff 'invalid channel' "$handoff"
+    else
+        other=testing
+        if [[ $channel == testing ]]; then other=stable; fi
+        channel=$other reject_handoff 'unexpected X-Fort-Channel' "$handoff"
     fi
+    # Each signature is genuine, but the old InRelease cannot accompany a renewal.
+    cp "$handoff/Release" "$handoff/Release.gpg" "$dist/"
+    reject_handoff 'InRelease and Release differ' "$dist"
+    rm -rf -- "$dist"
+    cp -R "$handoff" "$dist"
+    printf X >> "$dist/$index/Packages.gz"
+    reject_handoff 'index mismatch' "$dist"
+    cp "$handoff/$index/Packages.gz" "$dist/$index/"
+
     pool=$repo/pool/main/f/fort-hamilton
-    asset=${APT_DEB##*/}
-    gh release download "$recorded_tag" --repo SppamLite/fort-hamilton --dir "$pool" --pattern "$asset"
+    gh release download "$tag" --repo SppamLite/fort-hamilton --dir "$pool" --pattern "$asset"
+    verify "$dist" "$pool/$asset"
+    cp "$pool/$asset" "$work/changed.deb"
+    printf X | dd of="$work/changed.deb" bs=1 conv=notrunc status=none
+    reject_handoff 'package SHA256 mismatch' "$dist" "$work/changed.deb"
     cmp -- "$APT_DEB" "$pool/$asset"
-    echo "Reassembled $recorded_tag from signed metadata and the published package."
+    echo 'APT promotion: wrong signer, channel, mixed signatures, expiry, index and package substitutions rejected.'
+    echo "Reassembled $tag for $channel from signed metadata and the published package."
 fi
 
 # Use a fresh APT cache and a private copy of the test files for every case.

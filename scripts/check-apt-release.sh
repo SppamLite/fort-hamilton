@@ -7,6 +7,17 @@ if [[ ! $tag =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?$ ]]; then
     echo 'Set VERSION to a release tag such as v0.4.0-rc.2.' >&2
     exit 1
 fi
+channel=${CHANNEL-testing}
+case $channel in
+    testing) ;;
+    stable)
+        if [[ $tag == *-rc.* ]]; then
+            echo 'Release candidates cannot enter the stable channel.' >&2
+            exit 1
+        fi
+        ;;
+    *) echo 'Set CHANNEL to testing or stable.' >&2; exit 1 ;;
+esac
 if [[ -n ${APT_DEB:-} ]]; then
     echo 'Do not set APT_DEB for a release check. This test downloads the published package.' >&2
     exit 1
@@ -25,11 +36,14 @@ identity="https://github.com/$repo/.github/workflows/build-release.yml@refs/tags
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 
-asset=$(gh release view "$tag" --repo "$repo" --json isDraft,isImmutable,assets \
-    --jq 'select(.isImmutable and (.isDraft | not)) | .assets[].name | select(endswith(".deb"))')
+release=$(gh release view "$tag" --repo "$repo" --json isDraft,isImmutable,isPrerelease,assets \
+    --jq 'select(.isImmutable and (.isDraft | not)) | .isPrerelease, (.assets[].name | select(endswith(".deb")))')
 version=${tag#v}
-if [[ $asset != "fort-hamilton_${version/-/.}_amd64.deb" ]]; then
-    echo "Expected one matching Debian package on immutable release $tag." >&2
+asset=fort-hamilton_${version/-/.}_amd64.deb
+prerelease=false
+if [[ $tag == *-rc.* ]]; then prerelease=true; fi
+if [[ $release != "$prerelease"$'\n'"$asset" ]]; then
+    echo "Expected an immutable release matching $tag, its prerelease status and exactly one Debian package." >&2
     exit 1
 fi
 export APT_DEB="$work/$asset"
@@ -49,4 +63,4 @@ gh attestation verify "$APT_DEB" --bundle "$work/provenance.json" --repo "$repo"
     --deny-self-hosted-runners --cert-identity "$identity" --source-ref "refs/tags/$tag" \
     --source-digest "$commit" --predicate-type https://slsa.dev/provenance/v1
 
-bash scripts/check-apt-repo.sh "$image" "$tag" "$commit"
+bash scripts/check-apt-repo.sh "$image" "$tag" "$commit" "$channel"

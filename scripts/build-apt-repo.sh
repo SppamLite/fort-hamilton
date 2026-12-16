@@ -3,6 +3,11 @@ set -euo pipefail
 
 image=${1:?missing Debian image}
 out=${2:?missing output directory}
+channel=${3-testing}
+case $channel in
+    testing|stable) ;;
+    *) echo 'Expected testing or stable.' >&2; exit 1 ;;
+esac
 shopt -s nullglob
 if [[ -n ${APT_DEB:-} ]]; then
     packages=("$APT_DEB")
@@ -37,7 +42,7 @@ trap 'rm -rf -- "$stage"' EXIT
 pool=pool/main/f/fort-hamilton
 install -Dm644 -- "$deb" "$stage/$pool/$name"
 podman --remote=false run --rm -i --pull=missing -v "$(realpath "$stage"):/repo:Z" -w /repo \
-    "$image" bash -euo pipefail -s <<'BUILD'
+    "$image" bash -euo pipefail -s -- "$channel" <<'BUILD'
 export LC_ALL=C DEBIAN_FRONTEND=noninteractive
 deb=(pool/main/f/fort-hamilton/*.deb)
 if [[ $(dpkg-deb -f "${deb[0]}" Package) != fort-hamilton || $(dpkg-deb -f "${deb[0]}" Architecture) != amd64 ]]; then
@@ -52,7 +57,7 @@ apt-ftparchive packages pool > "$index/Packages"
 grep -qx 'Package: fort-hamilton' "$index/Packages"
 gzip -nk "$index/Packages"
 apt-ftparchive -o APT::FTPArchive::Release::Origin=Fort-Hamilton \
-    -o APT::FTPArchive::Release::Label=Fort-Hamilton-Testing \
+    -o "APT::FTPArchive::Release::Label=Fort-Hamilton-${1^}" \
     -o APT::FTPArchive::Release::Suite=trixie \
     -o APT::FTPArchive::Release::Codename=trixie \
     -o APT::FTPArchive::Release::Components=main \
