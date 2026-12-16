@@ -27,6 +27,16 @@ The [local promotion rehearsal](releases.md#rehearse-an-apt-release) stages thes
 
 The rehearsal does not commit metadata or deploy a site. Never send private keys to GitHub.
 
+## Local Pages rehearsal
+
+The [Pages test](releases.md#rehearse-pages-delivery) simulates the GitHub project path `/fort-hamilton/` on a local HTTP server. It stages one channel under `/fort-hamilton/apt/<channel>/`. The server exposes only these files:
+
+- `fort-hamilton-<channel>.sources` with the embedded public key and channel URL.
+- The five signed metadata and index files under `dists/trixie/`.
+- The verified `.deb` under `pool/main/f/fort-hamilton/`.
+
+The test verifies the staged metadata and package again before starting the server. The client receives the expected `.sources` digest separately from the HTTP response. This simulates an independent trust record. It does not establish a trusted channel for public users.
+
 ## Proposed signing policy
 
 Use a dedicated Ed25519 OpenPGP identity. Keep it separate from personal Git signing keys and application age identities. Before generating permanent keys, review the [key ceremony and recovery procedure](apt-key-ceremony.md) and complete the disposable offline rehearsal.

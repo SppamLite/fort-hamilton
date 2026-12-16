@@ -63,4 +63,4 @@ gh attestation verify "$APT_DEB" --bundle "$work/provenance.json" --repo "$repo"
     --deny-self-hosted-runners --cert-identity "$identity" --source-ref "refs/tags/$tag" \
     --source-digest "$commit" --predicate-type https://slsa.dev/provenance/v1
 
-bash scripts/check-apt-repo.sh "$image" "$tag" "$commit" "$channel"
+bash scripts/check-apt-repo.sh "$image" "$tag" "$commit" "$channel" "${2:-}"

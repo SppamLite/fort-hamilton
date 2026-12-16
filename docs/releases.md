@@ -79,7 +79,21 @@ make apt-promote-check VERSION=v0.4.0-rc.2 CHANNEL=testing
 4. The test removes the private keys and package pool. It verifies the [metadata handoff](apt-distribution.md#signed-metadata-in-git) and downloads the package again. The new download must match both the signed index and the original bytes.
 5. The test requires rejection of a wrong signer or channel, mismatched signed files, expired metadata, an altered index, and a substituted package. The offline Debian client tests then run against the reconstructed repository.
 
-All test files are temporary. This does not test GitHub Pages or HTTPS delivery to APT clients.
+All test files are temporary. To test delivery over local HTTP, run the [Pages rehearsal](#rehearse-pages-delivery).
+
+## Rehearse Pages delivery
+
+Use the [promotion tools and trusted tag](#rehearse-an-apt-release) above. Podman pulls the pinned BusyBox image if it is missing.
+
+```sh
+make apt-pages-check VERSION=v0.4.0-rc.2 CHANNEL=testing
+```
+
+This runs the promotion and offline APT checks plus an HTTP installation. The test stages the [public files](apt-distribution.md#local-pages-rehearsal) after removing the private key. A read-only BusyBox server and a fresh Debian 13 client share an isolated loopback network. The client has no mount of the repository. Neither container has external network access. The test publishes no host port.
+
+The client first rejects the `.sources` download with an incorrect SHA-256 digest. It then authenticates the download with the digest from outside the site. APT fetches the signed indexes and package over HTTP. The test compares the installed binary with the downloaded package, checks the version, and runs Fort without root.
+
+The test removes the site and containers on exit. It does not change the host APT configuration, deploy to GitHub Pages, or test public DNS or HTTPS.
 
 ## Repository settings
 

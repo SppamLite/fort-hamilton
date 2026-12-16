@@ -4,6 +4,7 @@ set -euo pipefail
 image=${1:?missing Debian image}
 tag=${2:-}
 channel=${4-testing}
+http_image=${5:-}
 export LC_ALL=C
 work=$(mktemp -d)
 cleanup() {
@@ -65,10 +66,18 @@ mkdir "$work/stale"
 with_dates "$((now - 91 * 86400))" "$dist/Release" > "$work/stale/Release"
 sign "$work/stale"
 cp "$work/stale/InRelease" "$repo/expired"
-{
-    printf '%s\n' 'Types: deb' 'URIs: file:/repo' 'Suites: trixie' 'Components: main' 'Architectures: amd64' 'Signed-By:'
+write_sources() {
+    printf '%s\n' 'Types: deb' "URIs: $1" 'Suites: trixie' 'Components: main' 'Architectures: amd64' 'Signed-By:'
     "${gpg[@]}" --armor --export-options export-minimal --export | sed -e 's/^$/./' -e 's/^/  /'
-} > "$repo/fort-hamilton.sources"
+}
+write_sources file:/repo > "$repo/fort-hamilton.sources"
+if [[ -n $http_image ]]; then
+    path=fort-hamilton/apt/$channel
+    source_name=fort-hamilton-$channel.sources
+    write_sources "http://127.0.0.1:8080/$path" > "$work/$source_name"
+    # Pin the complete bootstrap file before assembling the public tree.
+    source_hash=$(sha256sum < "$work/$source_name")
+fi
 
 if [[ -n $tag ]]; then
     verify "$dist" "$APT_DEB"
@@ -120,6 +129,19 @@ if [[ -n $tag ]]; then
     cmp -- "$APT_DEB" "$pool/$asset"
     echo 'APT promotion: wrong signer, channel, mixed signatures, expiry, index and package substitutions rejected.'
     echo "Reassembled $tag for $channel from signed metadata and the published package."
+
+    if [[ -n $http_image ]]; then
+        # Stage only public files. Never serve the work directory or the test fixtures.
+        site=$work/site/$path
+        for file in Release InRelease Release.gpg "$index/Packages"{,.gz}; do
+            install -Dm644 "$handoff/$file" "$site/dists/trixie/$file"
+        done
+        deb=$site/pool/main/f/fort-hamilton/$asset
+        install -Dm644 "$pool/$asset" "$deb"
+        install -m644 "$work/$source_name" "$site/$source_name"
+        verify "$site/dists/trixie" "$deb"
+        bash scripts/check-apt-pages.sh "$image" "$http_image" "$work/site" "$channel" "$tag" "${source_hash%% *}"
+    fi
 fi
 
 # Use a fresh APT cache and a private copy of the test files for every case.
