@@ -22,19 +22,31 @@ podman --remote=false run --detach --rm --pull=missing --cidfile "$work/server.c
     --network=none --http-proxy=false --timeout=120 --read-only --user 65534:65534 --cap-drop=all \
     -v "$site:/www:ro,Z" "$http_image" httpd -f -h /www -p 127.0.0.1:8080 >/dev/null
 
+# Check the project root and its assets against the source files, not the staged tree.
+homepage=$(sha256sum < docs/index.html)
+style=$(sha256sum < docs/fort.css)
+editor=$(sha256sum < docs/fort-editor.png)
 podman --remote=false run --rm -i --pull=never --http-proxy=false --network="container:$(cat "$work/server.cid")" \
-    "$image" bash -euo pipefail -s -- "$channel" "$tag" "$pin" <<'CLIENT'
+    "$image" bash -euo pipefail -s -- "$channel" "$tag" "$pin" \
+    "${homepage%% *}" "${style%% *}" "${editor%% *}" <<'CLIENT'
 export LC_ALL=C DEBIAN_FRONTEND=noninteractive
 channel=$1
 tag=$2
 pin=$3
 version=${tag#v}
 name=fort-hamilton-$channel.sources
-url=http://127.0.0.1:8080/fort-hamilton/apt/$channel/$name
+base=http://127.0.0.1:8080/fort-hamilton
+url=$base/apt/$channel/$name
 rm /etc/apt/sources.list.d/debian.sources
 
+get=(/usr/lib/apt/apt-helper -o Acquire::Retries=0 download-file)
+"${get[@]}" "$base/" /tmp/index.html "SHA256:$4"
+"${get[@]}" "$base/fort.css" /tmp/fort.css "SHA256:$5"
+"${get[@]}" "$base/fort-editor.png" /tmp/fort-editor.png "SHA256:$6"
+echo 'Pages: homepage, stylesheet and editor screenshot match the source files.'
+
 # Exercise the bootstrap trust check before giving APT any source from the server.
-fetch=(/usr/lib/apt/apt-helper -o Acquire::Retries=0 download-file "$url")
+fetch=("${get[@]}" "$url")
 if "${fetch[@]}" /tmp/wrong "SHA256:$(printf '%064d' 0)" >/tmp/wrong.log 2>&1 ||
     ! grep -Fq 'Hash Sum mismatch' /tmp/wrong.log; then
     cat /tmp/wrong.log >&2

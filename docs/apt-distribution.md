@@ -29,7 +29,7 @@ The rehearsal does not commit metadata or deploy a site. Never send private keys
 
 ## Local Pages rehearsal
 
-The [Pages test](releases.md#rehearse-pages-delivery) simulates the GitHub project path `/fort-hamilton/` on a local HTTP server. It stages one channel under `/fort-hamilton/apt/<channel>/`. The server exposes only these files:
+The [Pages test](releases.md#rehearse-pages-delivery) simulates the GitHub project path `/fort-hamilton/` on a local HTTP server. It serves only `index.html`, `fort.css`, and `fort-editor.png` from `docs/` at the project root. It stages one channel under `/fort-hamilton/apt/<channel>/` with these files:
 
 - `fort-hamilton-<channel>.sources` with the embedded public key and channel URL.
 - The five signed metadata and index files under `dists/trixie/`.

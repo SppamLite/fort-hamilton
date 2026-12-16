@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Fort Hamilton · Local terminal editor for application secrets</title>
+  <meta name="description" content="Download and verify Fort Hamilton for Linux amd64. Edit application secrets locally in your terminal and save them as age-encrypted SOPS JSON.">
+  <link rel="stylesheet" href="fort.css">
+</head>
+<body>
+  <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="external" viewBox="0 0 16 16"><path d="M3 13 13 3M4 3h9v9"/></symbol>
+    <symbol id="download" viewBox="0 0 16 16"><path d="M8 1v10M3 6l5 5 5-5M1 14h14"/></symbol>
+  </svg>
+  <header>
+    <h1>
+      <svg class="mark" viewBox="0 0 78 48" aria-hidden="true">
+        <path d="M0 0h36v12H14v6h19v12H14v18H0zM40 0h14v18h10V0h14v48H64V30H54v18H40z"/>
+      </svg>
+      Fort Hamilton
+    </h1>
+    <nav aria-label="Project">
+      <a href="#documentation">Documentation</a>
+      <a href="https://github.com/SppamLite/fort-hamilton">GitHub <svg aria-hidden="true"><use href="#external"/></svg></a>
+    </nav>
+  </header>
+
+  <main>
+    <div class="row intro">
+      <p class="motto">Your secrets. <span>Your machine.</span></p>
+      <p>Fort is a local terminal editor for application secrets. Edit the same keys and values as in a <code>.env</code> file. Fort saves them as SOPS JSON encrypted with age.</p>
+    </div>
+
+    <section id="installation" class="row" aria-labelledby="install-title">
+      <div class="rail">
+        <h2 id="install-title">Installation</h2>
+        <div class="release">
+          <a href="https://github.com/SppamLite/fort-hamilton/releases/tag/v0.4.0-rc.2">v0.4.0-rc.2 <svg aria-hidden="true"><use href="#external"/></svg></a>
+          <span class="status">Release candidate</span>
+        </div>
+      </div>
+      <div>
+        <h3>Linux / amd64 <span>(x86_64)</span></h3>
+        <ul class="files" aria-label="Release downloads">
+          <li><a href="https://github.com/SppamLite/fort-hamilton/releases/download/v0.4.0-rc.2/fort-hamilton_0.4.0.rc.2_amd64.deb">
+            <strong>Debian</strong><code>fort-hamilton_0.4.0.rc.2_amd64.deb</code><span>30.2 MB</span><svg aria-label="Download" role="img"><use href="#download"/></svg>
+          </a></li>
+          <li><a href="https://github.com/SppamLite/fort-hamilton/releases/download/v0.4.0-rc.2/fort-linux-amd64.tar.gz">
+            <strong>Portable</strong><code>fort-linux-amd64.tar.gz</code><span>30.2 MB</span><svg aria-label="Download" role="img"><use href="#download"/></svg>
+          </a></li>
+          <li><a href="https://github.com/SppamLite/fort-hamilton/releases/download/v0.4.0-rc.2/fort-hamilton-0.4.0.rc.2-1.x86_64.rpm">
+            <strong>Fedora</strong><code>fort-hamilton-0.4.0.rc.2-1.x86_64.rpm</code><span>30.7 MB</span><svg aria-label="Download" role="img"><use href="#download"/></svg>
+          </a></li>
+        </ul>
+        <p class="note">Use the portable archive to install without root. Also choose it if you use Debian’s <code>fort-validator</code>. Both packages install <code>/usr/bin/fort</code>.</p>
+        <details>
+          <summary>Verify and install on Debian</summary>
+          <p>Download the Debian file above into an empty directory. With a current <a href="https://cli.github.com/">GitHub CLI</a>, sign in using <code>gh auth login</code>. In that directory, run the following in Bash:</p>
+          <pre><code>repo=SppamLite/fort-hamilton
+tag=v0.4.0-rc.2
+deb=./fort-hamilton_0.4.0.rc.2_amd64.deb
+
+gh release verify-asset "$tag" "$deb" -R "$repo" &amp;&amp;
+gh attestation verify "$deb" -R "$repo" \
+  --deny-self-hosted-runners \
+  --signer-workflow "$repo/.github/workflows/build-release.yml" \
+  --source-ref "refs/tags/$tag" &amp;&amp;
+sudo apt install "$deb"</code></pre>
+          <p>If either check fails, stop. After installation, run <code>fort --version</code>. This installs a local package without adding an APT repository.</p>
+        </details>
+        <div class="alternatives">
+          <a href="https://github.com/SppamLite/fort-hamilton#linux-release-download">Archive and RPM instructions</a>
+          <a href="https://github.com/SppamLite/fort-hamilton/blob/master/docs/releases.md#verify-the-signed-checksum">Verify with Cosign</a>
+        </div>
+      </div>
+    </section>
+
+    <section class="row" aria-labelledby="editor-title">
+      <div class="rail">
+        <h2 id="editor-title">Secrets editor</h2>
+        <p class="note">Run <code>fort</code> in your project directory. You don’t need Podman to edit secrets.</p>
+      </div>
+      <figure>
+        <a href="fort-editor.png"><img src="fort-editor.png" width="880" height="391" alt="Open full-size Fort editor screenshot: three example keys with hidden values, DB_PASSWORD selected, encrypted file saved."></a>
+      </figure>
+    </section>
+
+    <section id="documentation" class="row" aria-labelledby="docs-title">
+      <h2 id="docs-title">Documentation</h2>
+      <ul class="guides">
+        <li><a href="https://github.com/SppamLite/fort-hamilton#the-tui">Terminal controls <svg aria-hidden="true"><use href="#external"/></svg></a></li>
+        <li><a href="https://github.com/SppamLite/fort-hamilton#create-an-encrypted-file">Create an encrypted file <svg aria-hidden="true"><use href="#external"/></svg></a></li>
+        <li><a href="https://github.com/SppamLite/fort-hamilton#recovery-keys">Recovery keys <svg aria-hidden="true"><use href="#external"/></svg></a></li>
+        <li><a href="https://github.com/SppamLite/fort-hamilton#launch-with-fort-up">Launch services with Podman <svg aria-hidden="true"><use href="#external"/></svg></a></li>
+      </ul>
+    </section>
+  </main>
+  <footer>
+    <a href="https://github.com/SppamLite/fort-hamilton/releases">All releases</a>
+    <a href="https://github.com/SppamLite/fort-hamilton/issues">Report an issue</a>
+  </footer>
+</body>
+</html>

@@ -132,6 +132,7 @@ if [[ -n $tag ]]; then
 
     if [[ -n $http_image ]]; then
         # Stage only public files. Never serve the work directory or the test fixtures.
+        install -Dm644 -t "$work/site/fort-hamilton" docs/index.html docs/fort.css docs/fort-editor.png
         site=$work/site/$path
         for file in Release InRelease Release.gpg "$index/Packages"{,.gz}; do
             install -Dm644 "$handoff/$file" "$site/dists/trixie/$file"

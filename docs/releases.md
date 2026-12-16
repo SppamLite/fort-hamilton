@@ -83,7 +83,9 @@ All test files are temporary. To test delivery over local HTTP, run the [Pages r
 
 ## Rehearse Pages delivery
 
-Use the [promotion tools and trusted tag](#rehearse-an-apt-release) above. Podman pulls the pinned BusyBox image if it is missing.
+For a local preview, open [index.html](index.html) in a browser. No build or server is required. The homepage links to a specific GitHub release, not the test repository. When you feature a new release, update its status, tag, asset links, filenames, sizes, and verification commands together.
+
+For the full delivery test, use the [promotion tools and trusted tag](#rehearse-an-apt-release) above. Podman pulls the pinned BusyBox image if it is missing.
 
 ```sh
 make apt-pages-check VERSION=v0.4.0-rc.2 CHANNEL=testing
@@ -91,7 +93,7 @@ make apt-pages-check VERSION=v0.4.0-rc.2 CHANNEL=testing
 
 This runs the promotion and offline APT checks plus an HTTP installation. The test stages the [public files](apt-distribution.md#local-pages-rehearsal) after removing the private key. A read-only BusyBox server and a fresh Debian 13 client share an isolated loopback network. The client has no mount of the repository. Neither container has external network access. The test publishes no host port.
 
-The client first rejects the `.sources` download with an incorrect SHA-256 digest. It then authenticates the download with the digest from outside the site. APT fetches the signed indexes and package over HTTP. The test compares the installed binary with the downloaded package, checks the version, and runs Fort without root.
+The client compares the served homepage, stylesheet, and screenshot with the original files by SHA-256. It rejects the `.sources` download with an incorrect SHA-256 digest. It then authenticates the download with the digest from outside the site. APT fetches the signed indexes and package over HTTP. The test compares the installed binary with the downloaded package, checks the version, and runs Fort without root.
 
 The test removes the site and containers on exit. It does not change the host APT configuration, deploy to GitHub Pages, or test public DNS or HTTPS.
 

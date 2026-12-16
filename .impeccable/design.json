@@ -1,0 +1,206 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-16T02:27:03Z",
+  "title": "Design System: Fort Hamilton",
+  "extensions": {
+    "colorMeta": {
+      "paper": {
+        "role": "neutral",
+        "displayName": "Paper",
+        "canonical": "#f9f9f6",
+        "tonalRamp": [
+          "oklch(15% 0.0007 106.5)",
+          "oklch(26% 0.0014 106.5)",
+          "oklch(38% 0.0021 106.5)",
+          "oklch(49% 0.0029 106.5)",
+          "oklch(61% 0.0036 106.5)",
+          "oklch(72% 0.0040 106.5)",
+          "oklch(84% 0.0021 106.5)",
+          "oklch(95% 0.0006 106.5)"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Ink",
+        "canonical": "#181916",
+        "tonalRamp": [
+          "oklch(15% 0.0011 122.0)",
+          "oklch(26% 0.0022 122.0)",
+          "oklch(38% 0.0032 122.0)",
+          "oklch(49% 0.0044 122.0)",
+          "oklch(61% 0.0055 122.0)",
+          "oklch(72% 0.0060 122.0)",
+          "oklch(84% 0.0032 122.0)",
+          "oklch(95% 0.0009 122.0)"
+        ]
+      },
+      "muted": {
+        "role": "neutral",
+        "displayName": "Muted ink",
+        "canonical": "#555752",
+        "tonalRamp": [
+          "oklch(15% 0.0015 124.6)",
+          "oklch(26% 0.0030 124.6)",
+          "oklch(38% 0.0045 124.6)",
+          "oklch(49% 0.0061 124.6)",
+          "oklch(61% 0.0077 124.6)",
+          "oklch(72% 0.0084 124.6)",
+          "oklch(84% 0.0044 124.6)",
+          "oklch(95% 0.0013 124.6)"
+        ]
+      },
+      "rule": {
+        "role": "neutral",
+        "displayName": "Row rule",
+        "canonical": "#c1c3bb",
+        "tonalRamp": [
+          "oklch(15% 0.0020 118.1)",
+          "oklch(26% 0.0040 118.1)",
+          "oklch(38% 0.0061 118.1)",
+          "oklch(49% 0.0082 118.1)",
+          "oklch(61% 0.0103 118.1)",
+          "oklch(72% 0.0112 118.1)",
+          "oklch(84% 0.0060 118.1)",
+          "oklch(95% 0.0017 118.1)"
+        ]
+      },
+      "signal": {
+        "role": "primary",
+        "displayName": "Signal orange",
+        "canonical": "#ff601b",
+        "tonalRamp": [
+          "oklch(15% 0.0372 39.8)",
+          "oklch(26% 0.0743 39.8)",
+          "oklch(38% 0.1115 39.8)",
+          "oklch(49% 0.1507 39.8)",
+          "oklch(61% 0.1900 39.8)",
+          "oklch(72% 0.2065 39.8)",
+          "oklch(84% 0.1094 39.8)",
+          "oklch(95% 0.0310 39.8)"
+        ]
+      },
+      "wash": {
+        "role": "neutral",
+        "displayName": "Wash",
+        "canonical": "#eaece5",
+        "tonalRamp": [
+          "oklch(15% 0.0017 119.6)",
+          "oklch(26% 0.0034 119.6)",
+          "oklch(38% 0.0052 119.6)",
+          "oklch(49% 0.0070 119.6)",
+          "oklch(61% 0.0088 119.6)",
+          "oklch(72% 0.0095 119.6)",
+          "oklch(84% 0.0051 119.6)",
+          "oklch(95% 0.0014 119.6)"
+        ]
+      },
+      "selection": {
+        "role": "neutral",
+        "displayName": "Selection peach",
+        "canonical": "#ffb28e",
+        "tonalRamp": [
+          "oklch(15% 0.0185 45.9)",
+          "oklch(26% 0.0370 45.9)",
+          "oklch(38% 0.0554 45.9)",
+          "oklch(49% 0.0750 45.9)",
+          "oklch(61% 0.0945 45.9)",
+          "oklch(72% 0.1027 45.9)",
+          "oklch(84% 0.0544 45.9)",
+          "oklch(95% 0.0154 45.9)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "section": {
+        "displayName": "Section",
+        "purpose": "Motto and section headings."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Prose and guide links."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Navigation, notes, file metadata and commands."
+      }
+    },
+    "breakpoints": [
+      {
+        "name": "max-file-line",
+        "value": "56rem"
+      },
+      {
+        "name": "max-single-column",
+        "value": "44rem"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Project links",
+      "kind": "nav",
+      "refersTo": "project-nav",
+      "description": "Documentation and repository links in the masthead.",
+      "html": "<div class=\"ds-sheet\"><nav aria-label=\"Project\">\n<a href=\"#documentation\">Documentation</a>\n<a href=\"https://github.com/SppamLite/fort-hamilton\">GitHub <svg aria-hidden=\"true\" viewBox=\"0 0 16 16\"><path d=\"M3 13 13 3M4 3h9v9\"></path></svg></a>\n</nav></div>",
+      "css": ".ds-sheet{background:var(--paper,#f9f9f6);color:var(--ink,#181916);font:100%/1.48 \"SFMono-Regular\", Consolas, \"Liberation Mono\", monospace;font-variant-numeric:tabular-nums;}::selection{color: var(--ink,#181916); background: #ffb28e;}a{color: inherit; text-underline-offset: .22em; text-decoration-thickness: 1px;}a:hover{text-decoration-thickness: 2px; text-decoration-color: var(--signal,#ff601b);}:focus-visible{outline: 2px solid var(--ink,#181916); outline-offset: 3px;}a svg{width: 1em; height: 1em; stroke: currentColor; stroke-width: 1.8; fill: none; vertical-align: -.14em;}nav{display: flex; align-items: center;}nav{font-size: .875rem; gap: .75rem 2rem; flex-wrap: wrap;}@media (max-width: 44rem) {nav{justify-content: space-between;}}"
+    },
+    {
+      "name": "Release status",
+      "kind": "custom",
+      "refersTo": "release-status",
+      "description": "Version link and explicit candidate status.",
+      "html": "<div class=\"ds-sheet\"><div class=\"ds-release\">\n<a href=\"https://github.com/SppamLite/fort-hamilton/releases/tag/v0.4.0-rc.2\">v0.4.0-rc.2 <svg aria-hidden=\"true\" viewBox=\"0 0 16 16\"><path d=\"M3 13 13 3M4 3h9v9\"></path></svg></a>\n<span class=\"ds-status\">Release candidate</span>\n</div></div>",
+      "css": ".ds-sheet{background:var(--paper,#f9f9f6);color:var(--ink,#181916);font:100%/1.48 \"SFMono-Regular\", Consolas, \"Liberation Mono\", monospace;font-variant-numeric:tabular-nums;}::selection{color: var(--ink,#181916); background: #ffb28e;}a{color: inherit; text-underline-offset: .22em; text-decoration-thickness: 1px;}a:hover{text-decoration-thickness: 2px; text-decoration-color: var(--signal,#ff601b);}:focus-visible{outline: 2px solid var(--ink,#181916); outline-offset: 3px;}a svg{width: 1em; height: 1em; stroke: currentColor; stroke-width: 1.8; fill: none; vertical-align: -.14em;}.ds-release{display: grid; gap: .35rem; justify-items: start; margin-top: 1.65rem;}.ds-status{display: flex; align-items: center; gap: .5rem; font-size: .875rem;}.ds-status::before{content: \"\"; width: .8em; height: .8em; background: var(--signal,#ff601b);}@media (max-width: 56rem) {.ds-status{font-size: .8125rem;}}@media (max-width: 44rem) {.ds-release{margin-top: .85rem; display: flex; gap: .5rem 1rem; justify-content: space-between; flex-wrap: wrap;}}"
+    },
+    {
+      "name": "Release downloads",
+      "kind": "custom",
+      "refersTo": "download-row",
+      "description": "Full-row package links with filename, size and download arrow.",
+      "html": "<div class=\"ds-sheet\"><ul aria-label=\"Release downloads\" class=\"ds-files\">\n<li><a href=\"https://github.com/SppamLite/fort-hamilton/releases/download/v0.4.0-rc.2/fort-hamilton_0.4.0.rc.2_amd64.deb\">\n<strong>Debian</strong><code>fort-hamilton_0.4.0.rc.2_amd64.deb</code><span>30.2 MB</span><svg aria-label=\"Download\" role=\"img\" viewBox=\"0 0 16 16\"><path d=\"M8 1v10M3 6l5 5 5-5M1 14h14\"></path></svg>\n</a></li>\n<li><a href=\"https://github.com/SppamLite/fort-hamilton/releases/download/v0.4.0-rc.2/fort-linux-amd64.tar.gz\">\n<strong>Portable</strong><code>fort-linux-amd64.tar.gz</code><span>30.2 MB</span><svg aria-label=\"Download\" role=\"img\" viewBox=\"0 0 16 16\"><path d=\"M8 1v10M3 6l5 5 5-5M1 14h14\"></path></svg>\n</a></li>\n<li><a href=\"https://github.com/SppamLite/fort-hamilton/releases/download/v0.4.0-rc.2/fort-hamilton-0.4.0.rc.2-1.x86_64.rpm\">\n<strong>Fedora</strong><code>fort-hamilton-0.4.0.rc.2-1.x86_64.rpm</code><span>30.7 MB</span><svg aria-label=\"Download\" role=\"img\" viewBox=\"0 0 16 16\"><path d=\"M8 1v10M3 6l5 5 5-5M1 14h14\"></path></svg>\n</a></li>\n</ul></div>",
+      "css": ".ds-sheet{background:var(--paper,#f9f9f6);color:var(--ink,#181916);font:100%/1.48 \"SFMono-Regular\", Consolas, \"Liberation Mono\", monospace;font-variant-numeric:tabular-nums;}ul{margin: 0;}ul{padding: 0; list-style: none;}code{font: inherit;}::selection{color: var(--ink,#181916); background: #ffb28e;}a{color: inherit; text-underline-offset: .22em; text-decoration-thickness: 1px;}a:hover{text-decoration-thickness: 2px; text-decoration-color: var(--signal,#ff601b);}:focus-visible{outline: 2px solid var(--ink,#181916); outline-offset: 3px;}a svg{width: 1em; height: 1em; stroke: currentColor; stroke-width: 1.8; fill: none; vertical-align: -.14em;}.ds-files{border-block: 1px solid;}.ds-files li + li{border-top: 1px solid var(--rule,#c1c3bb);}.ds-files li a{font-weight: bold; text-decoration: none; padding-block: .8rem;}.ds-files li a:hover{background: var(--wash,#eaece5);}.ds-files li a:active{background: var(--signal,#ff601b);}.ds-files a{display: grid; align-items: center; grid-template-columns: 6rem 1fr auto 1.2rem; gap: 1rem;}.ds-files span,.ds-files code{color: var(--muted,#555752); font-weight: normal; font-size: .875rem;}.ds-files a:active span{color: var(--ink,#181916);}.ds-files code{overflow-wrap: anywhere; color: var(--ink,#181916);}.ds-files span{white-space: nowrap;}.ds-files svg{width: 1.1rem; height: 1.1rem;}.ds-files a:hover code{text-decoration: underline; text-underline-offset: .2em;}@media (max-width: 56rem) {.ds-files a{grid-template-columns: 1fr auto 1.2rem; row-gap: .2rem;}.ds-files code{grid-row: 2; grid-column: 1 / -1;}}@media (max-width: 44rem) {.ds-files code{font-size: .8125rem;}}"
+    },
+    {
+      "name": "Debian verification",
+      "kind": "custom",
+      "refersTo": "verification",
+      "description": "Native disclosure with verification and installation commands.",
+      "html": "<div class=\"ds-sheet\"><details>\n<summary>Verify and install on Debian</summary>\n<p>Download the Debian file above into an empty directory. With a current <a href=\"https://cli.github.com/\">GitHub CLI</a>, sign in using <code>gh auth login</code>. In that directory, run the following in Bash:</p>\n<pre><code>repo=SppamLite/fort-hamilton\ntag=v0.4.0-rc.2\ndeb=./fort-hamilton_0.4.0.rc.2_amd64.deb\n\ngh release verify-asset \"$tag\" \"$deb\" -R \"$repo\" &amp;&amp;\ngh attestation verify \"$deb\" -R \"$repo\" \\\n  --deny-self-hosted-runners \\\n  --signer-workflow \"$repo/.github/workflows/build-release.yml\" \\\n  --source-ref \"refs/tags/$tag\" &amp;&amp;\nsudo apt install \"$deb\"</code></pre>\n<p>If either check fails, stop. After installation, run <code>fort --version</code>. This installs a local package without adding an APT repository.</p>\n</details></div>",
+      "css": ".ds-sheet{background:var(--paper,#f9f9f6);color:var(--ink,#181916);font:100%/1.48 \"SFMono-Regular\", Consolas, \"Liberation Mono\", monospace;font-variant-numeric:tabular-nums;}p{margin: 0;}code,pre{font: inherit;}::selection{color: var(--ink,#181916); background: #ffb28e;}a{color: inherit; text-underline-offset: .22em; text-decoration-thickness: 1px;}a:hover,summary:hover{text-decoration-thickness: 2px; text-decoration-color: var(--signal,#ff601b);}:focus-visible{outline: 2px solid var(--ink,#181916); outline-offset: 3px;}a svg{width: 1em; height: 1em; stroke: currentColor; stroke-width: 1.8; fill: none; vertical-align: -.14em;}summary{font-weight: bold; text-decoration: none; padding-block: .8rem;}summary:hover{background: var(--wash,#eaece5);}summary:active{background: var(--signal,#ff601b);}details{border-block: 1px solid;}summary{display: flex; align-items: center; justify-content: space-between; gap: 1rem;}summary{cursor: pointer; list-style: none;}summary::-webkit-details-marker{display: none;}summary::after{content: \"\"; flex: none; width: 1rem; height: 1rem; background: linear-gradient(currentColor 0 0) center/100% 2px no-repeat, linear-gradient(currentColor 0 0) center/2px 100% no-repeat;}details[open] summary::after{background-size: 100% 2px, 2px 0;}details p{padding: .5rem 0 1rem; font-size: .9375rem;}pre{background: var(--wash,#eaece5); font-size: .875rem; padding: 1rem; margin: 0 0 .75rem; white-space: pre-wrap; overflow-wrap: anywhere;}"
+    },
+    {
+      "name": "Documentation links",
+      "kind": "nav",
+      "refersTo": "guide-row",
+      "description": "Task links with right-aligned external arrows.",
+      "html": "<div class=\"ds-sheet\"><ul class=\"ds-guides\">\n<li><a href=\"https://github.com/SppamLite/fort-hamilton#the-tui\">Terminal controls <svg aria-hidden=\"true\" viewBox=\"0 0 16 16\"><path d=\"M3 13 13 3M4 3h9v9\"></path></svg></a></li>\n<li><a href=\"https://github.com/SppamLite/fort-hamilton#create-an-encrypted-file\">Create an encrypted file <svg aria-hidden=\"true\" viewBox=\"0 0 16 16\"><path d=\"M3 13 13 3M4 3h9v9\"></path></svg></a></li>\n<li><a href=\"https://github.com/SppamLite/fort-hamilton#recovery-keys\">Recovery keys <svg aria-hidden=\"true\" viewBox=\"0 0 16 16\"><path d=\"M3 13 13 3M4 3h9v9\"></path></svg></a></li>\n<li><a href=\"https://github.com/SppamLite/fort-hamilton#launch-with-fort-up\">Launch services with Podman <svg aria-hidden=\"true\" viewBox=\"0 0 16 16\"><path d=\"M3 13 13 3M4 3h9v9\"></path></svg></a></li>\n</ul></div>",
+      "css": ".ds-sheet{background:var(--paper,#f9f9f6);color:var(--ink,#181916);font:100%/1.48 \"SFMono-Regular\", Consolas, \"Liberation Mono\", monospace;font-variant-numeric:tabular-nums;}ul{margin: 0;}ul{padding: 0; list-style: none;}::selection{color: var(--ink,#181916); background: #ffb28e;}a{color: inherit; text-underline-offset: .22em; text-decoration-thickness: 1px;}a:hover{text-decoration-thickness: 2px; text-decoration-color: var(--signal,#ff601b);}:focus-visible{outline: 2px solid var(--ink,#181916); outline-offset: 3px;}a svg{width: 1em; height: 1em; stroke: currentColor; stroke-width: 1.8; fill: none; vertical-align: -.14em;}.ds-guides li + li{border-top: 1px solid var(--rule,#c1c3bb);}.ds-guides li a{font-weight: bold; text-decoration: none; padding-block: .8rem;}.ds-guides li a:hover{background: var(--wash,#eaece5);}.ds-guides li a:active{background: var(--signal,#ff601b);}.ds-guides a{display: flex; align-items: center; justify-content: space-between; gap: 1rem;}.ds-guides a{font-weight: normal;}.ds-guides li:first-child a{padding-top: 0;}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Installation Sheet",
+    "overview": "The US Graphics brief puts installation first. The FH masthead leads to a short introduction and the files.\n\nVerification opens in place before the editor capture and guides.",
+    "keyCharacteristics": [
+      "Debian first, with sizes aligned.",
+      "One mono face and square edges."
+    ],
+    "rules": [
+      {
+        "name": "The Signal Rule",
+        "body": "Orange marks the candidate square, hovered underlines and pressed rows.",
+        "section": "colors"
+      },
+      {
+        "name": "The Filename Rule",
+        "body": "At 56rem and below, move filenames under the package, size and arrow.",
+        "section": "typography"
+      }
+    ],
+    "dos": [
+      "Do show verification before installation and link the real editor capture to full size."
+    ],
+    "donts": [
+      "Don't truncate filenames or rely on color alone for status."
+    ]
+  }
+}
