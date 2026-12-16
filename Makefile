@@ -9,7 +9,7 @@ APT_IMAGE := docker.io/library/debian@sha256:ab3b3c8c5159eebfca4376430132d53c4d4
 VERSION ?= development
 PATCHED_SOPS = sh scripts/with-patched-sops.sh "$(GO)"
 
-.PHONY: build release-snapshot release-build apt-repo apt-check apt-check-release test test-example test-interop test-compose-argv test-fort-up test-sops-patch vet verify install-lint lint fmt check check-test-env vuln clean
+.PHONY: build release-snapshot release-build apt-repo apt-check apt-check-keys apt-check-release test test-example test-interop test-compose-argv test-fort-up test-sops-patch vet verify install-lint lint fmt check check-test-env vuln clean
 
 build:
 	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 $(PATCHED_SOPS) "$(GO)" build -mod=readonly -trimpath -ldflags "-X main.version=$(VERSION)" -o fort ./cmd/fort
@@ -40,6 +40,9 @@ apt-repo:
 
 apt-check:
 	bash scripts/check-apt-repo.sh "$(APT_IMAGE)"
+
+apt-check-keys:
+	bash scripts/check-apt-keys.sh
 
 apt-check-release: export VERSION := $(VERSION)
 apt-check-release:

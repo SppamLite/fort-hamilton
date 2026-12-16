@@ -4,6 +4,20 @@ Draft for review. Run the disposable rehearsal only. Do not create a permanent k
 
 Assume that the workstation, GitHub, Pages, and the Fort repository are all unavailable. Recovery must work from a clean offline computer, physical records, and removable media. Print this procedure before the rehearsal. Do not put any required secret, instruction, or tool behind Fort, SOPS, age, or a network login.
 
+## Run the disposable software rehearsal
+
+On Linux, use Bash, GnuPG 2.4 (including `gpg-agent`, `gpgconf`, and `gpg-connect-agent`), GNU coreutils, `awk`, `grep`, `sed`, and `cmp`. From the project root, run:
+
+```sh
+make apt-check-keys
+```
+
+Alternatively, copy [the standalone test](../scripts/check-apt-keys.sh) into an empty directory and run `bash check-apt-keys.sh` there. It needs no network, Fort installation, package, or personal keyring. It takes no arguments. It generates one-day test keys and random passphrases in isolation. Never adapt its unattended passphrase handling for permanent keys.
+
+Expect four results: cold restore, signing and tamper rejection, subkey replacement, and emergency primary revocation. The test deletes the original GnuPG directory before restoring the encrypted backup. It compares the public export and both fingerprints with values from before the simulated loss. It removes its temporary files on exit.
+
+This test uses separate directories on one machine. It cannot test physical media, independent custody, or manual passphrase entry. Complete the offline procedure below with disposable keys before approving a permanent ceremony.
+
 ## Decisions before permanent key generation
 
 | Decision | Proposal |
