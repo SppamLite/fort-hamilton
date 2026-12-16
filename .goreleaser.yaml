@@ -22,13 +22,18 @@ builds:
     hooks:
       post:
         - 'sh scripts/check-snapshot.sh "{{ .Path }}" "v{{ .Version }}"'
+        - 'python3 scripts/release-notices.py "{{ .Path }}"'
 
 archives:
   - formats: [tar.gz]
     # Keep the published archive URL stable for existing install and recovery guides.
     name_template: '{{ if .IsSnapshot }}{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}{{ else }}fort-linux-amd64{{ end }}'
-    # An empty list enables GoReleaser's default README and license globs.
-    files: ['.goreleaser-no-extra-files-*']
+    files:
+      - LICENSE
+      - src: dist/licenses/THIRD-PARTY-NOTICES.txt
+        strip_parent: true
+      - src: dist/licenses/MPL-SOURCES.zip
+        strip_parent: true
 
 nfpms:
   - package_name: fort-hamilton
@@ -40,6 +45,19 @@ nfpms:
     description: Local terminal editor for SOPS secrets and launcher for rootless Podman applications
     bindir: /usr/bin
     section: utils
+    license: MIT AND Apache-2.0 AND BSD-2-Clause AND BSD-3-Clause AND MPL-2.0
+    contents:
+      - src: dist/licenses/MPL-SOURCES.zip
+        dst: /usr/share/doc/fort-hamilton/MPL-SOURCES.zip
+      - src: dist/licenses/copyright
+        dst: /usr/share/doc/fort-hamilton/copyright
+        packager: deb
+      - src: LICENSE
+        dst: /usr/share/licenses/fort-hamilton/LICENSE
+        packager: rpm
+      - src: dist/licenses/THIRD-PARTY-NOTICES.txt
+        dst: /usr/share/licenses/fort-hamilton/THIRD-PARTY-NOTICES.txt
+        packager: rpm
     overrides:
       deb:
         # Both packages install /usr/bin/fort. Never replace the validator's files.

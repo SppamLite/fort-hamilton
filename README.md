@@ -51,6 +51,8 @@ esac
 
 Run `command -v fort` and `fort --version`. Make sure that you run the version you installed. A previous copy in `$HOME/.local/bin` can take precedence over `/usr/bin/fort`. Native packages from GitHub do not add an APT or DNF repository.
 
+[Cloudsmith](https://cloudsmith.com) provides free open-source package hosting for Fort Hamilton. Repository installation is not yet available. Use the verified GitHub downloads above for now.
+
 ### Build from source
 
 Use a Linux `amd64` machine with Go 1.27.4 or newer, Make, and Git. Fort includes age and SOPS. You do not need to install `age`, `sops`, or Podman to edit secrets.
@@ -249,9 +251,11 @@ Read these documents for more detail on Compose secrets, releases, architecture,
 - [Compose secrets guide](docs/compose-secrets.md): Opt-in syntax, runtime secret ownership, and cleanup.
 - [Open work](docs/roadmap.md): Tasks that are not yet implemented.
 - [Release process](docs/releases.md): How version tags build and publish downloads.
-- [APT distribution plan](docs/apt-distribution.md): Proposed GitHub Pages hosting, local signing, and key recovery.
+- [APT distribution plan](docs/apt-distribution.md): Cloudsmith rollout and the self-hosted fallback.
 - [Product decisions](docs/product-brief.md): Design choices and tradeoffs.
 
 ## License
 
 Fort Hamilton's own code is licensed under the [MIT License](LICENSE). Third-party code retains its original licenses. The [modified SOPS files](#the-sops-patch) remain under the [Mozilla Public License 2.0](https://github.com/getsops/sops/blob/v3.13.3/LICENSE).
+
+New [release builds](docs/releases.md#licenses-and-source) include license notices and `MPL-SOURCES.zip` with the MPL-covered source used to build Fort. Find the ZIP in the portable archive or under `/usr/share/doc/fort-hamilton/` after installing a native package. Older downloads through `v0.4.0-rc.2` predate this bundle.

@@ -1,6 +1,6 @@
 # Fort Hamilton APT key ceremony and recovery
 
-Draft for review. Run the disposable rehearsal only. Do not create a permanent key or publish any output.
+Self-hosted fallback only. [Cloudsmith](apt-distribution.md) manages its own repository keys. Run the disposable rehearsal only. Do not create a permanent key or publish any output.
 
 Assume that the workstation, GitHub, Pages, and the Fort repository are all unavailable. Recovery must work from a clean offline computer, physical records, and removable media. Print this procedure before the rehearsal. Do not put any required secret, instruction, or tool behind Fort, SOPS, age, or a network login.
 

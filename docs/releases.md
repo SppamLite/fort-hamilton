@@ -6,7 +6,7 @@ The [GitHub Actions workflow](../.github/workflows/build-release.yml) publishes 
 
 A snapshot is a test build of your working tree. It can include uncommitted changes. It does not publish a release or need a GitHub token.
 
-Use a Linux `amd64` checkout with the [source build tools](../README.md#build-from-source), `curl`, `tar`, `gzip`, `sha256sum`, and `file`. The first run downloads GoReleaser OSS from GitHub. Make compares the archive with the SHA-256 digest in the `Makefile` before it extracts the tool into `.tools/`.
+Use a Linux `amd64` checkout with the [source build tools](../README.md#build-from-source), Python 3.9 or newer (standard library only), `curl`, `tar`, `gzip`, `sha256sum`, and `file`. The first run downloads GoReleaser OSS from GitHub. Make compares the archive with the SHA-256 digest in the `Makefile` before it extracts the tool into `.tools/`.
 
 Move any files you need out of `dist/` first. Each run clears that directory. It leaves `./fort` alone.
 
@@ -20,6 +20,20 @@ In `dist/`, look for a portable `.tar.gz` archive, a Debian `.deb` package, an R
 
 Both native packages install `/usr/bin/fort`. On Debian, `fort-validator` owns the same path. The Debian package declares this conflict. Do not remove `fort-validator` to test Fort. Use the portable archive instead.
 
+## Licenses and source
+
+[GoReleaser](../.goreleaser.yaml) runs the [notice collector](../scripts/release-notices.py) after building the Linux binary, while the patched SOPS tree is available. It uses `go list -deps` for the release target, checks the module versions embedded in the executable, and collects license, notice and attribution files from the Go toolchain, modules and nested package directories. Identical notices are listed once with all their origins. Missing module licenses stop the build.
+
+| Download | Fort MIT license and third-party notices | MPL source |
+|---|---|---|
+| Portable archive | `LICENSE` and `THIRD-PARTY-NOTICES.txt` at the top level | `MPL-SOURCES.zip` at the top level |
+| Debian | `/usr/share/doc/fort-hamilton/copyright` combines both | `/usr/share/doc/fort-hamilton/MPL-SOURCES.zip` |
+| RPM | `LICENSE` and `THIRD-PARTY-NOTICES.txt` under `/usr/share/licenses/fort-hamilton/` | `/usr/share/doc/fort-hamilton/MPL-SOURCES.zip` |
+
+The ZIP ships the source used from MPL 2.0 modules, including SOPS and HashiCorp libraries, with their licenses. It includes the modified SOPS library, CLI audit changes, compile guard, and RPC schema. No separate download is required. Retain the notices and source when redistributing the packages. Older immutable releases through `v0.4.0-rc.2` do not include this bundle.
+
+Before tagging, run `make release-snapshot` and `bash scripts/check-packages.sh`. Review `dist/licenses/THIRD-PARTY-NOTICES.txt` and `python3 -m zipfile -l dist/licenses/MPL-SOURCES.zip` against dependency changes. Check for embedded code, nonstandard license names, additional source obligations and changes to the package license expression. File discovery is not a substitute for this review.
+
 ## Test a tagged build without publishing
 
 Use a clean checkout of the exact version tag with the full Git history. Move any files you need out of `dist/` first. Run these commands on Linux `amd64` with Bash, `ar`, `cmp`, `rpm2cpio`, `cpio`, and the snapshot tools:
@@ -29,11 +43,11 @@ make release-build &&
   bash scripts/check-packages.sh "$(git describe --tags --exact-match)"
 ```
 
-GoReleaser creates the release filenames and versions without signing or publishing. The script compares the executable in each download with the binary that passed the build checks. Do not upload these local files.
+GoReleaser creates the release filenames and versions without signing or publishing. The script compares the executable, licenses, notices and MPL source in each download against the local build outputs. Do not upload these local files.
 
 ## Test a local APT repository
 
-These targets are for local tests only. See the [APT distribution plan](apt-distribution.md) for the proposed publication and signing policy.
+These targets are local tests of the [self-hosted fallback](apt-distribution.md#self-hosted-fallback-only). They do not prepare or upload a Cloudsmith release. For hosted distribution, follow the [Cloudsmith publication checklist](apt-distribution.md#before-the-first-testing-publication).
 
 To rehearse signing key recovery without a package, Podman, or network access, run [`make apt-check-keys`](apt-key-ceremony.md#run-the-disposable-software-rehearsal). This test is separate from the repository and release tests below.
 
@@ -95,7 +109,7 @@ The deliberate substitution test changes the first byte of a separate package co
 
 ## Prepare unsigned testing metadata
 
-This is a local review step, **not approval to sign or publish**. Use a trusted checkout and the [promotion tools](#rehearse-an-apt-release) under the normal development account, without a signing key. Review the immutable release and its source commit independently. Supply the full 40-character commit, not the annotated tag object ID. Do not automatically derive the expected value from the checkout.
+This is a local review step for the self-hosted fallback, **not approval to sign or publish**. Cloudsmith generates its own indexes; skip this step for hosted packages. Use a trusted checkout and the [promotion tools](#rehearse-an-apt-release) under the normal development account, without a signing key. Review the immutable release and its source commit independently. Supply the full 40-character commit, not the annotated tag object ID. Do not automatically derive the expected value from the checkout.
 
 For example, after reviewing `v0.4.0-rc.2`:
 
@@ -119,7 +133,7 @@ After the [key ceremony](apt-key-ceremony.md) and separate signing approval, com
 
 The [Publish homepage workflow](../.github/workflows/pages.yml) runs manually on `master` in `SppamLite/fort-hamilton`. It publishes only `index.html`, `fort.css`, and `fort-editor.png`. Pushes, tags, and release builds do not deploy the site. Downloads come from GitHub Releases. No APT repository, signing keys, or personal tokens are needed.
 
-**Pages replaces the whole site.** Retire this homepage-only workflow before the first APT publication. After that, every deployment must include the verified repository, even for a homepage edit. Do not rerun an old homepage-only deployment.
+**Pages replaces the whole site.** Keep this homepage-only workflow while Cloudsmith hosts the packages. Only if migrating APT to Pages, retire the homepage-only workflow before switching. Every subsequent Pages deployment must then include the verified repository.
 
 1. Review [index.html](index.html) in a browser. When featuring a new release, update its status, tag, asset links, filenames, sizes, and verification commands together. To inspect the exact files locally, run `mkdir -p dist && bash scripts/stage-homepage.sh dist/homepage` from the repository root. The script requires a new output directory.
 2. Under **Settings → Pages → Build and deployment**, choose **GitHub Actions** as the source. Do not select the `docs/` folder or generate another workflow.
@@ -154,7 +168,7 @@ bash scripts/stage-apt-pages.sh "$out" "$sources" "$sources_sha256" \
   "$dist" "$keyring" "$signer" "$tag" "$commit" "$channel" "$deb"
 ```
 
-`dist` is the signed `dists/trixie` directory. `deb` is the verified release package. The output is the project site root (`index.html` and `apt/` are siblings), not the parent of `fort-hamilton/`. Stage only one channel until multi-channel assembly is supported. Never deploy a partial replacement for a live site. See the [first publication checklist](apt-distribution.md#before-the-first-testing-publication).
+`dist` is the signed `dists/trixie` directory. `deb` is the verified release package. The output is the project site root (`index.html` and `apt/` are siblings), not the parent of `fort-hamilton/`. Stage only one channel until multi-channel assembly is supported. Never deploy a partial replacement for a live site. See the [self-hosted fallback checklist](apt-distribution.md#self-hosted-fallback-only).
 
 ## Repository settings
 
@@ -166,7 +180,7 @@ Restrict creation, updates, and deletion of `v*` tags to trusted maintainers. Re
 
 1. Merge the workflow and release changes into `master`.
 2. Make sure **Build and release** passes on the commit you plan to release. If path filters skipped it, run the workflow manually on that revision before tagging.
-3. If the release is public, review the project license and third-party notices.
+3. Review [licenses and source](#licenses-and-source) for all release artifacts. Cloudsmith promotion is a [separate approval](apt-distribution.md#before-the-first-testing-publication), not part of the tag workflow.
 4. Run the [Podman launch smoke test](../examples/podman-secrets-smoke/) on a Linux `amd64` host that runs Podman without root. CI does not run this test.
 5. From the repository root, create a tag with a message on the commit you tested. Push only that tag. For example:
 
