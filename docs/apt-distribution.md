@@ -10,9 +10,9 @@ GitHub Releases remains the source of the packages. Keep the verified portable a
 
 ## Before the first testing publication
 
-- [ ] Complete the [offline rehearsal](apt-key-ceremony.md) with disposable keys and independent recovery media. The automated `make apt-check-keys` test is not a substitute. Record custody, recovery contacts, and the independent trust channel before approving permanent keys.
+- [ ] Complete the [offline rehearsal](apt-key-ceremony.md) with disposable keys and independent recovery media. The automated `make apt-check-keys` test is not a substitute. Record the sole maintainer's custody plan, both restore results, and the independent trust channel before approving permanent keys.
 - [ ] After approval, verify the permanent backup and workstation signer. Record the trusted public keyring, signing fingerprint, and SHA-256 of the final HTTPS `.sources` file outside the candidate changes. Do not reuse the loopback bootstrap file.
-- [ ] Review the selected immutable release, tag commit, proofs, and Debian package. Run the [Pages rehearsal](releases.md#rehearse-pages-delivery). Separately review and sign the actual testing metadata locally. Never promote a rehearsal signature.
+- [ ] Review the selected immutable release, tag commit, proofs, and Debian package. Run the [Pages rehearsal](releases.md#rehearse-pages-delivery). [Prepare unsigned metadata](releases.md#prepare-unsigned-testing-metadata), then separately approve the exact `Release` digest before signing locally. Never promote a rehearsal signature.
 - [ ] Retire the [homepage-only deployment](releases.md#publish-the-installation-homepage) before publishing APT. Review a replacement workflow that uses trusted verification code and independent pins, stages the complete site without private keys, and deploys only on approval. Confirm that a homepage edit preserves the repository.
 - [ ] Assign a renewal owner and schedule the day-60 reminder. Before announcing the channel, verify the live HTTPS bootstrap digest and test installation on a clean Debian 13 `amd64` client.
 
@@ -36,6 +36,15 @@ The [local promotion rehearsal](releases.md#rehearse-an-apt-release) stages thes
 The [Pages staging script](../scripts/stage-apt-pages.sh) assembles a single channel from this public handoff. It checks the signed metadata before using the package name, verifies the staged `.sources` against a separate digest, and checks both signatures, indexes, and package again on the copied files. It does not download, sign, or deploy anything. The rehearsal uses the same script with disposable inputs.
 
 Never send private keys to GitHub.
+
+## Replacement Pages workflow design
+
+This is a design, not the live workflow. Keep manual dispatch on `master` and serialize deployments. Before switching, protect changes to the workflow and its trust configuration, retire homepage-only runs (including reruns), and restrict the `github-pages` environment to `master`. A sole maintainer can approve a separate deployment step, but that is not independent review.
+
+1. Use a separately reviewed, immutable revision of the staging and verification scripts. Treat the candidate homepage, `.sources`, and signed metadata as data only. Do not execute candidate scripts or accept a verifier revision from the candidate.
+2. Keep a separately approved public trust record outside the candidate change: public keyring digest, full signing fingerprint, HTTPS `.sources` digest, channel, tag, commit, and approved `Release` digest. Verify the keyring bytes before use. Check the record against the offline inventory. Update the `Release` pin on every renewal; signatures and freshness alone do not prevent replay of an older, still-valid release.
+3. In a read-only job, check the `Release` pin and use `verify-apt-promotion.sh` to authenticate the metadata before downloading the named asset from the pinned release. Run `stage-apt-pages.sh` with the approved inputs, then upload only the complete site. Reject a missing channel or any mismatch, including on homepage edits.
+4. Require explicit approval of the revision and staged artifact. Only the deploy job gets `pages: write` and `id-token: write`. Deploy that artifact without checking out candidate code, signing, or rebuilding. Check the live files against the independent record before announcing the channel.
 
 ## Local Pages rehearsal
 
@@ -61,7 +70,11 @@ A renewal updates the dates and signatures, not the package bytes. Schedule a re
 
 ## Client trust and key replacement
 
+For the first clean Debian 13 `amd64` client, download `https://sppamlite.github.io/fort-hamilton/apt/testing/fort-hamilton-testing.sources` as a normal user. The repository URI must be `https://sppamlite.github.io/fort-hamilton/apt/testing/` with suite `trixie`, component `main`, and architecture `amd64`. Test the public path without SSH, GitHub credentials, or preinstalled Fort keys.
+
 Embed the public key in `Signed-By` in the deb822 `.sources` file. Before installing it, compare the entire file against a digest from an independently trusted recovery record. A fingerprint on the same site alone cannot protect a first install if the site is compromised.
+
+Only after the digest matches, install the file with mode `0644` in `/etc/apt/sources.list.d/`. Confirm `fort-validator` is not installed before running `sudo apt update && sudo apt install fort-hamilton`. Check `apt policy fort-hamilton` and `fort --version` against the approved release.
 
 APT does not refresh an embedded key when the website changes. Before switching subkeys, distribute an authenticated `.sources` update that includes both signing subkeys. Test the transition on an existing client and a fresh client. Document recovery for clients that miss the update.
 

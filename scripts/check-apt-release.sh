@@ -19,12 +19,27 @@ case $channel in
     *) echo 'Set CHANNEL to testing or stable.' >&2; exit 1 ;;
 esac
 if [[ -n ${APT_DEB:-} ]]; then
-    echo 'Do not set APT_DEB for a release check. This test downloads the published package.' >&2
+    echo 'Do not set APT_DEB. Release verification downloads the published package.' >&2
     exit 1
 fi
 if ! commit=$(git rev-parse --quiet --verify "refs/tags/$tag^{commit}"); then
     echo "No local commit for $tag. Check the release tag before retrying." >&2
     exit 1
+fi
+if [[ ${2:-} == --prepare-only ]]; then
+    out=dist/apt-review
+    if [[ $channel != testing ]]; then
+        echo 'Unsigned preparation is limited to CHANNEL=testing.' >&2
+        exit 1
+    fi
+    if [[ ! ${APT_COMMIT:-} =~ ^[0-9a-f]{40}$ || $APT_COMMIT != "$commit" ]]; then
+        echo "Set APT_COMMIT to the independently reviewed full commit for $tag. It must match the local tag." >&2
+        exit 1
+    fi
+    if [[ -e $out || -L $out ]]; then
+        echo "Move $out aside before preparing another candidate." >&2
+        exit 1
+    fi
 fi
 cosign=${COSIGN:-cosign}
 if ! command -v -- "$cosign" >/dev/null; then
@@ -43,7 +58,7 @@ cleanup() {
         for file in "$work"/*.deb; do
             if [[ -f $file ]]; then sha256sum -- "$file" >> "$work/integrity.log" || true; fi
         done
-        echo "APT rehearsal failed. Treat the files in $work as untrusted. See integrity.log." >&2
+        echo "APT release check failed. Treat the files in $work as untrusted. See integrity.log." >&2
     else
         rm -rf -- "$work"
     fi
@@ -96,6 +111,16 @@ stage='build provenance'
 verify_gh attestation verify "$APT_DEB" --bundle "$work/provenance.json" --repo "$repo" \
     --deny-self-hosted-runners --cert-identity "$identity" --source-ref "refs/tags/$tag" \
     --source-digest "$commit" --predicate-type https://slsa.dev/provenance/v1
+
+if [[ ${2:-} == --prepare-only ]]; then
+    stage='unsigned preparation'
+    bash scripts/build-apt-repo.sh "$image" "$work/repo" "$channel"
+    bash scripts/prepare-apt-metadata.sh "$work/repo/dists/trixie" "$out" "$tag" "$commit" "$channel" \
+        "$work/repo/pool/main/f/fort-hamilton/$asset" "$digest"
+    echo "Unsigned review only: $out/dists/trixie. Stop for approval before signing."
+    sha256sum "$out/dists/trixie/Release"
+    exit 0
+fi
 
 stage='repository rehearsal'
 # Keep the public progress report, not stderr from GnuPG, Podman or network tools.

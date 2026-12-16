@@ -48,20 +48,10 @@ if [[ -n $tag ]]; then
         fi
     }
     check_package 'Builder pool' "$pool/$name"
-    # Bind the immutable release reference to the same signature as the indexes.
     commit=${3:?missing release commit}
-    version=${tag#v}
-    if ! grep -Fxq "Version: ${version/-/\~}" "$dist/main/binary-amd64/Packages"; then
-        echo "Debian package version does not match $tag." >&2
-        exit 1
-    fi
-    printf 'X-Fort-Tag: %s\nX-Fort-Commit: %s\nX-Fort-Channel: %s\n' "$tag" "$commit" "$channel" >> "$dist/Release"
     printf 'Disposable promotion: %s / %s (%s)\n' "$channel" "$tag" "$commit"
-    grep -E '^(Package|Version|Architecture|Filename|Size|SHA256): ' "$dist/main/binary-amd64/Packages"
-    if ! grep -Fxq "SHA256: $digest" "$dist/main/binary-amd64/Packages"; then
-        echo "APT index: expected release SHA256 $digest" >&2
-        exit 1
-    fi
+    handoff=$work/metadata/$channel/dists/trixie
+    bash scripts/prepare-apt-metadata.sh "$dist" "$work/metadata/$channel" "$tag" "$commit" "$channel" "$pool/$name" "$digest"
 fi
 
 # Only the public repository goes into the clients, never the GnuPG home.
@@ -90,8 +80,12 @@ verify() {
 now=$(date -u +%s)
 if [[ -n $tag ]]; then
     "${gpg[@]}" --export "$primary" > "$work/trusted.gpg"
-    with_dates "$((now - 60 * 86400))" "$dist/Release" > "$work/initial"
-    mv "$work/initial" "$dist/Release"
+    if verify "$handoff" > "$work/check.log" 2>&1 || ! grep -Fq 'signature verification failed' "$work/check.log"; then
+        echo 'Expected rejection of the unsigned review files.' >&2
+        exit 1
+    fi
+    now=$(date -ud "$(sed -n 's/^Date: //p' "$handoff/Release")" +%s)
+    with_dates "$((now - 60 * 86400))" "$handoff/Release" > "$dist/Release"
 fi
 sign "$dist"
 # Both the public verifier and APT must reject a genuine but expired signature set.
@@ -115,12 +109,9 @@ fi
 if [[ -n $tag ]]; then
     echo 'APT promotion: checking the original download against the signed index.'
     verify "$dist" "$APT_DEB" 2>&1
-    # Only these five files cross the handoff. Do not rebuild or recompress the indexes.
-    handoff=$work/metadata/$channel/dists/trixie
+    # The renewed Release must be the exact unsigned candidate prepared above.
     index=main/binary-amd64
-    mkdir -p "$handoff/$index"
-    cp "$dist/$index/Packages"{,.gz} "$handoff/$index/"
-    with_dates "$now" "$dist/Release" > "$handoff/Release"
+    with_dates "$now" "$dist/Release" | cmp - "$handoff/Release"
     sign "$handoff"
     gpgconf --homedir "$work/keys" --kill gpg-agent
     rm -rf -- "$work/keys" "$repo/pool"
@@ -169,16 +160,25 @@ if [[ -n $tag ]]; then
     if [[ -n $http_image ]]; then
         mkdir -m755 "$work/site"
         stage_pages() {
-            bash scripts/stage-apt-pages.sh "$work/site/fort-hamilton" "$work/$source_name" "$1" \
+            bash scripts/stage-apt-pages.sh "$2" "$work/$source_name" "$1" \
                 "$handoff" "$work/trusted.gpg" "$signer" "$tag" "$commit" "$channel" "$pool/$asset"
         }
-        if stage_pages "$(printf '%064d' 0)" > "$work/check.log" 2>&1 ||
+        if stage_pages "$(printf '%064d' 0)" "$work/site/fort-hamilton" > "$work/check.log" 2>&1 ||
             ! grep -Fq 'sources digest mismatch' "$work/check.log" || [[ -e $work/site/fort-hamilton ]]; then
             cat "$work/check.log" >&2
             echo 'Expected staging to reject an untrusted .sources file without exposing a site.' >&2
             exit 1
         fi
-        stage_pages "${source_hash%% *}" 2>&1
+        stage_pages "${source_hash%% *}" "$work/site/fort-hamilton" 2>&1
+        # A homepage-only edit must not replace, omit or rewrite any APT file.
+        mkdir -p "$work/edit/docs"
+        cp docs/{index.html,fort.css,fort-editor.png} "$work/edit/docs/"
+        printf '\n<!-- rehearsal -->\n' >> "$work/edit/docs/index.html"
+        ln -s "$PWD/scripts" "$work/edit/scripts"
+        (cd "$work/edit" && stage_pages "${source_hash%% *}" "$work/rebuilt")
+        cmp "$work/edit/docs/index.html" "$work/rebuilt/index.html"
+        diff -r "$work/site/fort-hamilton/apt" "$work/rebuilt/apt"
+        echo 'APT Pages: homepage edit preserved the complete repository.'
         pages_deb=$work/site/$path/pool/main/f/fort-hamilton/$asset
         check_package 'Pages staging' "$pages_deb"
         bash scripts/check-apt-pages.sh "$image" "$http_image" "$work/site" "$channel" "$tag" "${source_hash%% *}" "$digest"

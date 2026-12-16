@@ -12,7 +12,7 @@ VERSION ?= development
 CHANNEL ?= testing
 PATCHED_SOPS = sh scripts/with-patched-sops.sh "$(GO)"
 
-.PHONY: build release-snapshot release-build apt-repo apt-check apt-check-keys apt-check-release apt-promote-check apt-pages-check test test-example test-interop test-compose-argv test-fort-up test-sops-patch vet verify install-lint lint fmt check check-test-env vuln clean
+.PHONY: build release-snapshot release-build apt-repo apt-check apt-check-keys apt-check-release apt-promote-check apt-pages-check apt-prepare test test-example test-interop test-compose-argv test-fort-up test-sops-patch vet verify install-lint lint fmt check check-test-env vuln clean
 
 build:
 	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 $(PATCHED_SOPS) "$(GO)" build -mod=readonly -trimpath -ldflags "-X main.version=$(VERSION)" -o fort ./cmd/fort
@@ -47,8 +47,10 @@ apt-check:
 apt-check-keys:
 	bash scripts/check-apt-keys.sh
 
-apt-check-release apt-promote-check apt-pages-check: export VERSION := $(VERSION)
-apt-check-release apt-promote-check apt-pages-check: export CHANNEL := $(CHANNEL)
+apt-check-release apt-promote-check apt-pages-check apt-prepare: export VERSION := $(VERSION)
+apt-check-release apt-promote-check apt-pages-check apt-prepare: export CHANNEL := $(CHANNEL)
+apt-prepare:
+	bash scripts/check-apt-release.sh "$(APT_IMAGE)" --prepare-only
 apt-check-release apt-promote-check:
 	bash scripts/check-apt-release.sh "$(APT_IMAGE)"
 

@@ -25,8 +25,12 @@ This test uses separate directories on one machine. It cannot test physical medi
 | Public user ID | `Fort Hamilton APT Repository` without a personal email address. Use it only for APT metadata, not Git, release archives, or application secrets. |
 | Offline primary | Ed25519, certification only (`[C]`), five years. It authorizes and revokes subkeys. Keep its secret material on the offline side. |
 | Workstation subkey | Ed25519, signing only (`[S]`), one year. Use a dedicated OS account and GnuPG directory on encrypted storage. Never give the key to CI. |
-| Custody | Name the operator, an independent verifier, and a recovery contact. Assign two separate backup locations and custodians for the unlock records and revocation material. |
-| Independent trust | Exchange a dated paper record in person. Agree on a second authenticated way to reach users before launch. Another URL under the same GitHub account does not qualify. |
+| Custody | The sole maintainer operates, verifies, and recovers the keys. Record two separate backup locations and the separate custody of unlock records and revocation material privately. |
+| Independent trust | For the first client use a dated paper record of the final HTTPS `.sources` digest. Establish an authenticated way to deliver updates and incident notices to other users before wider adoption. Another URL under the same GitHub account does not qualify. |
+
+The verifier below is a separate public-only environment, not a second person. Compare against the original paper inventory in a separate session. This checks the handoff but provides neither independent human review nor succession. Record that limitation and any recovery contact privately. Do not make recovery depend on Bitwarden or any other password manager.
+
+Use the encrypted workstation for the signing subkey only. Disk encryption protects a powered-off machine, not an unlocked session. A hardware token is optional future hardening, not a prerequisite or a backup.
 
 Record the decisions and a successful offline rehearsal before approving a permanent ceremony. For that ceremony, replace the test identity and lifetimes with the approved values. Repeat the restore and signing tests before the first promotion. Never rehearse a revocation or create a test subkey on the permanent identity.
 
@@ -79,14 +83,14 @@ g --armor --export-options export-minimal --output public.asc --export "${primar
 sha256sum public.asc
 ```
 
-Give the verifier only `public.asc`. On a second trusted computer, use a fresh role and run:
+Transfer only `public.asc` to a separate clean, trusted verification environment. Start a fresh public-only role and run:
 
 ```bash
 g --with-subkey-fingerprint --show-keys public.asc
 sha256sum public.asc
 ```
 
-Read both full fingerprints back to the operator over the agreed independent channel. Compare the user ID, capabilities, dates, and digest too. Retain this verified public copy for the signing test. Do not derive the expected values from a restored backup.
+Compare both full fingerprints, user ID, capabilities, dates, and digest with the original paper inventory. Retain this verified public copy for the signing test. Do not derive the expected values from a restored backup.
 
 ## 2. Seal the backups offline
 

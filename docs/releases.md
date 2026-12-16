@@ -74,7 +74,7 @@ make apt-promote-check VERSION=v0.4.0-rc.2 CHANNEL=testing
 `CHANNEL` defaults to `testing`. Use `CHANNEL=stable` only for final releases. The test rejects release candidates for `stable` before any download. The GitHub prerelease flag must match the tag.
 
 1. The test downloads the `.deb` and proofs from the immutable release. It checks the release attestation, Cosign signature on `SHA256SUMS`, package checksum, and build provenance. The provenance must match the release workflow, tag, and local commit.
-2. Review the printed channel, tag, commit, package, version, architecture, filename, and SHA-256 digest. The rehearsal continues automatically with a disposable signing subkey. It does not request production approval.
+2. Review the printed channel, tag, commit, package, version, architecture, filename, and SHA-256 digest. The rehearsal prepares the same unsigned metadata as the [review step](#prepare-unsigned-testing-metadata), verifies that the publication verifier rejects it without signatures, and continues automatically with a disposable signing subkey. It does not request production approval.
 3. The test simulates a [90-day release](apt-distribution.md#proposed-signing-policy) issued 60 days ago. It verifies the original signatures and renews only the dates and signatures. The indexes and package bytes stay unchanged.
 4. The test removes the private keys and package pool. It verifies the [metadata handoff](apt-distribution.md#signed-metadata-in-git) and downloads the package again. The new download must match both the signed index and the original bytes.
 5. The test requires rejection of a wrong signer or channel, mismatched signed files, expired metadata, an altered index, and a substituted package. The offline Debian client tests then run against the reconstructed repository.
@@ -93,6 +93,28 @@ If a release rehearsal fails during or after download, it prints the path to a p
 
 The deliberate substitution test changes the first byte of a separate package copy. The scripts do not save that copy as evidence. A `package SHA256 mismatch` from the public verifier during a normal comparison stops the rehearsal.
 
+## Prepare unsigned testing metadata
+
+This is a local review step, **not approval to sign or publish**. Use a trusted checkout and the [promotion tools](#rehearse-an-apt-release) under the normal development account, without a signing key. Review the immutable release and its source commit independently. Supply the full 40-character commit, not the annotated tag object ID. Do not automatically derive the expected value from the checkout.
+
+For example, after reviewing `v0.4.0-rc.2`:
+
+```sh
+make apt-prepare VERSION=v0.4.0-rc.2 CHANNEL=testing APT_COMMIT=d4b565f3287ef48196b717104868d1771b45bf73
+```
+
+The target rejects another channel, a missing or mismatched commit, `APT_DEB`, and an existing `dist/apt-review` path. It checks the immutable release, release attestation, Cosign signature, exact checksum and build provenance as in the rehearsal. Rootless Podman builds the indexes. The [preparation script](../scripts/prepare-apt-metadata.sh) checks the 90-day metadata against the package and verified digest before exposing only these unsigned files under `dist/apt-review/dists/trixie/`:
+
+- `Release`
+- `main/binary-amd64/Packages`
+- `main/binary-amd64/Packages.gz`
+
+The target does not invoke GnuPG, create a `.sources` file, stage Pages, or deploy. A successful run removes the temporary downloads. For failures with an `integrity.log`, follow the [diagnostic procedure](#investigate-a-failed-rehearsal). Move the review directory aside before preparing again or running a release build that clears `dist/`.
+
+**Stop for review.** Check the tag, commit, channel, suite, component, architecture, dates, package name, version, path, size and SHA-256 against the selected release. Review the two index hashes and record the printed `Release` SHA-256 outside the candidate tree. Changing even the dates requires new approval. The [metadata checks](../scripts/verify-apt-metadata.sh) do not authenticate a signature.
+
+After the [key ceremony](apt-key-ceremony.md) and separate signing approval, compare the exact `Release` digest again in the isolated signing account. Use only the approved signing subkey for `InRelease` and `Release.gpg`. Never sign a rehearsal tree. Verify both signatures and the approved release package with [the public verifier](../scripts/verify-apt-promotion.sh) before [staging the public handoff](#stage-a-public-handoff-without-signing). Deployment needs its own approval.
+
 ## Publish the installation homepage
 
 The [Publish homepage workflow](../.github/workflows/pages.yml) runs manually on `master` in `SppamLite/fort-hamilton`. It publishes only `index.html`, `fort.css`, and `fort-editor.png`. Pushes, tags, and release builds do not deploy the site. Downloads come from GitHub Releases. No APT repository, signing keys, or personal tokens are needed.
@@ -109,7 +131,7 @@ The [Publish homepage workflow](../.github/workflows/pages.yml) runs manually on
 
 The local rehearsal uses the same [homepage staging script](../scripts/stage-homepage.sh) as the public workflow. It adds a disposable APT channel for testing only.
 
-For the full delivery test, use the [promotion tools and trusted tag](#rehearse-an-apt-release) above. Podman pulls the pinned BusyBox image if it is missing.
+For the full delivery test, use `diff` and the [promotion tools and trusted tag](#rehearse-an-apt-release) above. Podman pulls the pinned BusyBox image if it is missing.
 
 ```sh
 make apt-pages-check VERSION=v0.4.0-rc.2 CHANNEL=testing
@@ -117,7 +139,7 @@ make apt-pages-check VERSION=v0.4.0-rc.2 CHANNEL=testing
 
 This runs the promotion and offline APT checks plus an HTTP installation. The test stages the [public files](apt-distribution.md#local-pages-rehearsal) after removing the private key. A read-only BusyBox server and a fresh Debian 13 client share an isolated loopback network. The client has no mount of the repository. Neither container has external network access. The test publishes no host port.
 
-Before starting the server, the rehearsal checks that an incorrect `.sources` digest prevents staging and leaves no site at the output path. The client compares the served homepage, stylesheet, and screenshot with the original files by SHA-256. It rejects the `.sources` download with an incorrect SHA-256 digest. It then authenticates the download with the digest from outside the site. APT fetches the signed indexes and package over HTTP. The test compares the installed binary with the downloaded package, checks the version, and runs Fort without root.
+Before starting the server, the rehearsal checks that an incorrect `.sources` digest prevents staging and leaves no site at the output path. It edits a temporary copy of the homepage, stages a second site, and compares the complete `apt/` trees byte for byte. The client compares the served homepage, stylesheet, and screenshot with the original files by SHA-256. It rejects the `.sources` download with an incorrect SHA-256 digest. It then authenticates the download with the digest from outside the site. APT fetches the signed indexes and package over HTTP. The test compares the installed binary with the downloaded package, checks the version, and runs Fort without root.
 
 The test removes the site and containers on exit. It does not change the host APT configuration, deploy to GitHub Pages, or test public DNS or HTTPS.
 
