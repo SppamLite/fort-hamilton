@@ -29,6 +29,9 @@ notices=licenses/THIRD-PARTY-NOTICES.txt
 sources=licenses/MPL-SOURCES.zip
 grep -Fq 'github.com/getsops/sops/v3 ' "$notices"
 grep -Fq 'Mozilla Public License' "$notices"
+for notice in 'Lucent Technologies Inc.' 'Developed at SunSoft' 'Takatoshi Nakagawa' 'Matthew Endsley'; do
+    grep -Fq "$notice" "$notices" || { echo "Missing inline notice: $notice" >&2; exit 1; }
+done
 python3 - "$sources" <<'PY'
 import sys
 import zipfile

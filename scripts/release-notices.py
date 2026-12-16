@@ -17,6 +17,12 @@ NOTICE = re.compile(
     re.I,
 )
 SOURCE_FIELDS = ("GoFiles", "SFiles", "HFiles", "EmbedFiles")
+# Go's math sources separate SunPro notices from algorithm notes with // === lines.
+COMMENT = re.compile(rb"(?:^//(?! ===).*\n?)+", re.M)
+INLINE_GRANT = re.compile(
+    rb"Permission is hereby granted|Permission to use, copy, modify|Redistribution and use in source",
+    re.I,
+)
 
 
 def go(*args):
@@ -91,6 +97,12 @@ def main(binary):
                 notices[text].append(f"{name} {version} / {file.relative_to(root)}")
                 if LICENSE.fullmatch(file.name) and b"Mozilla Public License" in text:
                     mpl = True
+            for file in sorted(sources[name]):
+                if file.suffix not in (".go", ".s", ".h"):
+                    continue
+                for block in COMMENT.finditer(file.read_bytes()):
+                    if INLINE_GRANT.search(block[0]):
+                        notices[block[0]].append(f"{name} {version} / {file.relative_to(root)}")
             if mpl:
                 for file in sorted(sources[name] | set(files) | {root / "go.mod"}):
                     path = f"{name}@{version}/{file.relative_to(root)}"

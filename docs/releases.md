@@ -22,7 +22,7 @@ Both native packages install `/usr/bin/fort`. On Debian, `fort-validator` owns t
 
 ## Licenses and source
 
-[GoReleaser](../.goreleaser.yaml) runs the [notice collector](../scripts/release-notices.py) after building the Linux binary, while the patched SOPS tree is available. It uses `go list -deps` for the release target, checks the module versions embedded in the executable, and collects license, notice and attribution files from the Go toolchain, modules and nested package directories. Identical notices are listed once with all their origins. Missing module licenses stop the build.
+[GoReleaser](../.goreleaser.yaml) runs the [notice collector](../scripts/release-notices.py) after building the Linux binary, while the patched SOPS tree is available. It uses `go list -deps` for the release target, checks the module versions embedded in the executable, and collects license, notice and attribution files from the Go toolchain, modules and nested package directories. It also collects inline MIT, BSD and SunPro grants in `//` comments in the selected Go, assembly and header files. Identical notices are listed once with all their origins. Missing module licenses stop the build.
 
 | Download | Fort MIT license and third-party notices | MPL source |
 |---|---|---|

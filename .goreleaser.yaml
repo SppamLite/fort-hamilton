@@ -45,7 +45,7 @@ nfpms:
     description: Local terminal editor for SOPS secrets and launcher for rootless Podman applications
     bindir: /usr/bin
     section: utils
-    license: MIT AND Apache-2.0 AND BSD-2-Clause AND BSD-3-Clause AND MPL-2.0
+    license: MIT AND Apache-2.0 AND BSD-1-Clause AND BSD-2-Clause AND BSD-3-Clause AND MPL-2.0 AND SunPro
     contents:
       - src: dist/licenses/MPL-SOURCES.zip
         dst: /usr/share/doc/fort-hamilton/MPL-SOURCES.zip
