@@ -7,6 +7,7 @@ site=$(realpath -e -- "${3:?missing staged site}")
 channel=${4:?missing channel}
 tag=${5:?missing release tag}
 pin=${6:?missing trusted sources digest}
+digest=${7:?missing verified package digest}
 
 # The client joins only the server's loopback network, not its filesystem.
 work=$(mktemp -d)
@@ -28,7 +29,7 @@ style=$(sha256sum < docs/fort.css)
 editor=$(sha256sum < docs/fort-editor.png)
 podman --remote=false run --rm -i --pull=never --http-proxy=false --network="container:$(cat "$work/server.cid")" \
     "$image" bash -euo pipefail -s -- "$channel" "$tag" "$pin" \
-    "${homepage%% *}" "${style%% *}" "${editor%% *}" <<'CLIENT'
+    "${homepage%% *}" "${style%% *}" "${editor%% *}" "$digest" <<'CLIENT'
 export LC_ALL=C DEBIAN_FRONTEND=noninteractive
 channel=$1
 tag=$2
@@ -58,10 +59,19 @@ install -m644 "/tmp/$name" "/etc/apt/sources.list.d/$name"
 apt-get -qq -o APT::Update::Error-Mode=any update
 # Save the expected binary before the slim image clears the APT cache on install.
 apt-get -qy --download-only install fort-hamilton >/dev/null
-dpkg-deb --fsys-tarfile /var/cache/apt/archives/fort-hamilton_*_amd64.deb |
-    tar -xOf - ./usr/bin/fort > /tmp/expected-fort
+deb=(/var/cache/apt/archives/fort-hamilton_*_amd64.deb)
+(( ${#deb[@]} == 1 ))
+hash=$(sha256sum < "${deb[0]}")
+echo "HTTP cache SHA256: ${hash%% *}"
+[[ ${hash%% *} == "$7" ]] || { echo "HTTP cache: expected SHA256 $7" >&2; exit 1; }
+dpkg-deb --fsys-tarfile "${deb[0]}" | tar -xOf - ./usr/bin/fort > /tmp/expected-fort
 apt-get -qy install fort-hamilton >/dev/null
+echo 'HTTP client: extracted and installed SHA256:'
+expected=$(sha256sum < /tmp/expected-fort)
+installed=$(sha256sum < /usr/bin/fort)
+printf '%s\n' "${expected%% *}" "${installed%% *}"
 cmp /tmp/expected-fort /usr/bin/fort
+[[ $expected == "$installed" ]] || { echo 'HTTP binary hashes differ.' >&2; exit 1; }
 test "$(dpkg-query -W -f='${Version}' fort-hamilton)" = "${version/-/\~}"
 runuser -u nobody -- /usr/bin/fort --version | grep -Fx "fort ($tag)"
 runuser -u nobody -- /usr/bin/fort --help >/dev/null

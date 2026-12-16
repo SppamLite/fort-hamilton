@@ -89,6 +89,7 @@ if (( $# == 6 )); then
     printf '%s\n' "$asset"
 else
     hash=$(sha256sum < "$7")
-    [[ ${hash%% *} == "$digest" ]] || fail 'package SHA256 mismatch'
-    [[ $(stat -c %s "$7") == "$size" ]] || fail 'package size mismatch'
+    [[ ${hash%% *} == "$digest" ]] || fail "package SHA256 mismatch: expected $digest, got ${hash%% *}"
+    actual_size=$(stat -c %s -- "$7")
+    [[ $actual_size == "$size" ]] || fail "package size mismatch: expected $size, got $actual_size"
 fi

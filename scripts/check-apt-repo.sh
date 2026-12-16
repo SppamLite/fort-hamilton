@@ -5,20 +5,49 @@ image=${1:?missing Debian image}
 tag=${2:-}
 channel=${4-testing}
 http_image=${5:-}
+digest=${6:-}
+if [[ -n $tag ]]; then
+    : "${digest:?missing verified package digest}"
+    evidence=${7:?missing public download directory}
+    name=${APT_DEB##*/}
+fi
 export LC_ALL=C
 work=$(mktemp -d)
+repo=$work/repo
+pool=$repo/pool/main/f/fort-hamilton
+pages_deb=
 cleanup() {
+    local status=$?
     if [[ -d $work/keys ]]; then
         gpgconf --homedir "$work/keys" --kill gpg-agent || true
+    fi
+    # Never retain the work tree, signing home or intentionally damaged fixtures.
+    if (( status != 0 )) && [[ -n $tag ]]; then
+        if [[ -f $pool/$name && ! -L $pool/$name ]]; then
+            cp -- "$pool/$name" "$evidence/pool.deb" || true
+        fi
+        if [[ -f $pages_deb && ! -L $pages_deb ]]; then
+            cp -- "$pages_deb" "$evidence/pages.deb" || true
+        fi
     fi
     rm -rf -- "$work"
 }
 trap cleanup EXIT
-repo=$work/repo
 bash scripts/build-apt-repo.sh "$image" "$repo" "$channel"
 
 dist=$repo/dists/trixie
 if [[ -n $tag ]]; then
+    check_package() {
+        local stage=$1 file=$2 hash
+        stat -c "$stage: device=%d inode=%i links=%h size=%s" -- "$file"
+        hash=$(sha256sum < "$file")
+        echo "$stage SHA256: ${hash%% *}"
+        if [[ ${hash%% *} != "$digest" ]]; then
+            echo "$stage: expected release SHA256 $digest" >&2
+            exit 1
+        fi
+    }
+    check_package 'Builder pool' "$pool/$name"
     # Bind the immutable release reference to the same signature as the indexes.
     commit=${3:?missing release commit}
     version=${tag#v}
@@ -28,7 +57,11 @@ if [[ -n $tag ]]; then
     fi
     printf 'X-Fort-Tag: %s\nX-Fort-Commit: %s\nX-Fort-Channel: %s\n' "$tag" "$commit" "$channel" >> "$dist/Release"
     printf 'Disposable promotion: %s / %s (%s)\n' "$channel" "$tag" "$commit"
-    grep -E '^(Package|Version|Architecture|Filename|SHA256): ' "$dist/main/binary-amd64/Packages"
+    grep -E '^(Package|Version|Architecture|Filename|Size|SHA256): ' "$dist/main/binary-amd64/Packages"
+    if ! grep -Fxq "SHA256: $digest" "$dist/main/binary-amd64/Packages"; then
+        echo "APT index: expected release SHA256 $digest" >&2
+        exit 1
+    fi
 fi
 
 # Only the public repository goes into the clients, never the GnuPG home.
@@ -80,7 +113,8 @@ if [[ -n $http_image ]]; then
 fi
 
 if [[ -n $tag ]]; then
-    verify "$dist" "$APT_DEB"
+    echo 'APT promotion: checking the original download against the signed index.'
+    verify "$dist" "$APT_DEB" 2>&1
     # Only these five files cross the handoff. Do not rebuild or recompress the indexes.
     handoff=$work/metadata/$channel/dists/trixie
     index=main/binary-amd64
@@ -120,12 +154,14 @@ if [[ -n $tag ]]; then
     reject_handoff 'index mismatch' "$dist"
     cp "$handoff/$index/Packages.gz" "$dist/$index/"
 
-    pool=$repo/pool/main/f/fort-hamilton
     gh release download "$tag" --repo SppamLite/fort-hamilton --dir "$pool" --pattern "$asset"
-    verify "$dist" "$pool/$asset"
+    check_package 'Reconstructed pool' "$pool/$asset"
+    verify "$dist" "$pool/$asset" 2>&1
     cp "$pool/$asset" "$work/changed.deb"
+    [[ ! $work/changed.deb -ef $pool/$asset ]] || { echo 'Test copy aliases the pool package.' >&2; exit 1; }
     printf X | dd of="$work/changed.deb" bs=1 conv=notrunc status=none
     reject_handoff 'package SHA256 mismatch' "$dist" "$work/changed.deb"
+    echo 'APT promotion: comparing the original and reconstructed packages after the substitution test.'
     cmp -- "$APT_DEB" "$pool/$asset"
     echo 'APT promotion: wrong signer, channel, mixed signatures, expiry, index and package substitutions rejected.'
     echo "Reassembled $tag for $channel from signed metadata and the published package."
@@ -137,18 +173,19 @@ if [[ -n $tag ]]; then
         for file in Release InRelease Release.gpg "$index/Packages"{,.gz}; do
             install -Dm644 "$handoff/$file" "$site/dists/trixie/$file"
         done
-        deb=$site/pool/main/f/fort-hamilton/$asset
-        install -Dm644 "$pool/$asset" "$deb"
+        pages_deb=$site/pool/main/f/fort-hamilton/$asset
+        install -Dm644 "$pool/$asset" "$pages_deb"
         install -m644 "$work/$source_name" "$site/$source_name"
-        verify "$site/dists/trixie" "$deb"
-        bash scripts/check-apt-pages.sh "$image" "$http_image" "$work/site" "$channel" "$tag" "${source_hash%% *}"
+        check_package 'Pages staging' "$pages_deb"
+        verify "$site/dists/trixie" "$pages_deb" 2>&1
+        bash scripts/check-apt-pages.sh "$image" "$http_image" "$work/site" "$channel" "$tag" "${source_hash%% *}" "$digest"
     fi
 fi
 
 # Use a fresh APT cache and a private copy of the test files for every case.
 for test_case in install detached wrong-key signature expired index package; do
     podman --remote=false run --rm -i --pull=never --network=none -v "$(realpath "$repo"):/input:ro,Z" \
-        "$image" bash -euo pipefail -s -- "$test_case" <<'CLIENT'
+        "$image" bash -euo pipefail -s -- "$test_case" "$digest" <<'CLIENT'
 export LC_ALL=C DEBIAN_FRONTEND=noninteractive
 cp -R /input /repo
 rm /etc/apt/sources.list.d/debian.sources
@@ -172,10 +209,20 @@ reject() {
 
 case $1 in
     install)
+        (( ${#deb[@]} == 1 ))
+        hash=$(sha256sum < "${deb[0]}")
+        echo "Offline copy SHA256: ${hash%% *}"
+        [[ -z $2 || ${hash%% *} == "$2" ]] || { echo "Offline copy: expected SHA256 $2" >&2; exit 1; }
         "${update[@]}"
         "${install_fort[@]}" >/dev/null
         test "$(dpkg-query -W -f='${Version}' fort-hamilton)" = "$(dpkg-deb -f "${deb[0]}" Version)"
-        dpkg-deb --fsys-tarfile "${deb[0]}" | tar -xOf - ./usr/bin/fort | cmp - /usr/bin/fort
+        dpkg-deb --fsys-tarfile "${deb[0]}" | tar -xOf - ./usr/bin/fort > /tmp/expected-fort
+        echo 'Offline client: extracted and installed SHA256:'
+        expected=$(sha256sum < /tmp/expected-fort)
+        installed=$(sha256sum < /usr/bin/fort)
+        printf '%s\n' "${expected%% *}" "${installed%% *}"
+        cmp /tmp/expected-fort /usr/bin/fort
+        [[ $expected == "$installed" ]] || { echo 'Offline binary hashes differ.' >&2; exit 1; }
         runuser -u nobody -- /usr/bin/fort --version
         runuser -u nobody -- /usr/bin/fort --help >/dev/null
         ;;

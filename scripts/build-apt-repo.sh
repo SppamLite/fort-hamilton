@@ -68,7 +68,11 @@ expiry=$(date -Ru -d '+7 days')
 sed "/^Date: /a Valid-Until: $expiry" Release > dists/trixie/Release
 rm Release
 BUILD
-cmp -- "$deb" "$stage/$pool/$name"
+if ! cmp -- "$deb" "$stage/$pool/$name"; then
+    echo 'APT builder: SHA-256 of the input and staged package after the failed comparison:'
+    sha256sum -- "$deb" "$stage/$pool/$name"
+    exit 1
+fi
 chmod 755 "$stage"
 mv -T -- "$stage" "$out"
 echo "Unsigned test repository: $out ($name)"

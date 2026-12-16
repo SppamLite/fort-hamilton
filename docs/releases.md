@@ -79,7 +79,19 @@ make apt-promote-check VERSION=v0.4.0-rc.2 CHANNEL=testing
 4. The test removes the private keys and package pool. It verifies the [metadata handoff](apt-distribution.md#signed-metadata-in-git) and downloads the package again. The new download must match both the signed index and the original bytes.
 5. The test requires rejection of a wrong signer or channel, mismatched signed files, expired metadata, an altered index, and a substituted package. The offline Debian client tests then run against the reconstructed repository.
 
-All test files are temporary. To test delivery over local HTTP, run the [Pages rehearsal](#rehearse-pages-delivery).
+To test delivery over local HTTP, run the [Pages rehearsal](#rehearse-pages-delivery).
+
+### Investigate a failed rehearsal
+
+If a release rehearsal fails during or after download, it prints the path to a private `fort-apt.*` directory. Treat the files as untrusted. Do not install or publish them. The directory can contain release downloads, `integrity.log`, and copies of the pool and Pages packages. The scripts remove the separate signing directory and test containers. A successful run removes the diagnostic directory too.
+
+1. Save the terminal error and the diagnostic directory before temporary storage clears. Do not share credentials or raw terminal logs.
+2. Read `integrity.log` in order. Compare the download, signed checksum, builder, index, second download, and client digests. Only compare package digests with other package digests.
+3. For each client, compare the extracted executable digest with the installed executable digest. `cmp` reports the first byte that differs.
+4. If the log contains cleanup hashes, compare them with the earlier values. A later match does not cancel a failure.
+5. After the investigation, remove the diagnostic directory.
+
+The deliberate substitution test changes the first byte of a separate package copy. The scripts do not save that copy as evidence. A `package SHA256 mismatch` from the public verifier during a normal comparison stops the rehearsal.
 
 ## Rehearse Pages delivery
 

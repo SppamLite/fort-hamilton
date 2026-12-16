@@ -33,8 +33,22 @@ if ! command -v -- "$cosign" >/dev/null; then
 fi
 repo=SppamLite/fort-hamilton
 identity="https://github.com/$repo/.github/workflows/build-release.yml@refs/tags/$tag"
-work=$(mktemp -d)
-trap 'rm -rf -- "$work"' EXIT
+# This directory holds only public downloads and diagnostics. Signing uses a separate home.
+work=$(mktemp -d -t fort-apt.XXXXXXXX)
+stage=download
+cleanup() {
+    local status=$?
+    if (( status != 0 )) && [[ -f $work/integrity.log ]]; then
+        printf 'Failed during %s (exit %s). SHA-256 on cleanup, not a retry:\n' "$stage" "$status" >> "$work/integrity.log"
+        for file in "$work"/*.deb; do
+            if [[ -f $file ]]; then sha256sum -- "$file" >> "$work/integrity.log" || true; fi
+        done
+        echo "APT rehearsal failed. Treat the files in $work as untrusted. See integrity.log." >&2
+    else
+        rm -rf -- "$work"
+    fi
+}
+trap cleanup EXIT
 
 release=$(gh release view "$tag" --repo "$repo" --json isDraft,isImmutable,isPrerelease,assets \
     --jq 'select(.isImmutable and (.isDraft | not)) | .isPrerelease, (.assets[].name | select(endswith(".deb")))')
@@ -46,21 +60,44 @@ if [[ $release != "$prerelease"$'\n'"$asset" ]]; then
     echo "Expected an immutable release matching $tag, its prerelease status and exactly one Debian package." >&2
     exit 1
 fi
+# A later read can differ from the digest that gh rejected. Keep just the digest, not raw tool logs.
+verify_gh() {
+    gh "$@" 2>&1 | awk -v report="$work/integrity.log" -v stage="$stage" '
+        { print }
+        match($0, /sha256:[0-9a-f]{64}/) { print stage ": " substr($0, RSTART, RLENGTH) >> report }'
+}
 export APT_DEB="$work/$asset"
+printf '%s %s %s\n' "$tag" "$commit" "$channel" > "$work/integrity.log"
 gh release download "$tag" --repo "$repo" --dir "$work" --pattern "$asset" \
     --pattern SHA256SUMS --pattern SHA256SUMS.sigstore.json --pattern provenance.json
-gh release verify-asset "$tag" "$APT_DEB" --repo "$repo"
+stage='release attestation'
+stat -c 'Download: device=%d inode=%i links=%h size=%s' "$APT_DEB" >> "$work/integrity.log"
+download=$(sha256sum < "$APT_DEB")
+printf 'Download SHA256: %s\n' "${download%% *}" >> "$work/integrity.log"
+verify_gh release verify-asset "$tag" "$APT_DEB" --repo "$repo"
+stage='Cosign signature'
 "$cosign" verify-blob --bundle "$work/SHA256SUMS.sigstore.json" \
     --certificate-identity "$identity" --certificate-oidc-issuer https://token.actions.githubusercontent.com \
     "$work/SHA256SUMS"
 # Match the verified manifest exactly without opening any paths supplied by it.
+stage='signed checksum'
 checksum=$(cd "$work" && sha256sum "$asset")
+printf 'Manifest comparison: %s\n' "$checksum" >> "$work/integrity.log"
 if [[ $(grep -Fxc -- "$checksum" "$work/SHA256SUMS") != 1 ]]; then
     echo "Expected the exact checksum for $asset once in SHA256SUMS." >&2
     exit 1
 fi
-gh attestation verify "$APT_DEB" --bundle "$work/provenance.json" --repo "$repo" \
+digest=${checksum%% *}
+if [[ $digest != "${download%% *}" ]]; then
+    echo 'The package digest changed between download and manifest verification.' >&2
+    exit 1
+fi
+stage='build provenance'
+verify_gh attestation verify "$APT_DEB" --bundle "$work/provenance.json" --repo "$repo" \
     --deny-self-hosted-runners --cert-identity "$identity" --source-ref "refs/tags/$tag" \
     --source-digest "$commit" --predicate-type https://slsa.dev/provenance/v1
 
-bash scripts/check-apt-repo.sh "$image" "$tag" "$commit" "$channel" "${2:-}"
+stage='repository rehearsal'
+# Keep the public progress report, not stderr from GnuPG, Podman or network tools.
+bash scripts/check-apt-repo.sh "$image" "$tag" "$commit" "$channel" "${2:-}" "$digest" "$work" |
+    tee -a "$work/integrity.log"
