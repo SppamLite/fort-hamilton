@@ -51,7 +51,7 @@ def session(directory, env, args, steps, status=0, *, rows=32, timeout=12):
                 step += 1
         # Do not print captured terminal contents, even on failure.
         assert b"AGE-SECRET-KEY-" not in output and b"dummy" not in output
-        assert step == len(steps), f"{args}: stopped at step {step}"
+        assert step == len(steps), f"{args}: step {step + 1}/{len(steps)} expected {steps[step][0]!r}"
         assert proc.wait(timeout=2) == status, f"{args}: unexpected exit status"
         return output
     finally:
@@ -70,7 +70,7 @@ def main(root):
     name = "bath-beach-sandbox"
     session(dev, env, [], [(b"Create secrets", b"\r"), (b"Key name", paste(name.encode()) + b"\r"),
                            (b"Save private key to", b"\r"), (b"y Confirm", b"y"),
-                           (b"No secrets yet", b"\x0e"), (b"Add secret", b"API_TOKEN\t" + paste(VALUE)),
+                           (b"No secrets. Press n to add.", b"n"), (b"Add secret", b"API_TOKEN\t" + paste(VALUE)),
                            (MASK, b"\r"), (b"Unsaved changes", b"\x13"), (b"Encrypted document saved", b"\x03")])
     key = (root / f".config/fort/keys/{name}.private").read_bytes()
     prompt = f"Enter the private key for {name}:".encode()
