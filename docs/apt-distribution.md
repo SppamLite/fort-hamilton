@@ -4,7 +4,7 @@
 
 ## Cloudsmith testing repository
 
-[Cloudsmith](https://cloudsmith.com) provides free open-source hosting for `sppamlitte/fort-hamilton`. GitHub Pages serves only the homepage. GitHub Releases remains the source of the original packages and proofs, including the portable recovery download. Publishing a tag does not promote it to Cloudsmith.
+[Cloudsmith](https://cloudsmith.com) provides free open-source hosting for `sppamlitte/fort-hamilton`. GitHub Pages serves the homepage and a small [APT bootstrap file](fort-hamilton-testing.sources), not packages or indexes. GitHub Releases remains the source of the original packages and proofs, including the portable recovery download. Publishing a tag does not promote it to Cloudsmith.
 
 The public **testing** channel serves Debian 13 `amd64` at `https://dl.cloudsmith.io/public/sppamlitte/fort-hamilton/deb/debian`. The suite is `trixie`, not `testing`, and the component is `main`. This repository accepts release candidates. Keep any future stable channel separate.
 
@@ -13,7 +13,27 @@ Cloudsmith [signs repository metadata](https://docs.cloudsmith.com/supply-chain-
 - OpenPGP fingerprint: `0672 B63D 3C2C EC48 0997 E5E3 C645 7CE2 6755 3125`
 - SHA-256 of the ASCII-armored key file: `68ccdf3d7bd96c1fd62d43fe82636f9e033caa2f30ffa8cc7d145f4f687ff330`
 
-If the key download changes, stop. Check the full fingerprint and review the change independently before updating the README digest. Plan an authenticated update for existing clients before rotating the key or moving providers. Do not upload private keys or give CI personal Cloudsmith credentials. Retain [linked attribution](https://docs.cloudsmith.com/resources/open-source-hosting-policy).
+The [README](../README.md#debian-13-via-apt) pins the SHA-256 of the entire `.sources` file, not just the key above. For a first install, obtain that digest from trusted instructions rather than treating a checksum served with the file as independent verification.
+
+If the Cloudsmith key changes, stop. Confirm the new fingerprint against the authenticated Cloudsmith dashboard before updating the embedded key and README pins together. APT does not fetch a new key when the Pages file changes. Plan an authenticated update for existing clients before rotating the key or moving providers. Do not upload private keys or give CI personal Cloudsmith credentials. Retain [linked attribution](https://docs.cloudsmith.com/resources/open-source-hosting-policy).
+
+### Manual setup without GitHub Pages
+
+Use this only if you have not already installed the `.sources` file. Download and verify the public key as your normal user, then install the key and add the source. Stop if any command fails.
+
+```sh
+/usr/lib/apt/apt-helper download-file https://dl.cloudsmith.io/public/sppamlitte/fort-hamilton/gpg.key "$HOME/fort-hamilton.asc" SHA256:68ccdf3d7bd96c1fd62d43fe82636f9e033caa2f30ffa8cc7d145f4f687ff330
+```
+
+```sh
+sudo install -Dm644 "$HOME/fort-hamilton.asc" /etc/apt/keyrings/fort-hamilton.asc
+```
+
+```sh
+printf '%s\n' 'deb [arch=amd64 signed-by=/etc/apt/keyrings/fort-hamilton.asc] https://dl.cloudsmith.io/public/sppamlitte/fort-hamilton/deb/debian trixie main' | sudo tee /etc/apt/sources.list.d/fort-hamilton.list
+```
+
+Continue at step 2 of the [Debian install](../README.md#debian-13-via-apt). If you already have the `.list` entry on a server, no change is needed to receive updates.
 
 ## First testing publication
 
@@ -43,7 +63,7 @@ If moving to Pages, give each channel its own URL and `.sources` file. Both chan
 - [ ] Complete the [offline rehearsal](apt-key-ceremony.md) with disposable keys and independent recovery media. The automated `make apt-check-keys` test is not a substitute. Record the sole maintainer's custody plan, both restore results, and the independent trust channel before approving permanent keys.
 - [ ] After approval, verify the permanent backup and workstation signer. Record the trusted public keyring, signing fingerprint, and SHA-256 of the final HTTPS `.sources` file outside the candidate changes. Do not reuse the loopback bootstrap file.
 - [ ] Review the selected immutable release, tag commit, proofs, and Debian package. Run the [Pages rehearsal](releases.md#rehearse-pages-delivery). [Prepare unsigned metadata](releases.md#prepare-unsigned-testing-metadata), then separately approve the exact `Release` digest before signing locally. Never promote a rehearsal signature.
-- [ ] Retire the [homepage-only deployment](releases.md#publish-the-installation-homepage) before publishing APT. Review a replacement workflow that uses trusted verification code and independent pins, stages the complete site without private keys, and deploys only on approval. Confirm that a homepage edit preserves the repository.
+- [ ] Retire the [Cloudsmith-backed Pages deployment](releases.md#publish-the-installation-homepage) before publishing APT. Review a replacement workflow that uses trusted verification code and independent pins, stages the complete site without private keys, and deploys only on approval. Confirm that a homepage edit preserves the repository.
 - [ ] Assign a renewal owner and schedule the day-60 reminder. Before announcing the channel, verify the live HTTPS bootstrap digest and test installation on a clean Debian 13 `amd64` client.
 
 ### From a release to APT
@@ -69,7 +89,7 @@ Never send private keys to GitHub.
 
 ### Replacement Pages workflow design
 
-[The draft](apt-pages.yml) lives outside `.github/workflows/` and cannot run on GitHub. The [homepage workflow](../.github/workflows/pages.yml) remains live. The draft supports only `testing` in `SppamLite/fort-hamilton`. There is no homepage-only fallback.
+[The draft](apt-pages.yml) lives outside `.github/workflows/` and cannot run on GitHub. The [homepage workflow](../.github/workflows/pages.yml) remains live. The draft supports only `testing` in `SppamLite/fort-hamilton`. There is no separate homepage deployment once the draft is activated.
 
 #### Independent trust record
 
@@ -92,7 +112,7 @@ The **site commit** supplies only the three homepage assets under `docs/`, `meta
 #### Activation and approval gates
 
 1. After separate approval, protect the workflow and trust configuration. Restrict `github-pages` deployments to `master`, configure a required reviewer, and check the bypass policy. For a sole maintainer, allow that maintainer to review their own dispatch. This is a deliberate second step, not independent human review.
-2. Only after the signed handoff, trust record, and [local rehearsal](releases.md#rehearse-pages-delivery) are ready, retire pending homepage-only deployments and replace `.github/workflows/pages.yml` with the reviewed draft in a separate, approved change. Do not add a second deploy workflow or rerun the old one.
+2. Only after the signed handoff, trust record, and [local rehearsal](releases.md#rehearse-pages-delivery) are ready, retire pending Cloudsmith-backed homepage deployments and replace `.github/workflows/pages.yml` with the reviewed draft in a separate, approved change. Do not add a second deploy workflow or rerun the old one.
 3. Dispatch manually on `master` with `site_commit` equal to the full reviewed site SHA. Check the run summary, staged artifact, and trust record before approving the environment, including for a homepage edit. Reject an unexpected revision, missing channel or stale approval. Start a new dispatch after a failure; the draft excludes reruns.
 4. The deploy job checks the run's `github-pages` approval history, current `master`, and metadata expiry again after waiting. It alone has `pages: write` and `id-token: write`. It deploys the run-specific artifact without checkout or rebuilding. Verify the live HTTPS files and clean-client install before announcing the channel. Local rehearsals do not exercise GitHub environment rules, artifact transport, or public HTTPS.
 

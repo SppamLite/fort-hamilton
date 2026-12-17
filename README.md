@@ -30,25 +30,23 @@ If you use `fort-validator`, choose the [portable archive](#linux-release-downlo
 
 You’ll need `sudo` and `ca-certificates`. Copy and paste one command at a time. **Stop if a command fails.**
 
-**1. Download and verify the signing key.** Debian’s APT helper saves the key in your home directory and checks its [SHA-256](docs/apt-distribution.md#cloudsmith-testing-repository).
+**1. Add the repository once.** If you already use Fort’s Cloudsmith `.list` entry, keep it and skip to step 2. Don’t add both entries.
+
+Download the `.sources` file from GitHub Pages as your normal user. Debian’s APT helper checks the SHA-256 of the entire file, including its embedded repository signing key:
 
 ```sh
-/usr/lib/apt/apt-helper download-file https://dl.cloudsmith.io/public/sppamlitte/fort-hamilton/gpg.key "$HOME/fort-hamilton.asc" SHA256:68ccdf3d7bd96c1fd62d43fe82636f9e033caa2f30ffa8cc7d145f4f687ff330
+/usr/lib/apt/apt-helper download-file https://sppamlite.github.io/fort-hamilton/fort-hamilton-testing.sources "$HOME/fort-hamilton-testing.sources" SHA256:12cd86bde43094a1ebd8f684c46c14c2210d45a12640dd022f2b9fccffeb41be
 ```
 
-If the download succeeds, install the verified key:
+Install it only if the download and verification succeed:
 
 ```sh
-sudo install -Dm644 "$HOME/fort-hamilton.asc" /etc/apt/keyrings/fort-hamilton.asc
+sudo install -m644 "$HOME/fort-hamilton-testing.sources" /etc/apt/sources.list.d/fort-hamilton-testing.sources
 ```
 
-**2. Add the repository.** `signed-by` limits the key to this repository.
+If Pages is unavailable, use the [manual Cloudsmith setup](docs/apt-distribution.md#manual-setup-without-github-pages) instead. If the digest doesn’t match, stop and investigate.
 
-```sh
-echo 'deb [arch=amd64 signed-by=/etc/apt/keyrings/fort-hamilton.asc] https://dl.cloudsmith.io/public/sppamlitte/fort-hamilton/deb/debian trixie main' | sudo tee /etc/apt/sources.list.d/fort-hamilton.list
-```
-
-**3. Refresh APT and check the available version.**
+**2. Refresh APT and check the available version.**
 
 ```sh
 sudo apt update --error-on=any
@@ -60,7 +58,7 @@ apt policy fort-hamilton
 
 Confirm that the candidate comes from `dl.cloudsmith.io` under `trixie/main` and is the version you want.
 
-**4. Install Fort and check its version.**
+**3. Install Fort and check its version.**
 
 ```sh
 sudo apt install --no-remove fort-hamilton

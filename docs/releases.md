@@ -1,5 +1,7 @@
 # Releasing Fort
 
+The routine path is to [publish a GitHub Release](#prepare-and-publish), [promote its original Debian package to Cloudsmith](#promote-a-debian-package-to-cloudsmith), and [update the homepage](#publish-the-installation-homepage) as needed. The local APT signing and Pages delivery rehearsals are only for the self-hosted fallback.
+
 The [GitHub Actions workflow](../.github/workflows/build-release.yml) publishes a release when you push a version tag. A tag such as `v0.1.0-rc.1` marks a version for testing before general release. If you run the workflow manually, it does not publish a release.
 
 ## Build a local snapshot
@@ -131,19 +133,19 @@ After the [key ceremony](apt-key-ceremony.md) and separate signing approval, com
 
 ## Publish the installation homepage
 
-The [Publish homepage workflow](../.github/workflows/pages.yml) runs manually on `master` in `SppamLite/fort-hamilton`. It publishes only `index.html`, `fort.css`, and `fort-editor.png`. Pushes, tags, and release builds do not deploy the site. Downloads come from GitHub Releases. No APT repository, signing keys, or personal tokens are needed.
+The [Publish homepage workflow](../.github/workflows/pages.yml) runs manually on `master` in `SppamLite/fort-hamilton`. It publishes the homepage, its assets, and `fort-hamilton-testing.sources`. Pushes, tags, and release builds do not deploy the site. Cloudsmith serves and signs the APT repository; the Pages file only configures it. No private signing keys or personal tokens are needed.
 
-**Pages replaces the whole site.** Keep this homepage-only workflow while Cloudsmith hosts the packages. Only if migrating APT to Pages, retire the homepage-only workflow before switching. Every subsequent Pages deployment must then include the verified repository.
+**Pages replaces the whole site.** Keep this workflow while Cloudsmith hosts the packages. If migrating the repository itself to Pages, replace this workflow; every subsequent deployment would need to include the repository.
 
-1. Review [index.html](index.html) in a browser. When featuring a new release, update its status, tag, asset links, filenames, sizes, and verification commands together. To inspect the exact files locally, run `mkdir -p dist && bash scripts/stage-homepage.sh dist/homepage` from the repository root. The script requires a new output directory.
+1. Review [index.html](index.html) in a browser. When featuring a new release, update its status, tag, asset links, filenames, sizes, and verification commands together. To inspect the exact files locally, run `mkdir -p dist && bash scripts/stage-homepage.sh dist/homepage --with-cloudsmith` from the repository root. The script requires a new output directory.
 2. Under **Settings → Pages → Build and deployment**, choose **GitHub Actions** as the source. Do not select the `docs/` folder or generate another workflow.
 3. Under **Settings → Environments**, create or edit `github-pages`. Restrict deployments to the `master` branch under **Selected branches and tags**. Add a required reviewer if you want a separate approval step.
 4. Once the workflow is on `master`, open **Actions → Publish homepage → Run workflow**, select `master`, and run it. Approve the deployment if prompted.
-5. Open the deployment URL. Check the stylesheet, screenshot, Debian APT instructions link, and all three download links. With the default domain, the project URL is `https://sppamlite.github.io/fort-hamilton/`.
+5. Open the deployment URL. Check the homepage links and verify the live `fort-hamilton-testing.sources` using the [Debian install instructions](../README.md#debian-13-via-apt). With the default domain, the project URL is `https://sppamlite.github.io/fort-hamilton/`.
 
 ## Rehearse Pages delivery
 
-The local rehearsal uses the same [homepage staging script](../scripts/stage-homepage.sh) as the public workflow. It adds a disposable APT channel for testing only.
+The local rehearsal uses the same [homepage staging script](../scripts/stage-homepage.sh), without the Cloudsmith bootstrap. It adds a disposable APT channel for testing only.
 
 For the full delivery test, use `diff` and the [promotion tools and trusted tag](#rehearse-an-apt-release) above. Podman pulls the pinned BusyBox image if it is missing.
 
@@ -200,8 +202,8 @@ This manual step publishes to the [public testing channel](apt-distribution.md#c
 2. Verify the [signed checksum](#verify-the-signed-checksum) and run `gh release verify-asset` for the package. Verify `provenance.json` with `gh attestation verify --bundle` against the GitHub-hosted release workflow, exact tag and approved source commit. Inspect the package name, version, architecture and contents. Stop on any mismatch.
 3. **Obtain separate upload approval** for the filename, version, architecture, SHA-256 and destination. In the authenticated [Cloudsmith repository](https://cloudsmith.io/~sppamlitte/repos/fort-hamilton/), compare **Public Keys** with the [recorded fingerprint](apt-distribution.md#cloudsmith-testing-repository).
 4. Choose **Upload → Debian**. Select only the verified `.deb`, distribution `debian/trixie`, component `main`. Leave the optional source and changes files empty and **Replace Packages w/ Same Version** unchecked. Wait for synchronization.
-5. Verify `InRelease` and the detached `Release.gpg` signature over `Release` with the confirmed key. Check the signed SHA-256 hashes for `main/binary-amd64/Packages` and `Packages.gz`. Compare the indexed and downloaded `.deb` against the approved SHA-256.
-6. Follow the [README installation steps](../README.md#debian-13-via-apt) on clean Debian 13 `amd64` over HTTPS without credentials, SSH, a local package or `fort-validator`. Check `apt policy fort-hamilton` before and after installation. Compare `/usr/bin/fort` with the executable in the verified release and check `fort --version`. Test upgrades from the previous package when available.
+5. Follow the [README installation steps](../README.md#debian-13-via-apt) on clean Debian 13 `amd64` over HTTPS without credentials or `fort-validator`. A successful `apt update` validates the signed indexes with the pinned key. Check `apt policy fort-hamilton`, then use `apt-get download fort-hamilton` and compare the downloaded `.deb` with the approved SHA-256 before installing. Check `/usr/bin/fort --version` after installation.
+6. When a previous package exists, test the upgrade on a separate Debian client that already has it installed. Check the candidate, installed version, and a representative launch. For the first native-encryption release, warn testing users before upload and test the [secrets migration](../README.md#upgrading-to-native-encryption) separately; upgrading the binary does not convert their files.
 
 ## What the workflow builds and publishes
 

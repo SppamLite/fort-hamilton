@@ -22,9 +22,10 @@ Before each release, review the [packaged licenses and notices](releases.md#lice
 
 The [first Cloudsmith publication](apt-distribution.md#first-testing-publication) passed a clean Debian 13 `amd64` installation test for `v0.4.0-rc.3`. The public channel is for testing, not stable releases.
 
-- Test an upgrade from `0.4.0~rc.3` when the next approved package is available. Check the APT candidate and installed executable before and after the upgrade.
-- Confirm Cloudsmith’s metadata refresh schedule and decide how to detect stale indexes without `Valid-Until`. Verify that the open-source plan retains the required features after the trial.
-- Evaluate Fedora 45 `x86_64` and verify the installed executable after Cloudsmith signs the RPM. Keep GitHub Pages homepage-only and the local signing rehearsals as a fallback.
+- Publish the Pages bootstrap and test its live HTTPS URL on clean Debian 13 `amd64`. Pages serves only the homepage and bootstrap; Cloudsmith serves and signs the APT repository.
+- Test an upgrade from `0.4.0~rc.3` when the next approved package is available. Check the APT candidate and installed executable before and after the upgrade. For the native-encryption release, review the separate secrets migration before promotion.
+- Confirm Cloudsmith’s metadata refresh schedule and decide how to detect stale indexes without `Valid-Until`. Verify that the open-source plan retains the required features after the trial before archiving the self-hosted signing rehearsals.
+- Evaluate Fedora 45 `x86_64` and verify the installed executable after Cloudsmith signs the RPM.
 
 ## Mouse support in the TUI
 

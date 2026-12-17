@@ -8,6 +8,8 @@ on:
       - 'docs/index.html'
       - 'docs/fort.css'
       - 'docs/fort-editor.png'
+      - 'docs/fort-hamilton-testing.sources'
+      - 'README.md'
       - 'scripts/stage-homepage.sh'
       - 'scripts/*-apt-*.sh'
   push:
@@ -29,4 +31,9 @@ jobs:
           for script in scripts/*-apt-*.sh scripts/stage-homepage.sh; do
             bash -n "$script"
           done
-          bash scripts/stage-homepage.sh "$RUNNER_TEMP/site"
+          bash scripts/stage-homepage.sh "$RUNNER_TEMP/site" --with-cloudsmith
+          hash=$(sha256sum < "$RUNNER_TEMP/site/fort-hamilton-testing.sources")
+          if ! grep -Fq "SHA256:${hash%% *}" README.md; then
+            echo 'The published Cloudsmith .sources digest does not match the README.' >&2
+            exit 1
+          fi
