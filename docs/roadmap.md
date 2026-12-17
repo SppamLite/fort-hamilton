@@ -26,6 +26,12 @@ The [first Cloudsmith publication](apt-distribution.md#first-testing-publication
 - Confirm Cloudsmith’s metadata refresh schedule and decide how to detect stale indexes without `Valid-Until`. Verify that the open-source plan retains the required features after the trial.
 - Evaluate Fedora 45 `x86_64` and verify the installed executable after Cloudsmith signs the RPM. Keep GitHub Pages homepage-only and the local signing rehearsals as a fallback.
 
+## Mouse support in the TUI
+
+Use Bubble Tea mouse events for clickable buttons, menu items, and secret rows, plus wheel scrolling for lists and logs. Start with the unlock prompt’s **Show/Hide**, **Unlock**, and **Cancel** buttons. Keep keyboard shortcuts available for every action, reveal values only on an explicit click or keypress, and preserve existing confirmations.
+
+Test clicks and scroll behavior after resizing, and verify that mouse capture doesn’t get in the way of terminal text selection or pasting a key in Cockpit and native terminals over SSH. Keep a keyboard-only mode for terminals that don’t forward mouse events or users who prefer native selection.
+
 ## Later ideas
 
 Consider dotenv import and export, profiles, commands that run without an interactive terminal, and encrypted backups.
