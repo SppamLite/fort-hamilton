@@ -20,7 +20,7 @@ Fort edits application secrets locally in a terminal. It encrypts values in `<na
 
 ## Capabilities and Constraints
 
-Distinguish the published prerelease from the native encryption build. Make the format break clear before installation: users must recreate their environments, not rename old files. Prioritize the Debian package and provide the portable archive and RPM. Link to the Cloudsmith testing channel for Debian 13 amd64. Keep direct GitHub downloads available without adding a repository. Keep release verification ahead of installation. Do not publish the local rehearsal's credentials or URLs.
+Feature the current native-encryption prerelease, not the retired SOPS build. Make the format break clear before installation: users must recreate their environments, not rename old files. Prioritize the Debian package and provide the portable archive and RPM. Link to the Cloudsmith testing channel for Debian 13 amd64. Keep direct GitHub downloads available without adding a repository. Keep release verification ahead of installation. Do not publish the local rehearsal's credentials or URLs.
 
 ## Brand Commitments
 

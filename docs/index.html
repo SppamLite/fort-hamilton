@@ -35,25 +35,25 @@
       <div class="rail">
         <h2 id="install-title">Installation</h2>
         <div class="release">
-          <a href="https://github.com/SppamLite/fort-hamilton/releases/tag/v0.4.0-rc.3">v0.4.0-rc.3 <svg aria-hidden="true"><use href="#external"/></svg></a>
+          <a href="https://github.com/SppamLite/fort-hamilton/releases/tag/v0.4.0-rc.4">v0.4.0-rc.4 <svg aria-hidden="true"><use href="#external"/></svg></a>
           <span class="status">Release candidate</span>
         </div>
       </div>
       <div>
-        <p class="note"><strong>Breaking change:</strong> The v0.4.0-rc.3 downloads below predate native encryption. For <code>.fort.json</code>, <a href="https://github.com/SppamLite/fort-hamilton#build-from-source">build from source</a> and <a href="https://github.com/SppamLite/fort-hamilton#upgrading-to-native-encryption">recreate your environment</a>. Renaming an old file won’t convert it.</p>
+        <p class="note"><strong>Breaking change:</strong> v0.4.0-rc.4 uses native <code>.fort.json</code> encryption. If you’re upgrading from SOPS, keep your old files and keys and <a href="https://github.com/SppamLite/fort-hamilton#upgrading-to-native-encryption">recreate your environment</a> before upgrading. Renaming a SOPS file won’t convert it.</p>
         <h3>Debian 13 / amd64 <span>(testing channel)</span></h3>
         <p><a href="https://github.com/SppamLite/fort-hamilton#debian-13-via-apt">Install with APT <svg aria-hidden="true"><use href="#external"/></svg></a> to receive release candidates from <a href="https://cloudsmith.com">Cloudsmith</a>. No account required.</p>
         <p class="note">If you use Debian’s <code>fort-validator</code>, choose the portable archive instead. Both packages install <code>/usr/bin/fort</code>.</p>
         <h3>Direct downloads for Linux / amd64 <span>(x86_64)</span></h3>
         <ul class="files" aria-label="Release downloads">
-          <li><a href="https://github.com/SppamLite/fort-hamilton/releases/download/v0.4.0-rc.3/fort-hamilton_0.4.0.rc.3_amd64.deb">
-            <strong>Debian</strong><code>fort-hamilton_0.4.0.rc.3_amd64.deb</code><span>amd64</span><svg aria-label="Download" role="img"><use href="#download"/></svg>
+          <li><a href="https://github.com/SppamLite/fort-hamilton/releases/download/v0.4.0-rc.4/fort-hamilton_0.4.0.rc.4_amd64.deb">
+            <strong>Debian</strong><code>fort-hamilton_0.4.0.rc.4_amd64.deb</code><span>amd64</span><svg aria-label="Download" role="img"><use href="#download"/></svg>
           </a></li>
-          <li><a href="https://github.com/SppamLite/fort-hamilton/releases/download/v0.4.0-rc.3/fort-linux-amd64.tar.gz">
+          <li><a href="https://github.com/SppamLite/fort-hamilton/releases/download/v0.4.0-rc.4/fort-linux-amd64.tar.gz">
             <strong>Portable</strong><code>fort-linux-amd64.tar.gz</code><span>amd64</span><svg aria-label="Download" role="img"><use href="#download"/></svg>
           </a></li>
-          <li><a href="https://github.com/SppamLite/fort-hamilton/releases/download/v0.4.0-rc.3/fort-hamilton-0.4.0.rc.3-1.x86_64.rpm">
-            <strong>Fedora</strong><code>fort-hamilton-0.4.0.rc.3-1.x86_64.rpm</code><span>x86_64</span><svg aria-label="Download" role="img"><use href="#download"/></svg>
+          <li><a href="https://github.com/SppamLite/fort-hamilton/releases/download/v0.4.0-rc.4/fort-hamilton-0.4.0.rc.4-1.x86_64.rpm">
+            <strong>Fedora</strong><code>fort-hamilton-0.4.0.rc.4-1.x86_64.rpm</code><span>x86_64</span><svg aria-label="Download" role="img"><use href="#download"/></svg>
           </a></li>
         </ul>
         <p class="note">Use the portable archive to install without root. Direct downloads don’t add a package repository.</p>
@@ -61,8 +61,8 @@
           <summary>Verify and install the Debian download</summary>
           <p>Download the Debian file above into an empty directory. With a current <a href="https://cli.github.com/">GitHub CLI</a>, sign in using <code>gh auth login</code>. In that directory, run the following in Bash:</p>
           <pre><code>repo=SppamLite/fort-hamilton
-tag=v0.4.0-rc.3
-deb=./fort-hamilton_0.4.0.rc.3_amd64.deb
+tag=v0.4.0-rc.4
+deb=./fort-hamilton_0.4.0.rc.4_amd64.deb
 
 gh release verify-asset "$tag" "$deb" -R "$repo" &amp;&amp;
 gh attestation verify "$deb" -R "$repo" \

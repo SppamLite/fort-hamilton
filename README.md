@@ -20,11 +20,11 @@ On a trusted development machine, [create and edit the environment](#create-an-e
 
 Fort supports Linux on `amd64` (`x86_64`) only. Fort does not support ARM.
 
-For the workflow in this README, [build from source](#build-from-source) or choose a release that explicitly supports named `.fort.json` files. The `v0.4.0-rc.3` packages predate native encryption.
+[v0.4.0-rc.4](https://github.com/SppamLite/fort-hamilton/releases/tag/v0.4.0-rc.4) is the first release candidate with native `.fort.json` encryption. If you used an older SOPS release, [migrate your environment](#upgrading-to-native-encryption) before upgrading.
 
 ### Debian 13 via APT
 
-[Cloudsmith](https://cloudsmith.com) provides free open-source hosting for Fort’s public **testing channel**. It includes release candidates, starting with `v0.4.0-rc.3`. Use Debian 13 (`trixie`) on `amd64`. No Cloudsmith or GitHub account is required.
+[Cloudsmith](https://cloudsmith.com) provides free open-source hosting for Fort’s public **testing channel**. Use Debian 13 (`trixie`) on `amd64`. The older `0.4.0~rc.3` package has been removed from this feed. No Cloudsmith or GitHub account is required.
 
 If you use `fort-validator`, choose the [portable archive](#linux-release-download) instead. Both packages install `/usr/bin/fort`.
 

@@ -35,9 +35,17 @@ printf '%s\n' 'deb [arch=amd64 signed-by=/etc/apt/keyrings/fort-hamilton.asc] ht
 
 Continue at step 2 of the [Debian install](../README.md#debian-13-via-apt). If you already have the `.list` entry on a server, no change is needed to receive updates.
 
+## Current testing publication
+
+[GitHub release `v0.4.0-rc.4`](https://github.com/SppamLite/fort-hamilton/releases/tag/v0.4.0-rc.4) is the first native-encryption package in the feed. The public APT index offers `0.4.0~rc.4` only. The Cloudsmith download matches the approved GitHub `.deb` (SHA-256 `fcb992e9addee4267bab91d6541e1c1a59b4946d4a938c62b5a45deb8256f98f`). On Debian 13 `amd64`, both a clean install and an upgrade from an installed `rc.3` passed through the public feed.
+
+`rc.3` was removed from Cloudsmith. Its immutable GitHub release remains available for legacy recovery, not new installs. Updating the package does not convert old SOPS files; follow the [secrets migration](../README.md#upgrading-to-native-encryption) first.
+
+**Still open:** Cloudsmith’s signed metadata does not include `Valid-Until`. Confirm its refresh cadence before setting a client-side maximum age. The fallback’s 90-day policy does not apply here. See the [roadmap](roadmap.md#package-distribution).
+
 ## First testing publication
 
-On 2026-12-16, [GitHub release `v0.4.0-rc.3`](https://github.com/SppamLite/fort-hamilton/releases/tag/v0.4.0-rc.3) became the first [Cloudsmith package](https://cloudsmith.io/~sppamlitte/repos/fort-hamilton/packages/detail/deb/fort-hamilton/0.4.0~rc.3/). Use the [promotion procedure](releases.md#promote-a-debian-package-to-cloudsmith) for subsequent releases.
+On 2026-12-16, [GitHub release `v0.4.0-rc.3`](https://github.com/SppamLite/fort-hamilton/releases/tag/v0.4.0-rc.3) became the first Cloudsmith package. This is a historical record. Use the [promotion procedure](releases.md#promote-a-debian-package-to-cloudsmith) for subsequent releases.
 
 | Verified item | Value |
 | --- | --- |
@@ -52,7 +60,6 @@ On 2026-12-16, [GitHub release `v0.4.0-rc.3`](https://github.com/SppamLite/fort-
 - [x] Verified both `InRelease` and `Release.gpg`, the signed hashes of `Packages` and `Packages.gz`, and the package hash in the index.
 - [x] Installed over public HTTPS in a clean Debian 13 `amd64` container with a repository-scoped key, no credentials and no SSH. APT selected `0.4.0~rc.3`. The executable matched the release and reported `fort (v0.4.0-rc.3)`.
 
-**Still open:** The signed metadata lacked `Valid-Until`. Confirm Cloudsmith’s refresh cadence before setting a client-side maximum age. The fallback’s 90-day policy does not apply here. Also confirm post-trial hosting features and test an upgrade with the next approved version. See the [roadmap](roadmap.md#package-distribution).
 
 ## Self-hosted fallback only
 
