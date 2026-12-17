@@ -106,7 +106,7 @@ func TestHomeFitsTerminal(t *testing.T) {
 	m.action = inspectKey
 	m.setNotice("Example warning.", true)
 	for _, size := range []tea.WindowSizeMsg{
-		{Width: 80, Height: 24}, {Width: 46, Height: 23}, {Width: 38, Height: 16}, {Width: 32, Height: 15}, {Width: 24, Height: 8},
+		{Width: 80, Height: 24}, {Width: 132, Height: 24}, {Width: 46, Height: 23}, {Width: 38, Height: 16}, {Width: 32, Height: 15}, {Width: 24, Height: 8},
 	} {
 		m.Update(size)
 		content := rendered(t, m)
@@ -118,8 +118,9 @@ func TestHomeFitsTerminal(t *testing.T) {
 			t.Fatalf("view exceeds terminal height at %d×%d", size.Width, size.Height)
 		}
 		for _, line := range lines {
-			if ansi.StringWidth(line) > size.Width {
-				t.Fatalf("view exceeds terminal width at %d×%d", size.Width, size.Height)
+			width := ansi.StringWidth(line)
+			if width > size.Width || (m.framed() && width != size.Width) {
+				t.Fatalf("line is %d columns at %d×%d (framed: %t)", width, size.Width, size.Height, m.framed())
 			}
 		}
 	}
@@ -183,6 +184,43 @@ func TestEditorPasteSaveAndReturnHome(t *testing.T) {
 	doc, _, err := m.store.Open(m.config.Project.Encrypted.Path, key)
 	if err != nil || !slices.Equal(doc, append(testEnvironment(), secrets.Entry{Key: "MORE", Value: value})) {
 		t.Fatal("pasting and saving changed the environment")
+	}
+}
+
+func TestEditorResizesContent(t *testing.T) {
+	m, key := existing(t)
+	complete(t, m, m.open(key))
+	const name = "LONG_VALUE"
+	value := strings.Repeat("界", 31) + "_end"
+	if err := m.session.Add(secrets.Entry{Key: name, Value: value}); err != nil {
+		t.Fatal(err)
+	}
+	press(m, tea.KeyDown, 0)
+	press(m, tea.KeyDown, 0)
+	press(m, 'r', tea.ModCtrl)
+
+	for _, size := range []struct {
+		width int
+		fits  bool
+	}{{80, false}, {132, true}, {40, false}, {132, true}} {
+		m.Update(tea.WindowSizeMsg{Width: size.width, Height: 24})
+		view := rendered(t, m)
+		if !strings.Contains(view, "› "+name) || !strings.Contains(view, "界") || strings.Contains(view, value) != size.fits {
+			t.Fatalf("unexpected selected row at terminal width %d", size.width)
+		}
+	}
+
+	press(m, tea.KeyEnter, 0)
+	if m.screen != rowForm {
+		t.Fatal("expected the selected row to open for editing")
+	}
+	for _, size := range []struct {
+		terminal, input int
+	}{{132, 125}, {40, 37}, {80, 73}} {
+		m.Update(tea.WindowSizeMsg{Width: size.terminal, Height: 24})
+		if m.input.Width() != size.input || m.value.Width() != size.input {
+			t.Fatalf("inputs have widths %d and %d at terminal width %d; want %d", m.input.Width(), m.value.Width(), size.terminal, size.input)
+		}
 	}
 }
 

@@ -28,9 +28,9 @@ func (m *model) tooSmall() bool { return m.width < 32 || m.height < 15 }
 func (m *model) framed() bool   { return m.width >= 46 && m.height >= 23 }
 
 func (m *model) innerWidth() int {
-	w := min(m.width, 70)
+	w := m.width
 	if m.framed() {
-		w -= 4
+		w -= frame.GetHorizontalFrameSize()
 	}
 	return max(1, w)
 }
@@ -114,7 +114,7 @@ func (m *model) View() tea.View {
 	lines := append(append(head, body...), foot...)
 	content := fitLines(lines, w)
 	if m.framed() {
-		content = frame.Width(w + 4).Render(content)
+		content = frame.Width(m.width).Render(content)
 	}
 	return altView(content)
 }
@@ -339,6 +339,7 @@ func (m *model) rows() []string {
 	}
 	w := m.innerWidth()
 	keyWidth := min(w/2, 28)
+	valueWidth := w - keyWidth - 4 // Leave room for the row marker and column gap.
 	var lines []string
 	if m.query != "" {
 		lines = append(lines, muted.Render("Filter: "+escaped(m.query)))
@@ -360,9 +361,9 @@ func (m *model) rows() []string {
 				value = escaped(row.Value)
 			}
 		}
-		line := column(key, keyWidth) + "  " + value
+		line := column(key, keyWidth) + "  " + ansi.Truncate(value, valueWidth, "…")
 		if i == sel {
-			lines = append(lines, focus.Render("› "+line))
+			lines = append(lines, focus.Width(w).Render("› "+line))
 		} else {
 			lines = append(lines, text.Render("  "+line))
 		}
