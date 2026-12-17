@@ -160,7 +160,7 @@ func TestEditorPasteSaveAndReturnHome(t *testing.T) {
 	press(m, tea.KeyEnter, 0)
 	m.Update(tea.PasteMsg{Content: key.ExportPrivate()})
 	complete(t, m, press(m, tea.KeyEnter, 0))
-	press(m, 'n', tea.ModCtrl)
+	press(m, 'n', 0)
 	m.Update(tea.PasteMsg{Content: "MORE"})
 	press(m, tea.KeyTab, 0)
 	value := " dummy\r\n\ttext \" and \\ $ = ☃ "
@@ -168,8 +168,19 @@ func TestEditorPasteSaveAndReturnHome(t *testing.T) {
 	if strings.Contains(rendered(t, m), "dummy") {
 		t.Fatal("the value was rendered while masked")
 	}
+	if !strings.Contains(rendered(t, m), "↓ Show value") {
+		t.Fatal("the form should show the reveal shortcut")
+	}
+	press(m, tea.KeyDown, 0)
+	if view := rendered(t, m); !strings.Contains(view, "dummy") || !strings.Contains(view, "Value · Visible") {
+		t.Fatal("the reveal action should show the value in the form")
+	}
+	press(m, tea.KeyDown, 0)
+	if strings.Contains(rendered(t, m), "dummy") {
+		t.Fatal("the reveal action should hide the value again")
+	}
 	press(m, tea.KeyEnter, 0)
-	cmd := press(m, 's', tea.ModCtrl)
+	cmd := press(m, 's', 0)
 	if m.screen != busy || m.session != nil || cmd == nil {
 		t.Fatal("the save command must own the session while writing")
 	}
@@ -232,7 +243,7 @@ func TestUnlockRevealAndDiscard(t *testing.T) {
 	if m.screen != editor || strings.Contains(rendered(t, m), "dummy") {
 		t.Fatal("opening should show the editor with masked values")
 	}
-	press(m, 'r', tea.ModCtrl)
+	press(m, 'r', 0)
 	if !strings.Contains(rendered(t, m), `dummy\npassword`) {
 		t.Fatal("explicit reveal should show an escaped value")
 	}

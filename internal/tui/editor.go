@@ -113,12 +113,12 @@ func (m *model) inputKey(msg tea.KeyPressMsg) tea.Cmd {
 			return m.input.Focus()
 		}
 		return m.updateInput(msg)
-	case "ctrl+r":
-		switch m.screen {
-		case rowForm:
-			toggleVisibility(&m.value)
-			m.reveal = m.value.EchoMode == textinput.EchoNormal
+	case "down", "ctrl+r":
+		if m.screen != rowForm {
+			return m.updateInput(msg)
 		}
+		toggleVisibility(&m.value)
+		m.reveal = m.value.EchoMode == textinput.EchoNormal
 	default:
 		return m.updateInput(msg)
 	}
@@ -163,7 +163,7 @@ func (m *model) editorKey(key string) tea.Cmd {
 	case "down", "j", "tab":
 		m.selected = min(max(0, len(rows)-1), m.selected+1)
 		m.reveal = false
-	case "ctrl+n":
+	case "n", "ctrl+n":
 		return m.editRow(-1)
 	case "enter":
 		if len(rows) > 0 {
@@ -174,13 +174,13 @@ func (m *model) editorKey(key string) tea.Cmd {
 			m.rowIndex, m.screen, m.reveal = rows[m.selected], confirmRemove, false
 			m.setNotice("", false)
 		}
-	case "ctrl+r":
+	case "r", "ctrl+r":
 		m.reveal = len(rows) > 0 && !m.reveal
 	case "/", "ctrl+f":
 		cmd := m.beginInput(searchForm, "Search by key", false)
 		m.input.SetValue(m.query)
 		return cmd
-	case "ctrl+s":
+	case "s", "ctrl+s":
 		return m.save()
 	}
 	return nil
@@ -208,7 +208,7 @@ func (m *model) editRow(index int) tea.Cmd {
 func (m *model) applyRow() {
 	val, err := strconv.Unquote(`"` + m.value.Value() + `"`)
 	if err != nil {
-		m.setNotice("Invalid value escape. Use Ctrl+R to inspect the value, or paste literal text.", true)
+		m.setNotice("Invalid escape. Press ↓ to inspect, or paste literal text.", true)
 		return
 	}
 	entry := secrets.Entry{Key: m.input.Value(), Value: val}

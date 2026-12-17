@@ -10,6 +10,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"fort-hamilton.sppamlitte.us/internal/identity"
 	"fort-hamilton.sppamlitte.us/internal/project"
@@ -65,6 +66,54 @@ func TestUnlockLongMultilinePasteAndRetry(t *testing.T) {
 	}
 }
 
+func TestUnlockPastePreview(t *testing.T) {
+	m, key := existing(t)
+	m.Update(tea.WindowSizeMsg{Width: 32, Height: 15})
+	press(m, tea.KeyEnter, 0)
+	if view := rendered(t, m); !strings.Contains(view, "Paste key or type @path") || strings.Contains(view, "Ctrl+]") {
+		t.Fatal("the empty prompt should lead with paste instructions")
+	}
+	const input = "marker\x1b[2J\nnext"
+	m.Update(tea.PasteMsg{Content: input})
+	view := rendered(t, m)
+	for _, hint := range []string{"↓ Show input", "Enter Unlock", "Esc Cancel"} {
+		if !strings.Contains(view, hint) {
+			t.Fatalf("unlock prompt is missing %q", hint)
+		}
+	}
+	if strings.Contains(view, "marker") || strings.Contains(view, "Ctrl+]") {
+		t.Fatal("a bracketed paste should stay hidden and show only the direct shortcuts")
+	}
+	press(m, tea.KeyDown, 0)
+	if content := m.View().Content; strings.Contains(content, "\x1b[2J") || !strings.Contains(ansi.Strip(content), `marker\x1b[2J\nnext`) || !strings.Contains(content, "↓ Hide input") || string(m.private.data) != input {
+		t.Fatal("Down should show escaped input without changing it")
+	}
+	press(m, tea.KeyDown, 0)
+	if strings.Contains(rendered(t, m), "marker") {
+		t.Fatal("pressing Down again should hide the input")
+	}
+	press(m, 'u', tea.ModCtrl)
+	m.Update(tea.PasteMsg{Content: strings.Repeat("界", 20) + "tail-marker"})
+	press(m, tea.KeyDown, 0)
+	if view := rendered(t, m); !strings.Contains(view, "› …") || !strings.Contains(view, "tail-marker") {
+		t.Fatal("the preview must keep the end of long input visible")
+	}
+	m.Update(tea.PasteMsg{Content: input})
+	if strings.Contains(rendered(t, m), "marker") {
+		t.Fatal("pasting new input must re-mask the preview")
+	}
+	press(m, tea.KeyDown, 0)
+	if cmd := press(m, tea.KeyEnter, 0); cmd != nil || m.screen != unlock || !m.warning || len(m.private.data) != 0 || m.private.visible || strings.Contains(rendered(t, m), "marker") {
+		t.Fatal("failed unlock must return to an empty, masked prompt")
+	}
+	m.Update(tea.PasteMsg{Content: key.ExportPrivate()})
+	press(m, tea.KeyDown, 0)
+	complete(t, m, press(m, tea.KeyEnter, 0))
+	if m.screen != editor || len(m.private.data) != 0 || m.private.visible {
+		t.Fatal("Enter should unlock after previewing a paste and clear the preview")
+	}
+}
+
 func TestUnbracketedInputNeverSubmitsOnLineBreak(t *testing.T) {
 	m, key, c := launchModel(t, Home)
 	press(m, 'y', 0)
@@ -73,13 +122,17 @@ func TestUnbracketedInputNeverSubmitsOnLineBreak(t *testing.T) {
 		for _, r := range line {
 			m.Update(tea.KeyPressMsg(tea.Key{Text: string(r), Code: r}))
 		}
-		if press(m, tea.KeyEnter, 0) != nil || m.screen != unlock || c.calls != 0 || !strings.Contains(rendered(t, m), "Ctrl+G") {
+		if press(m, tea.KeyEnter, 0) != nil || m.screen != unlock || c.calls != 0 || !strings.Contains(rendered(t, m), "Ctrl+] Unlock") {
 			t.Fatal("a raw carriage return submitted private input")
 		}
 	}
 	typeLine("# dummy comment")
 	press(m, 'j', tea.ModCtrl)
+	press(m, tea.KeyTab, 0)
 	typeLine(key.ExportPrivate())
+	if m.private.visible || !bytes.Contains(m.private.data, []byte("\n\t")) {
+		t.Fatal("a tab in raw input must be preserved, not reveal the key")
+	}
 	typeLine(testKey(t).ExportPrivate())
 	if press(m, 'g', tea.ModCtrl) != nil || !m.warning || !strings.Contains(m.notice, "exactly one") || c.calls != 0 {
 		t.Fatal("multiple raw keys were not rejected together")
@@ -136,7 +189,7 @@ func TestTerminalPaste(t *testing.T) {
 			file := comment + "\r\n# public key: " + key.PublicKey() + "\r\n" + key.ExportPrivate() + "\r\n"
 			stream := "\x1b[200~" + file + "\x1b[201~\r"
 			if mode == "raw" {
-				stream = file + "\x07" // Ctrl+G
+				stream = file + "\x1d" // Ctrl+]
 			}
 			var out bytes.Buffer
 			ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)

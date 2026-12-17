@@ -254,15 +254,15 @@ func (m *model) detailBody() (title, subtitle string, rows, keys []string) {
 		if m.rowIndex < 0 {
 			title = "Add secret"
 		}
-		label := "Value · Hidden"
+		label, visibility := "Value · Hidden", "↓ Show value"
 		if m.reveal {
-			label = "Value · Visible"
+			label, visibility = "Value · Visible", "↓ Hide value"
 		}
 		return title, "Changes are staged until you save the file.", []string{
 			m.fieldLabel("Key", !m.valueFocus), m.input.View(), "",
 			m.fieldLabel(label, m.valueFocus), m.value.View(), "",
 			muted.Render(`Paste literal text, or type escapes: \n \t \\ \"`),
-		}, []string{"Tab Field · Enter Apply · Esc Cancel", "Ctrl+R Toggle value visibility"}
+		}, []string{"Tab Field · Enter Apply", visibility + " · Esc Cancel"}
 	case searchForm:
 		return "Find secrets", "Search matches variable names only.", []string{m.input.View()}, []string{"Enter Apply · Esc Cancel"}
 	case confirmRemove:
@@ -333,7 +333,7 @@ func (m *model) rows() []string {
 	ids := m.session.Find(m.query)
 	if len(ids) == 0 {
 		if m.query == "" {
-			return []string{"No secrets yet. Press Ctrl+N to add a row."}
+			return []string{"No secrets. Press n to add."}
 		}
 		return []string{"No keys match. Press / to change or clear the search."}
 	}
@@ -375,10 +375,10 @@ func (m *model) rows() []string {
 }
 
 func editorHints(width int) []string {
-	if width < 52 {
-		return []string{"↑↓ Move · Enter Edit · / Find", "Ctrl+N Add · Ctrl+S Save", "Ctrl+R Reveal · d Remove · Esc Back"}
+	if width < 40 {
+		return []string{"↑↓ Move · Enter Edit · / Find", "n Add · s Save · r Reveal", "d Remove · Esc Back"}
 	}
-	return []string{"↑↓ Move · Enter Edit · Ctrl+N Add · / Find", "Ctrl+S Save · Ctrl+R Reveal · d Remove · Esc Back"}
+	return []string{"↑↓ Move · Enter Edit · n Add · / Find", "s Save · r Reveal · d Remove · Esc Back"}
 }
 
 func column(value string, width int) string {

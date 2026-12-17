@@ -170,19 +170,16 @@ The home screen offers these actions:
 
 Fort asks for the key by name, for example, `Enter the private key for bath-beach-sandbox:`. Paste one complete private key or the contents of its single-key file, including comments and line breaks.
 
-If the file is on the machine running Fort, you can enter `@` followed by its path instead, such as `@~/.config/fort/keys/bath-beach-sandbox.private`. `Ctrl+O` inserts `@` in an empty prompt. Fort never looks up a file from the key name.
+If the file is on the machine running Fort, you can enter `@` followed by its path instead, such as `@~/.config/fort/keys/bath-beach-sandbox.private`. Fort never looks up a file from the key name.
 
-Follow the **Unlock** hint at the bottom of the screen:
+- Paste the key, then press `↓` to check what was pasted. Press `↓` again to hide it, `Enter` to unlock, or `Esc` to cancel.
+- If you typed an `@path` or the terminal sent the paste as individual keystrokes, the prompt shows `Ctrl+] Unlock` instead. Press Control and right bracket together to submit. In this mode `Enter` inserts a newline so it cannot submit a partial key.
 
-- `Enter` submits a bracketed paste (when the terminal sends the whole paste as one block).
-- `Ctrl+G` submits raw input, including a typed path or a paste sent as individual keystrokes. In this mode `Enter` inserts a newline so a multiline key isn’t submitted halfway through.
-- `Ctrl+U` clears the input. Retry if the key doesn’t match, or press `Esc` to cancel.
-
-Keys and paths stay masked. Fort never saves a pasted key. Never pass a private key as a command argument.
+Keys and paths start masked. The preview shows the end if the input is longer than one line. Only reveal them in a private, unrecorded terminal. Fort never saves a pasted key. Never pass a private key as a command argument.
 
 ### Editor controls
 
-`Ctrl+R` reveals only secret values in the editor, not private keys at unlock. Don’t reveal values while sharing or recording your terminal.
+These shortcuts work without the browser-reserved `Ctrl+N`, `Ctrl+S`, and `Ctrl+R` combinations. Don’t reveal values while sharing or recording your terminal.
 
 | Editor action | Key |
 | --- | --- |
@@ -190,11 +187,12 @@ Keys and paths stay masked. Fort never saves a pasted key. Never pass a private 
 | Edit the selected row and its name | `Enter` |
 | Switch between variable name and value in the edit form | `Tab` |
 | Apply a row without saving the file | `Enter` in the form |
-| Add a row | `Ctrl+N` |
+| Add a row | `n` |
 | Find rows by variable name | `/` |
 | Remove the selected row | `d`, then `y` |
-| Show or hide the selected value | `Ctrl+R` |
-| Save changes | `Ctrl+S` |
+| Show or hide the selected value | `r` |
+| Show or hide the value in the edit form | `↓` |
+| Save changes | `s` |
 | Go back | `Esc` |
 
 For multiline values, paste the text directly into the value field, or type `\n` to insert a newline.
@@ -222,7 +220,7 @@ In an interactive terminal on a trusted machine, run `fort` in your project dire
 1. **Key name:** Press `Enter` to accept the directory name if offered, or enter a name such as `bath-beach-sandbox`. Use 1–128 ASCII letters, digits, hyphens, underscores or periods, but not `.` or `..` alone.
 2. **Save private key to:** Press `Enter` for the suggested path or choose a new file outside the project. The suggested file is under `$XDG_CONFIG_HOME/fort/keys/`, normally `~/.config/fort/keys/bath-beach-sandbox.private` for this example.
 3. **Confirm key pair:** Review both destinations. Press `y` to confirm, `n` to edit the private-key path, or `Esc` to cancel. For `bath-beach-sandbox`, Fort saves `bath-beach-sandbox.private` at the suggested location and creates `bath-beach-sandbox.fort.json` in the project directory. It won’t overwrite either file.
-4. Fort opens the editor without asking for the new key again. Press `Ctrl+N`, enter `API_TOKEN`, press `Tab`, and enter `not-a-real-token`. Press `Enter` to apply the row, then `Ctrl+S` to save. [Back up the private key](#key-backup-and-recovery); you’ll need it the next time you open the document.
+4. Fort opens the editor without asking for the new key again. Press `n`, enter `API_TOKEN`, press `Tab`, and enter `not-a-real-token`. Press `Enter` to apply the row, then `s` to save. [Back up the private key](#key-backup-and-recovery); you’ll need it the next time you open the document.
 
 ### Inspect, rename, or rotate keys
 
@@ -252,7 +250,7 @@ cd ~/.config/project-name/sandbox
 fort up
 ```
 
-After checking the project files, Fort shows their paths at the [masked unlock prompt](#unlock-prompts). Verify the paths, then paste the requested private key. Follow the hint: `Enter` for bracketed paste or `Ctrl+G` for raw input. Press `Esc` to cancel. There’s no separate confirmation.
+After checking the project files, Fort shows their paths at the [masked unlock prompt](#unlock-prompts). Verify the paths, then paste the requested private key. Press `Enter` after a bracketed paste, or `Ctrl+]` if the prompt shows that shortcut. Press `Esc` to cancel. There’s no separate confirmation.
 
 Fort checks the full public key, authenticates and decrypts the entire environment in memory, then stages only the selected secrets. Canceling at the prompt or failing verification leaves running containers untouched. Once Compose starts, cancellation or failure can leave a partially updated stack.
 

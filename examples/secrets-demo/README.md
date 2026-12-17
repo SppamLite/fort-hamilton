@@ -24,8 +24,8 @@ demo_dir=$(mktemp -d) &&
 ```
 
 1. Choose **Edit secrets**.
-2. At the masked prompt, type `@../demo-staging.private` and press `Ctrl+G` to unlock.
-3. Values start hidden. Use `↑` / `↓` to select a row, `Ctrl+R` to reveal its demo value, or `Enter` to edit it. Press `Esc` to go back and `q` to quit.
+2. At the masked prompt, type `@../demo-staging.private` and press `Ctrl+]` to unlock.
+3. Values start hidden. Use `↑` / `↓` to select a row, `r` to reveal its demo value, or `Enter` to edit it. Press `Esc` to go back and `q` to quit.
 
 ## Import the dotenv file yourself
 

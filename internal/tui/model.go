@@ -139,9 +139,10 @@ type model struct {
 	logs            logsState
 	runtimeWork     sync.Mutex
 
-	input       textinput.Model
-	value       textinput.Model
-	valueFocus  bool
+	input      textinput.Model
+	value      textinput.Model
+	valueFocus bool
+
 	query       string
 	selected    int
 	reveal      bool
@@ -249,11 +250,14 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.updateLogs(msg)
 	case tea.KeyPressMsg:
 		return m, m.key(msg)
-	default:
-		if paste, ok := msg.(tea.PasteMsg); ok && m.screen == unlock {
-			m.private.append(paste.Content, false)
+	case tea.PasteMsg:
+		if m.screen == unlock {
+			m.private.visible = false
+			m.private.append(msg.Content, false)
 			return m, nil
 		}
+		return m, m.updateInput(msg)
+	default:
 		return m, m.updateInput(msg)
 	}
 	return m, nil
@@ -265,9 +269,6 @@ func (m *model) key(key tea.KeyPressMsg) tea.Cmd {
 		return m.logsKey(k)
 	}
 	if m.screen == unlock {
-		if m.tooSmall() && (k == "enter" || k == "ctrl+g") {
-			return nil
-		}
 		return m.unlockKey(key)
 	}
 	if m.screen == launchBusy {

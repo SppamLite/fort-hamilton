@@ -13,7 +13,7 @@ Use a Linux `amd64` host. Install Go 1.27.4 or newer, Make, rootless (non-root) 
 From `examples/secret-api/`, run `../../fort` (or `fort` if installed). If you already have an encrypted document here, use a fresh copy of the example rather than replacing it.
 
 1. Choose **Create secrets**, enter a key name such as `secret-api-demo`, and choose a private key path outside the checkout. Review the destinations and press `y`. Fort saves the private key and opens `secret-api-demo.fort.json` in the editor.
-2. Press `Ctrl+N`, type `API_TOKEN`, press `Tab`, and enter `not-a-real-token`. Press `Enter` to apply and `Ctrl+S` to save. Wait for the save confirmation, then press `Esc` and `q` to quit.
+2. Press `n`, type `API_TOKEN`, press `Tab`, and enter `not-a-real-token`. Press `Enter` to apply and `s` to save. Wait for the save confirmation, then press `Esc` and `q` to quit.
 
 Keep the private key separate from the project. The existing `x-fort-sops: API_TOKEN` selector in [`compose.yaml`](compose.yaml) works with the named document unchanged.
 
@@ -28,7 +28,7 @@ make image
 
 The command `make image` builds a Linux `amd64` binary and puts it in `localhost/fort-secret-api:demo`. It uses `scratch`, so it does not pull a base image. Compose uses that prebuilt image with `pull_policy: never`.
 
-Check the paths at the masked prompt and unlock with the private key you created. Follow the displayed shortcut: `Enter` for a bracketed paste or `Ctrl+G` for typed input. Wait for the launch result before testing the endpoints. Note the `fort-...` project name Fort prints for cleanup.
+Check the paths at the masked prompt and unlock with the private key you created. Press `Enter` after a bracketed paste, or `Ctrl+]` if the prompt shows that shortcut. Wait for the launch result before testing the endpoints. Note the `fort-...` project name Fort prints for cleanup.
 
 ### Container naming and host port
 
@@ -68,7 +68,7 @@ Follow these steps from `examples/secret-api/` to rotate `API_TOKEN` without reb
 
 1. Run `../../fort`, select **Edit secrets**, and unlock the encrypted document with your demo private key.
 2. Select `API_TOKEN`, press `Enter`, then `Tab` to focus the value. Replace it with `another-demo-token` and press `Enter` to apply.
-3. Press `Ctrl+S` to save, then `Esc` and `q` to quit.
+3. Press `s` to save, then `Esc` and `q` to quit.
 4. Run `../../fort up`, and unlock with the same private key.
 
 Fort stages a new Podman secret and recreates the container, which causes a brief service interruption. After `/healthz` returns `200`, requests with `not-a-real-token` return `401` and requests with `another-demo-token` return `200`.
