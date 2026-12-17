@@ -54,13 +54,19 @@ func (m *model) reviewLaunch() tea.Cmd {
 func (m *model) launchReviewRows() []string {
 	p, w := m.launchSelection, m.innerWidth()
 	rows := wrap("Project: "+m.launchPlan.name, w)
-	for _, field := range [][2]string{{"Compose file", p.Compose.Path}, {"Environment", p.Encrypted.Path}} {
-		rows = append(rows, muted.Render(field[0]))
-		rows = append(rows, strings.Split(ansi.Hardwrap(escaped(field[1]), w, true), "\n")...)
-	}
+	rows = append(rows, m.launchPathRows(p)...)
 	rows = append(rows, fmt.Sprintf("Selected secrets: %d", m.launchPlan.secretCount))
 	for _, line := range wrap("Only launch trusted Compose files. Services may access the host or be recreated.", w) {
 		rows = append(rows, warn.Render(line))
+	}
+	return rows
+}
+
+func (m *model) launchPathRows(p project.Project) []string {
+	var rows []string
+	for _, field := range [][2]string{{"Compose file", p.Compose.Path}, {"Environment", p.Encrypted.Path}} {
+		rows = append(rows, muted.Render(field[0]))
+		rows = append(rows, strings.Split(ansi.Hardwrap(escaped(field[1]), m.innerWidth(), true), "\n")...)
 	}
 	return rows
 }
@@ -77,9 +83,6 @@ func (m *model) confirmLaunchKey(key string) tea.Cmd {
 	switch key {
 	case "esc", "n":
 		m.clearLaunch()
-		if m.config.Command == Up {
-			return tea.Quit
-		}
 		m.screen = home
 	case "y":
 		if m.launchPlan.run != nil && m.reviewFits(m.launchReviewRows()) {
@@ -126,6 +129,9 @@ func (m *model) finishLaunchCheck(msg launchCheckedMsg) tea.Cmd {
 		return m.showLaunchResult(false, msg.err.Error(), true)
 	default:
 		m.launchPlan = msg.plan
+		if m.config.Command == Up {
+			return m.inspect(unlock)
+		}
 		m.screen = confirmLaunch
 	}
 	return nil

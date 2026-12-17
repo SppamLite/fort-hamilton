@@ -55,8 +55,8 @@ func launchModel(t *testing.T, command Command) (*model, *identity.PrivateKey, *
 	} else {
 		complete(t, m, press(m, tea.KeyEnter, 0))
 	}
-	if m.screen != confirmLaunch {
-		t.Fatal("Up must show the review before asking for a key")
+	if command == Up && m.screen != unlock || command == Home && m.screen != confirmLaunch {
+		t.Fatalf("unexpected launch screen %v in mode %v", m.screen, command)
 	}
 	return m, key, c
 }
@@ -66,14 +66,22 @@ func TestLaunchUnlocksOnceWithoutAnEditor(t *testing.T) {
 		for _, mode := range []string{"paste", "file"} {
 			m, key, c := launchModel(t, command)
 			view := rendered(t, m)
-			for _, label := range []string{"fort-test", "Environment", "Compose file", "Selected secrets: 1", "may access the host", "y Confirm"} {
+			labels := []string{"Environment", "Compose file"}
+			if command == Home {
+				labels = append(labels, "fort-test", "Selected secrets: 1", "may access the host", "y Confirm")
+			} else if strings.Contains(view, "y Confirm") {
+				t.Fatal("CLI up requires a redundant confirmation")
+			}
+			for _, label := range labels {
 				if !strings.Contains(view, label) {
-					t.Fatalf("launch review is missing %q", label)
+					t.Fatalf("launch view is missing %q", label)
 				}
 			}
-			press(m, 'y', 0)
+			if command == Home {
+				press(m, 'y', 0)
+			}
 			if m.screen != unlock || !strings.Contains(rendered(t, m), "Enter the private key for sandbox:") {
-				t.Fatal("launch must show the named prompt after confirmation")
+				t.Fatal("launch must show the named prompt")
 			}
 			m.Update(tea.PasteMsg{Content: testKey(t).ExportPrivate()})
 			complete(t, m, press(m, tea.KeyEnter, 0))
@@ -112,7 +120,6 @@ func TestLaunchFailureAndCancellation(t *testing.T) {
 	for _, mode := range []string{"cancel", "corrupt", "deployment"} {
 		t.Run(mode, func(t *testing.T) {
 			m, key, c := launchModel(t, Up)
-			press(m, 'y', 0)
 			m.Update(tea.PasteMsg{Content: key.ExportPrivate()})
 			if mode == "corrupt" {
 				if err := os.WriteFile(m.config.Project.Encrypted.Path, []byte("{}"), 0o600); err != nil {

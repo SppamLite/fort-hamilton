@@ -82,6 +82,8 @@ func (m *model) unlockKey(key tea.KeyPressMsg) tea.Cmd {
 		m.screen = home
 		if m.action == launchContainers {
 			m.screen = confirmLaunch
+		} else if m.keyChange != noKeyChange {
+			m.backToKeyDetails()
 		}
 		m.setNotice("", false)
 	case "ctrl+o":
@@ -120,7 +122,7 @@ func (m *model) unlockKey(key tea.KeyPressMsg) tea.Cmd {
 		if m.action == launchContainers {
 			return m.startLaunch(id)
 		}
-		if m.config.Command != Home {
+		if m.keyChange != noKeyChange {
 			return m.changeKey(id)
 		}
 		return m.open(id)
@@ -139,12 +141,12 @@ func (m *model) retryUnlock(err error) {
 
 func (m *model) unlockBody() (string, string, []string, []string) {
 	title := "Unlock secrets"
-	switch m.config.Command {
-	case Rotate:
+	switch m.keyChange {
+	case rotateKey:
 		title = "Rotate with the same key pair"
-	case ReplaceKey:
+	case replaceKey:
 		title = "Replace key pair"
-	case RenameKey:
+	case renameKey:
 		title = "Rename key"
 	}
 	if m.action == launchContainers {
@@ -153,8 +155,8 @@ func (m *model) unlockBody() (string, string, []string, []string) {
 	w := m.innerWidth()
 	rows := wrap("Enter the private key for "+m.keyInfo.Name+":", w)
 	rows = append(rows, primary.Render("› ")+text.Render(strings.Repeat("•", min(16, len(m.private.data)))))
-	if m.config.Command == RenameKey {
-		rows = append(rows, wrap("New key name: "+m.config.NewName, w)...)
+	if m.keyChange == renameKey {
+		rows = append(rows, wrap("New key name: "+m.setup.name, w)...)
 	}
 	if m.private.overflow {
 		rows = append(rows, warn.Render("Too long. Ctrl+U to clear."))
@@ -169,5 +171,10 @@ func (m *model) unlockBody() (string, string, []string, []string) {
 	} else if m.private.raw {
 		hint = "Enter New line · Ctrl+U Clear"
 	}
-	return title, ".fort.json", rows, []string{hint, submit + " Unlock · Esc Cancel"}
+	path := m.displayPath(m.config.Project.Encrypted.Path)
+	if m.config.Command == Up {
+		rows = append(rows, m.launchPathRows(m.launchSelection)...)
+		path = "Podman Compose"
+	}
+	return title, path, rows, []string{hint, submit + " Unlock · Esc Cancel"}
 }

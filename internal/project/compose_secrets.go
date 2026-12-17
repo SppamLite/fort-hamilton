@@ -60,7 +60,7 @@ func rewriteCompose(data []byte, prefix, generation string) (composeConfig, erro
 				continue
 			}
 			if !aliasPattern.MatchString(alias) || len(spec.Content) != 2 || !keyPattern.MatchString(text(opt)) {
-				return composeConfig{}, errors.New("a Fort secret needs a literal alias and only a variable selector from .fort.json")
+				return composeConfig{}, errors.New("a Fort secret needs a literal alias and only a variable selector from the encrypted document")
 			}
 			managed[alias] = binding{key: text(opt), name: fmt.Sprintf("%s%d", prefix, len(managed)+1)}
 		}

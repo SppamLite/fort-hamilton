@@ -16,56 +16,55 @@ import (
 	"fort-hamilton.sppamlitte.us/internal/secrets"
 )
 
-func TestSetupDefaultsAndConfirmation(t *testing.T) {
-	for _, command := range []Command{Home, Initialize} {
-		config := t.TempDir()
-		t.Setenv("XDG_CONFIG_HOME", config)
-		m := fixture(t, project.FileMissing)
-		m.config.Command = command
-		m.Init()
-		if command == Home {
-			press(m, tea.KeyEnter, 0)
+func TestSetupNamesBothFilesAndOpensEditor(t *testing.T) {
+	config := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", config)
+	m := fixture(t, project.FileMissing)
+	press(m, tea.KeyEnter, 0)
+	if m.screen != keyName || m.input.Placeholder != filepath.Base(m.config.Project.Dir) {
+		t.Fatal("setup did not suggest the project directory name")
+	}
+	const name = "bath-beach-sandbox"
+	m.Update(tea.PasteMsg{Content: name})
+	press(m, tea.KeyEnter, 0)
+	private := filepath.Join(config, "fort", "keys", name+".private")
+	encrypted := filepath.Join(m.config.Project.Dir, name+".fort.json")
+	if m.screen != keyPath || m.input.Placeholder != private {
+		t.Fatal("setup did not suggest the private key filename")
+	}
+	press(m, tea.KeyEnter, 0)
+	if m.screen != confirmSetup || m.setup.path != private || !strings.Contains(rendered(t, m), name+".fort.json") {
+		t.Fatal("setup did not review both destinations")
+	}
+	for _, output := range []string{private, encrypted} {
+		if _, err := os.Stat(output); !errors.Is(err, os.ErrNotExist) {
+			t.Fatal("setup wrote a file before confirmation")
 		}
-		name := filepath.Base(m.config.Project.Dir)
-		if m.screen != keyName || !strings.Contains(rendered(t, m), name) {
-			t.Fatal("setup did not suggest the project directory name")
-		}
-		press(m, tea.KeyEnter, 0)
-		path := filepath.Join(config, "fort", "keys", name+".private")
-		if m.screen != keyPath || m.input.Placeholder != path || !strings.Contains(rendered(t, m), "Save private key to") {
-			t.Fatal("setup did not suggest a private key destination")
-		}
-		press(m, tea.KeyEnter, 0)
-		if m.screen != confirmSetup || m.setup.path != path || !strings.Contains(rendered(t, m), "y Confirm") {
-			t.Fatal("no destination review")
-		}
-		for _, output := range []string{path, m.config.Project.Encrypted.Path} {
-			if _, err := os.Stat(output); !errors.Is(err, os.ErrNotExist) {
-				t.Fatal("setup wrote a file before confirmation")
-			}
-		}
-		complete(t, m, press(m, 'y', 0))
-		if !strings.Contains(m.result, "Private key saved") || !strings.Contains(m.result, ".fort.json created") || m.session != nil {
-			t.Fatal("setup did not confirm both writes or started an editor")
-		}
-		key, err := identity.ReadPrivate(path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		doc, _, err := m.store.Open(m.config.Project.Encrypted.Path, key)
-		if err != nil || len(doc) != 0 || strings.Contains(m.result, key.ExportPrivate()) {
-			t.Fatal("generated private key did not unlock an empty environment safely")
-		}
-		if command == Home {
-			if m.screen != setupResult || !strings.Contains(rendered(t, m), "somewhere safe") {
-				t.Fatal("home did not explain private key backup")
-			}
-			press(m, tea.KeyEnter, 0)
-			press(m, tea.KeyEnter, 0)
-			if m.screen != unlock || len(m.private.data) != 0 {
-				t.Fatal("editing after setup requires a new unlock")
-			}
-		}
+	}
+	complete(t, m, press(m, 'y', 0))
+	if m.screen != editor || m.session == nil || m.config.Project.Encrypted.Path != encrypted || !strings.Contains(rendered(t, m), "Back it up") {
+		t.Fatal("setup did not open the new document in the editor and show backup instructions")
+	}
+	key, err := identity.ReadPrivate(private)
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc := secrets.Document{{Key: "APP_TOKEN", Value: "dummy"}}
+	if err := m.session.Add(doc[0]); err != nil {
+		t.Fatal(err)
+	}
+	complete(t, m, press(m, 's', tea.ModCtrl))
+	opened, _, err := m.store.Open(encrypted, key)
+	if err != nil || !slices.Equal(opened, doc) {
+		t.Fatal("saved document did not open with the generated private key")
+	}
+	if _, err := os.Stat(filepath.Join(m.config.Project.Dir, ".fort.json")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("setup also wrote a legacy file")
+	}
+	press(m, tea.KeyEscape, 0)
+	press(m, tea.KeyEnter, 0)
+	if m.screen != unlock || len(m.private.data) != 0 {
+		t.Fatal("reopening the editor should require an unlock")
 	}
 }
 
@@ -135,6 +134,33 @@ func TestCustomSetupCancellationAndCollision(t *testing.T) {
 	}
 }
 
+func TestSetupStopsIfAnotherDocumentAppearsBeforeConfirmation(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	m := fixture(t, project.FileMissing)
+	press(m, tea.KeyEnter, 0)
+	m.Update(tea.PasteMsg{Content: "new"})
+	press(m, tea.KeyEnter, 0)
+	press(m, tea.KeyEnter, 0)
+	private := m.setup.path
+	existing := filepath.Join(m.config.Project.Dir, "existing.fort.json")
+	if err := os.WriteFile(existing, []byte("keep"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	complete(t, m, press(m, 'y', 0))
+	if m.screen != setupResult || !m.warning || !strings.Contains(m.result, "already exists") {
+		t.Fatal("setup did not report the existing document")
+	}
+	for _, path := range []string{private, filepath.Join(m.config.Project.Dir, "new.fort.json")} {
+		if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+			t.Fatal("setup wrote a file despite an existing document")
+		}
+	}
+	complete(t, m, press(m, tea.KeyEnter, 0))
+	if m.config.Project.Encrypted.Path != existing || string(readFile(t, existing)) != "keep" {
+		t.Fatal("setup did not preserve and rediscover the existing document")
+	}
+}
+
 func TestSetupCannotConfirmClippedDestination(t *testing.T) {
 	m := fixture(t, project.FileMissing)
 	m.Update(tea.WindowSizeMsg{Width: 32, Height: 15})
@@ -156,8 +182,8 @@ func (rotationFailure) Rotate(secrets.Revision, *identity.PrivateKey, *identity.
 func TestRotationFailurePreservesBothKeys(t *testing.T) {
 	m, key := existing(t)
 	m.store = rotationFailure{m.store}
-	m.config.Command = ReplaceKey
-	m.Init()
+	openKeyDetails(m)
+	press(m, 'k', 0)
 	path := filepath.Join(t.TempDir(), "new.private")
 	press(m, tea.KeyEnter, 0)
 	m.Update(tea.PasteMsg{Content: path})
@@ -165,7 +191,7 @@ func TestRotationFailurePreservesBothKeys(t *testing.T) {
 	press(m, 'y', 0)
 	m.Update(tea.PasteMsg{Content: key.ExportPrivate()})
 	complete(t, m, press(m, tea.KeyEnter, 0))
-	if m.result != "" || m.commandErr == nil || !strings.Contains(m.commandErr.Error(), "keep both private keys") {
+	if m.screen != setupResult || !m.warning || !strings.Contains(m.result, "keep both private keys") {
 		t.Fatal("missing recovery instructions after only one write succeeded")
 	}
 	if _, err := identity.ReadPrivate(path); err != nil {
@@ -176,16 +202,24 @@ func TestRotationFailurePreservesBothKeys(t *testing.T) {
 	}
 }
 
+func openKeyDetails(m *model) {
+	press(m, tea.KeyDown, 0)
+	press(m, tea.KeyEnter, 0)
+}
+
 func TestAuthenticatedKeyChanges(t *testing.T) {
-	for _, command := range []Command{Rotate, ReplaceKey, RenameKey} {
+	for action, command := range map[rune]keyChange{'r': rotateKey, 'k': replaceKey, 'n': renameKey} {
 		m, key := existing(t)
 		file := m.config.Project.Encrypted.Path
 		path := filepath.Join(t.TempDir(), "new.private")
 		before := readFile(t, file)
-		m.config.Command = command
-		m.config.NewName = "renamed"
-		m.Init()
-		if command == ReplaceKey {
+		openKeyDetails(m)
+		press(m, action, 0)
+		if command == renameKey {
+			m.Update(tea.PasteMsg{Content: "renamed"})
+			press(m, tea.KeyEnter, 0)
+		}
+		if command == replaceKey {
 			m.Update(tea.PasteMsg{Content: "replacement"})
 			press(m, tea.KeyEnter, 0)
 			m.Update(tea.PasteMsg{Content: path})
@@ -205,12 +239,16 @@ func TestAuthenticatedKeyChanges(t *testing.T) {
 		}
 		m.Update(tea.PasteMsg{Content: key.ExportPrivate()})
 		complete(t, m, press(m, tea.KeyEnter, 0))
-		if m.commandErr != nil || m.result == "" || bytes.Equal(readFile(t, file), before) {
-			t.Fatalf("key change failed: %v", m.commandErr)
+		if m.screen != setupResult || m.warning || m.result == "" || bytes.Equal(readFile(t, file), before) {
+			t.Fatalf("key change failed: %s", m.result)
+		}
+		press(m, tea.KeyEnter, 0)
+		if m.screen != keyDetails {
+			t.Fatal("key change did not return to key details")
 		}
 		name := "sandbox"
 		switch command {
-		case ReplaceKey:
+		case replaceKey:
 			name = "replacement"
 			if _, _, err := m.store.Open(file, key); !errors.Is(err, secrets.ErrWrongKey) {
 				t.Fatal("old private key still works")
@@ -220,7 +258,7 @@ func TestAuthenticatedKeyChanges(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-		case RenameKey:
+		case renameKey:
 			name = "renamed"
 		}
 		info, err := m.store.Inspect(file)

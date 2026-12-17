@@ -23,17 +23,12 @@ type Command uint8
 
 const (
 	Home Command = iota
-	Initialize
 	Up
-	Rotate
-	ReplaceKey
-	RenameKey
 )
 
 type Config struct {
 	Project project.Project
 	Command Command
-	NewName string
 }
 
 type Store interface {
@@ -87,6 +82,7 @@ const (
 	confirmSetup
 	setupResult
 	keyDetails
+	publicKey
 	editor
 	rowForm
 	searchForm
@@ -125,6 +121,8 @@ type model struct {
 	warning    bool
 	busyLabel  string
 	keyInfo    identity.KeyInfo
+	keyChange  keyChange
+	publicPage int
 	private    privateInput
 	setup      keySetup
 	result     string
@@ -169,18 +167,9 @@ func (m *model) Init() tea.Cmd {
 	switch m.config.Command {
 	case Home:
 		return nil
-	case Initialize, ReplaceKey:
-		return m.beginSetup()
 	case Up:
 		m.action = launchContainers
 		return m.reviewLaunch()
-	case RenameKey:
-		if err := identity.ValidateName(m.config.NewName); err != nil {
-			return m.failAction(err)
-		}
-		return m.inspect(unlock)
-	case Rotate:
-		return m.inspect(unlock)
 	}
 	return tea.Quit
 }
@@ -193,6 +182,7 @@ func (m *model) failAction(err error) tea.Cmd {
 	if m.action == launchContainers {
 		return m.showLaunchResult(false, err.Error(), true)
 	}
+	m.setup, m.keyChange = keySetup{}, noKeyChange
 	m.screen = home
 	m.setNotice(err.Error(), true)
 	return nil
@@ -209,7 +199,12 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.probing = false
 			}
 			if m.screen == home {
-				m.setNotice("Could not refresh the project. Check that the directory still exists.", true)
+				if errors.Is(msg.err, project.ErrMultipleEncrypted) {
+					m.config.Project.Encrypted = project.File{Status: project.FileUnusable}
+					m.setNotice(msg.err.Error(), true)
+				} else {
+					m.setNotice("Could not refresh the project. Check that the directory still exists.", true)
+				}
 			}
 			break
 		}
@@ -294,11 +289,17 @@ func (m *model) key(key tea.KeyPressMsg) tea.Cmd {
 		return m.editorKey(k)
 	case confirmDiscard, confirmRemove:
 		return m.confirmKey(k)
-	case keyDetails, setupResult:
+	case keyDetails, publicKey:
+		return m.keyDetailsKey(k)
+	case setupResult:
 		if k == "enter" || k == "esc" {
-			m.clear()
+			m.result = ""
+			if m.action == inspectKey {
+				return m.inspect(keyDetails)
+			}
 			m.screen = home
 			m.setNotice("", false)
+			return m.refresh(false)
 		}
 	case keyName, keyPath, confirmSetup:
 		return m.setupKey(key)
@@ -345,7 +346,7 @@ func (m *model) homeKey(key string) tea.Cmd {
 			case project.FileMissing:
 				return m.beginSetup()
 			case project.FileUnusable:
-				m.setNotice("Use a regular .fort.json file.", true)
+				m.setNotice("Keep one regular <name>.fort.json or .fort.json file.", true)
 			}
 		case inspectKey:
 			return m.inspect(keyDetails)
@@ -382,6 +383,7 @@ func (m *model) clear() {
 	m.private.reset()
 	m.keyInfo = identity.KeyInfo{}
 	m.setup = keySetup{}
+	m.keyChange = noKeyChange
 	m.result = ""
 	if m.session != nil {
 		_ = m.session.Close(true)

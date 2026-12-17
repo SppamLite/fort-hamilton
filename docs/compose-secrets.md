@@ -1,10 +1,10 @@
 # Compose secrets: opt-in and lifecycle
 
-`fort up` looks for exactly `.fort.json` beside `compose.yaml` in the current directory. Keep your existing Compose bindings and variable names. Fort does not export the decrypted environment to Compose. Each service opts in to the secrets it needs.
+`fort up` looks for exactly one encrypted document (`<name>.fort.json` or legacy `.fort.json`) beside `compose.yaml` in the current directory. Keep your existing Compose bindings and variable names. Fort does not export the decrypted environment to Compose. Each service opts in to the secrets it needs.
 
 ## Opt-in syntax
 
-The `x-fort-sops` field is the existing Compose selector, retained so you do not have to edit your Compose files. Its value names a variable in `.fort.json`, not the secret value itself. No external encryption tool is involved. See the [Secret API Compose example](../examples/secret-api/compose.yaml).
+The `x-fort-sops` field is the existing Compose selector, retained so you do not have to edit your Compose files. Its value names a variable in the encrypted document, not the secret value itself. No external encryption tool is involved. See the [Secret API Compose example](../examples/secret-api/compose.yaml).
 
 For example, bind `signing-key` to `SIGNING_KEY` and `api-token` to `UPSTREAM_TOKEN`. Then reference the aliases under the service's `secrets` list to mount one as a file and expose the other as `API_TOKEN`:
 
@@ -38,7 +38,7 @@ Fort validates the entire document but stages only variables referenced by a ser
 
 ### Empty values and size limits
 
-`.fort.json` can store an empty string. It is different from a missing variable. An unselected empty string does not block launch. For both `mount` and `env`, each **selected** variable must exist and contain 1–511,999 UTF-8 bytes. Fort distinguishes missing, empty, and oversized selections. If any selection fails, Fort stops before staging the first secret or changing containers. It never substitutes a space or a newline for an empty value.
+The encrypted document can store an empty string. It is different from a missing variable. An unselected empty string does not block launch. For both `mount` and `env`, each **selected** variable must exist and contain 1–511,999 UTF-8 bytes. Fort distinguishes missing, empty, and oversized selections. If any selection fails, Fort stops before staging the first secret or changing containers. It never substitutes a space or a newline for an empty value.
 
 ## Supported Compose subset
 

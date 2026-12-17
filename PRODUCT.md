@@ -16,7 +16,7 @@ Linux amd64 users, especially Debian server operators, who want to download, ver
 
 ## Product Purpose
 
-Fort edits application secrets locally in a terminal. It encrypts values in `.fort.json` for one named key pair. Users keep the private key and its backup separate from the project. They can edit offline without Podman and transfer just the encrypted document to a server for interactive launch.
+Fort edits application secrets locally in a terminal. It encrypts values in `<name>.fort.json` for one named key pair. Users keep the private key and its backup separate from the project. They can edit offline without Podman and transfer just the encrypted document to a server for interactive launch.
 
 ## Capabilities and Constraints
 

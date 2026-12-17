@@ -18,11 +18,13 @@ import tempfile
 import termios
 import time
 
+from offline import session
+
 REPO = pathlib.Path(__file__).resolve().parents[2]
 
 IMAGE = "docker.io/library/busybox:1.38.0"
 VALUES = (b" private-sample-first\nsecond line \n", b"private-sample-env", b"private-sample-rotated")
-LOGS_PROMPT = b"Container number (Enter to cancel): "
+
 
 COMPOSE = f"""services:
   check:
@@ -64,7 +66,7 @@ def confirm_up(project, env, unlock=None, expected_error=None, wrong_key=False):
     process = subprocess.Popen(args, cwd=project, env=dict(env, TERM="xterm-256color"), stdin=slave, stdout=slave, stderr=slave)
     os.close(slave)
     captured = bytearray()
-    confirmed = entered = submitted = canceled = False
+    entered = submitted = canceled = False
     deadline = time.monotonic() + 45
     try:
         while time.monotonic() < deadline:
@@ -79,11 +81,8 @@ def confirm_up(project, env, unlock=None, expected_error=None, wrong_key=False):
             if not chunk:
                 break
             captured.extend(chunk)
-            if not confirmed and b"y Confirm" in captured:
-                assert unlock is not None, "unexpected launch confirmation"
-                os.write(master, b"y")
-                confirmed = True
-            if confirmed and not entered and b"Enter the private key for fort-smoke:" in captured:
+            if not entered and b"Enter the private key for fort-smoke:" in captured:
+                assert unlock is not None, "unexpected private key prompt"
                 os.write(master, b"\x1b[200~" + unlock + b"\x1b[201~")
                 entered = True
             if entered and not submitted and "••••".encode() in captured:
@@ -94,6 +93,7 @@ def confirm_up(project, env, unlock=None, expected_error=None, wrong_key=False):
                 canceled = True
         code = process.wait(timeout=1)
         assert b"private-sample-" not in captured and b"AGE-SECRET-KEY-" not in captured
+        assert b"y Confirm" not in captured, "fort up should go straight to unlock"
         if unlock is not None:
             assert submitted, "missing named unlock prompt or masked input"
             if unlock.startswith(b"@"):
@@ -112,69 +112,19 @@ def confirm_up(project, env, unlock=None, expected_error=None, wrong_key=False):
         os.close(master)
 
 
-def check_status(project, env, name):
-    result = subprocess.run(
-        [REPO / "fort", "status"], cwd=project, env=env,
-        stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=30,
-    )
-    output = result.stdout + result.stderr
-    assert "private-sample-" not in output and "AGE-SECRET-KEY-" not in output
-    assert result.returncode == 0, "fort status failed: " + output
-    assert any(name in row and re.search(r"\bexited\b", row) for row in result.stdout.splitlines()), (
-        f"fort status did not list {name} as exited: {result.stdout}"
-    )
-
-
 def check_logs(project, env, name):
-    master, slave = pty.openpty()
-    process = None
-    captured = bytearray()
-    selected = False
-    try:
-        try:
-            process = subprocess.Popen(
-                [REPO / "fort", "logs"], cwd=project, env=env,
-                stdin=slave, stdout=slave, stderr=slave,
-            )
-        finally:
-            os.close(slave)
-        deadline = time.monotonic() + 30
-        while time.monotonic() < deadline:
-            if not select.select([master], [], [], 0.1)[0]:
-                continue
-            try:
-                chunk = os.read(master, 65536)
-            except OSError as error:
-                if error.errno != errno.EIO:
-                    raise
-                break  # Linux PTYs report EIO when their slave closes.
-            if not chunk:
-                break
-            captured.extend(chunk)
-            if not selected and LOGS_PROMPT in captured:
-                os.write(master, b"1\r")
-                selected = True
-        assert b"private-sample-" not in captured and b"AGE-SECRET-KEY-" not in captured
-        output = captured.decode(errors="replace")
-        assert selected, "fort logs did not show the selection prompt: " + output
-        assert process.wait(timeout=1) == 0, "fort logs failed: " + output
-        menu = output.partition(LOGS_PROMPT.decode())[0]
-        assert any(re.match(r"\s*\[?1\b", row) and name in row for row in menu.splitlines()), (
-            f"fort logs did not list {name} as option 1: {menu}"
-        )
-        lines = [line for line in output.splitlines() if line.startswith("fort-smoke-log-")]
-        # The first two stdout lines fall outside the 100-line tail.
-        expected_stdout = [f"fort-smoke-log-stdout-{i}" for i in range(3, 102)]
-        stderr_line = "fort-smoke-log-stderr"
-        assert lines.count(stderr_line) == 1, "expected one stderr line in fort logs: " + output
-        assert [line for line in lines if line != stderr_line] == expected_stdout, (
-            "unexpected stdout lines in fort logs tail: " + output
-        )
-    finally:
-        os.close(master)
-        if process is not None and process.poll() is None:
-            process.kill()
-            process.wait(timeout=5)
+    # Make the 100-line tail fit without scrolling; assert the stopped state in the picker.
+    output = session(project, dict(env, TERM="xterm-256color"), [], [
+        (b"Create secrets", b"\x1b[A\r"),
+        (os.fsencode(name) + b"  [exited]", b"\r"),
+        (b"fort-smoke-log-stderr", b"\x1b"),
+        (b"Container logs", b"\x1b"),
+        (b"FORT HAMILTON", b"q"),
+    ], rows=120, timeout=32)
+    assert b"private-sample-" not in output
+    # The first two stdout lines fall outside the 100-line tail.
+    lines = {int(n) for n in re.findall(rb"fort-smoke-log-stdout-(\d+)", output)}
+    assert lines == set(range(3, 102)), "unexpected stdout lines in the Logs tail"
 
 
 def main():
@@ -200,7 +150,7 @@ def main():
         compose = project / "compose.yaml"
         compose.write_text(COMPOSE)
         scope = "fort-" + hashlib.sha256(os.fsencode(compose)).hexdigest()[:32]
-        encrypted = project / ".fort.json"
+        encrypted = project / "fort-smoke.fort.json"
         (project / ".env").write_text("FORT_SMOKE_TOKEN=do-not-load\n")
         test_env = dict(env, PATH=f"{path}:{env['PATH']}", AMBIENT_SECRET="private-sample-ambient")
         recorder = path / "podman"
@@ -247,10 +197,10 @@ os.execv({real!r}, [{real!r}, *args])
             confirm_up(project, test_env, expected_error=b"needs a regular compose.yaml")
             compose.write_text(COMPOSE)
 
-            confirm_up(project, test_env, expected_error=b"needs .fort.json")
+            confirm_up(project, test_env, expected_error=b"needs a .fort.json or <name>.fort.json")
             initial = fixtures / "initial.json"
             encrypted.symlink_to(initial)
-            confirm_up(project, test_env, expected_error=b".fort.json must be a regular file")
+            confirm_up(project, test_env, expected_error=b"encrypted document must be a regular file")
             encrypted.unlink()
             initial.rename(encrypted)
             confirm_up(project, test_env, (fixtures / "wrong.private").read_bytes(), wrong_key=True)
@@ -286,7 +236,7 @@ os.execv({real!r}, [{real!r}, *args])
             key.unlink()
             (fixtures / "wrong.private").unlink()
             inspection_env = dict(env, PATH=test_env["PATH"])
-            check_status(project, inspection_env, name)
+
             check_logs(project, inspection_env, name)
             assert not violation.exists(), "a value reached Podman argv/env or pulling was attempted"
         finally:

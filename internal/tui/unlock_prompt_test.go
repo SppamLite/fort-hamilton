@@ -125,8 +125,10 @@ func TestTerminalPaste(t *testing.T) {
 	for _, mode := range []string{"bracketed", "raw"} {
 		t.Run(mode, func(t *testing.T) {
 			m, key := existing(t)
-			m.config.Command = RenameKey
-			m.config.NewName = "updated"
+			openKeyDetails(m)
+			press(m, 'n', 0)
+			m.Update(tea.PasteMsg{Content: "updated"})
+			press(m, tea.KeyEnter, 0)
 			comment := "# private-marker"
 			if mode == "bracketed" {
 				comment += strings.Repeat("z", 5000)
@@ -139,7 +141,14 @@ func TestTerminalPaste(t *testing.T) {
 			var out bytes.Buffer
 			ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 			defer cancel()
-			p := tea.NewProgram(m, tea.WithContext(ctx), tea.WithWindowSize(80, 24), tea.WithInput(strings.NewReader(stream)), tea.WithOutput(&out))
+			closeOnResult := tea.WithFilter(func(model tea.Model, msg tea.Msg) tea.Msg {
+				if _, ok := msg.(keyChangedMsg); ok {
+					model.Update(msg)
+					return tea.Quit()
+				}
+				return msg
+			})
+			p := tea.NewProgram(m, tea.WithContext(ctx), tea.WithWindowSize(80, 24), tea.WithInput(strings.NewReader(stream)), tea.WithOutput(&out), closeOnResult)
 			if _, err := p.Run(); err != nil {
 				t.Fatal(err)
 			}

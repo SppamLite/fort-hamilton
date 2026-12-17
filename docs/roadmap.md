@@ -6,7 +6,7 @@ Development uses Fedora Workstation 45 with Go, `golangci-lint`, and Cosign mana
 
 ## Review native encryption before production
 
-Get an independent security review of the [version 1 format](encryption.md) and implementation. Rehearse [backup and recovery](../README.md#key-backup-and-recovery), including an interrupted key replacement. Test a fresh `fort init` on a development machine, transfer only `.fort.json` to a server with the existing Compose setup, and check masked unlock over SSH and Cockpit. Verify that the application receives the expected values and the server retains no pasted private key.
+Get an independent security review of the [version 1 format](encryption.md) and implementation. Rehearse [backup and recovery](../README.md#key-backup-and-recovery), including an interrupted key replacement. Test **Create secrets** in the TUI on a development machine, transfer only the encrypted document to a server with the existing Compose setup, and check masked unlock over SSH and Cockpit. Verify that the application receives the expected values and the server retains no pasted private key.
 
 ## Stop services
 

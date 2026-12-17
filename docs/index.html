@@ -82,8 +82,8 @@ sudo apt install --no-remove "$deb"</code></pre>
     <section class="row" aria-labelledby="editor-title">
       <div class="rail">
         <h2 id="editor-title">Secrets editor</h2>
-        <p class="note">With the native build, run <code>fort init</code> to name a key pair. Back up the private key separately. Run <code>fort</code> to edit offline without Podman.</p>
-        <p class="note">Transfer only <code>.fort.json</code> to your Compose project. Run <code>fort up</code> and unlock at the prompt.</p>
+        <p class="note">With the native build, run <code>fort</code> and choose Create secrets. Name the key pair and edit secrets offline without Podman. Back up the private key separately.</p>
+        <p class="note">Transfer only the encrypted document (for example, <code>bath-beach-sandbox.fort.json</code>) to your Compose project. Run <code>fort up</code> and unlock at the prompt.</p>
       </div>
       <figure>
         <a href="fort-editor.png"><img src="fort-editor.png" width="880" height="391" alt="Open full-size Fort editor screenshot: three example keys with hidden values, DB_PASSWORD selected, encrypted file saved."></a>

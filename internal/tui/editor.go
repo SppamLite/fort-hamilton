@@ -237,7 +237,7 @@ func (m *model) save() tea.Cmd {
 	// The command owns the session while writing. Neither View nor Update will
 	// touch it until it is handed back in savedMsg.
 	session, ctx := m.session, m.ctx
-	m.session, m.screen, m.busyLabel = nil, busy, "Saving .fort.json…"
+	m.session, m.screen, m.busyLabel = nil, busy, "Saving encrypted document…"
 	m.reveal = false
 	m.setNotice("", false)
 	return func() tea.Msg {
@@ -257,7 +257,7 @@ func (m *model) finishSave(msg savedMsg) tea.Cmd {
 	} else if msg.err != nil {
 		m.setNotice(msg.err.Error(), true)
 	} else {
-		m.setNotice(".fort.json saved.", false)
+		m.setNotice("Encrypted document saved.", false)
 	}
 	m.session, m.screen = msg.session, editor
 	return nil

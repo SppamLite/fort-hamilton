@@ -170,6 +170,9 @@ func (m *model) fileRow(label string, file project.File) string {
 	case project.FileUnusable:
 		return indicator("!", label, "Unusable · "+name, bad)
 	case project.FileMissing:
+		if file.Path == "" {
+			return indicator("○", label, "Not created yet", warn)
+		}
 		return indicator("○", label, "Missing · "+name, warn)
 
 	}
@@ -226,8 +229,13 @@ func (m *model) detailBody() (title, subtitle string, rows, keys []string) {
 	case keyDetails:
 		rows = wrap("Key name: "+m.keyInfo.Name, w)
 		rows = append(rows, wrap("Fingerprint: "+identity.Fingerprint(m.keyInfo.PublicKey), w)...)
-		rows = append(rows, wrap("Run fort key to see the full public key.", w)...)
-		return "Key details", path + " · Not verified", rows, []string{"Enter or Esc Back"}
+		rows = append(rows, "p  View full public key", "n  Rename key", "r  Rotate document", "k  Replace key pair")
+		return "Key details", path + " · Not verified", rows, []string{"Esc Back"}
+	case publicKey:
+		page, size := m.currentPublicPage(), m.publicPageSize()
+		lines := m.publicKeyLines()
+		return "Public key", fmt.Sprintf("Not verified · Page %d/%d", page+1, m.publicPages()),
+			lines[page*size : min(len(lines), (page+1)*size)], []string{"↑↓ Page · Esc Back"}
 	case editor:
 		state := "Saved"
 		if m.session.Dirty() {
@@ -254,7 +262,7 @@ func (m *model) detailBody() (title, subtitle string, rows, keys []string) {
 		key, _ := m.session.Key(m.rowIndex)
 		return "Remove this secret?", key, []string{"The change is not written until you save."}, []string{"y Remove · Esc Cancel"}
 	case confirmDiscard:
-		return "Discard unsaved changes?", ".fort.json will not be changed.", nil, []string{"y Discard · Esc Keep editing"}
+		return "Discard unsaved changes?", "The encrypted file will not change.", nil, []string{"y Discard · Esc Keep editing"}
 	case confirmLaunch:
 		rows := m.launchReviewRows()
 		if !m.reviewFits(rows) {
@@ -284,6 +292,27 @@ func (m *model) detailBody() (title, subtitle string, rows, keys []string) {
 		return m.busyLabel, path, nil, nil
 	}
 	return "", path, nil, nil
+}
+
+func (m *model) publicKeyLines() []string {
+	return strings.Split(ansi.Hardwrap(m.keyInfo.PublicKey, m.innerWidth(), true), "\n")
+}
+
+func (m *model) publicPageSize() int {
+	height := m.height - 3 // Header, subtitle, and keys.
+	if m.framed() {
+		height -= 4
+	}
+	return max(1, height)
+}
+
+func (m *model) publicPages() int {
+	size := m.publicPageSize()
+	return (len(m.publicKeyLines()) + size - 1) / size
+}
+
+func (m *model) currentPublicPage() int {
+	return min(m.publicPage, m.publicPages()-1)
 }
 
 func (m *model) fieldLabel(label string, active bool) string {

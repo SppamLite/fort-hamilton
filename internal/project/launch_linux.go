@@ -50,9 +50,9 @@ func PrepareLaunch(local Project) (*LaunchPlan, error) {
 	switch local.Encrypted.Status {
 	case FileRegular:
 	case FileMissing:
-		return nil, errors.New("launch needs .fort.json in the current directory")
+		return nil, errors.New("launch needs a .fort.json or <name>.fort.json in the current directory")
 	case FileUnusable:
-		return nil, errors.New(".fort.json must be a regular file, not a directory or symlink")
+		return nil, errors.New("the encrypted document must be a regular file, not a directory or symlink")
 	}
 	if !filepath.IsAbs(local.Podman) {
 		return nil, errors.New("launch needs Podman on an absolute PATH entry")
@@ -101,7 +101,7 @@ func readCompose(path string) ([]byte, error) {
 // Name is the Compose project name and the scope of Fort-managed secrets.
 func (p *LaunchPlan) Name() string { return p.scope }
 
-// SecretCount is the number of opted-in Compose aliases, not the number of variables in .fort.json.
+// SecretCount is the number of opted-in Compose aliases, not the number of variables in the encrypted document.
 func (p *LaunchPlan) SecretCount() int { return len(p.config.bindings) }
 
 // Run stages only the selected entries and starts the stack. A cleanup error
@@ -194,7 +194,7 @@ func (p *LaunchPlan) selectValues(doc secrets.Document) ([]string, error) {
 		value, ok := byKey[b.key]
 		switch {
 		case !ok:
-			return nil, fmt.Errorf(".fort.json is missing selected variable %q", b.key)
+			return nil, fmt.Errorf("the encrypted document is missing selected variable %q", b.key)
 		case value == "":
 			return nil, fmt.Errorf("selected variable %q is empty; Podman secrets require a nonempty value", b.key)
 		case len(value) >= secretLimit:

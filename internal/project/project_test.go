@@ -1,6 +1,7 @@
 package project
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -19,7 +20,7 @@ func TestDiscoverDefaultsToWorkingDirectory(t *testing.T) {
 		t.Fatalf("got directory %q and Podman path %q, want %q and no Podman", p.Dir, p.Podman, dir)
 	}
 	encrypted := filepath.Join(dir, ".fort.json")
-	checkFile(t, p.Encrypted, encrypted, FileMissing)
+	checkFile(t, p.Encrypted, "", FileMissing)
 	checkFile(t, p.Compose, filepath.Join(dir, "compose.yaml"), FileMissing)
 
 	writeTestFile(t, encrypted, "not parsed during discovery", 0o600)
@@ -30,14 +31,14 @@ func TestDiscoverDefaultsToWorkingDirectory(t *testing.T) {
 	checkFile(t, p.Encrypted, encrypted, FileRegular)
 }
 
-func TestDiscoverUsesOnlyExactProjectFilenames(t *testing.T) {
+func TestDiscoverRecognizesNamedDocumentsOnlyInCurrentDirectory(t *testing.T) {
 	dir := t.TempDir()
 	child := filepath.Join(dir, "nested")
 	if err := os.Mkdir(child, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	writeTestFile(t, filepath.Join(child, ".fort.json"), "", 0o600)
-	for _, name := range []string{"compose.yml", "fort.json", "sandbox.fort.json", ".fort.json.bak", ".FORT.json"} {
+	for _, name := range []string{"compose.yml", "fort.json", ".fort.json.bak", ".FORT.json"} {
 		writeTestFile(t, filepath.Join(dir, name), "", 0o600)
 	}
 
@@ -45,9 +46,9 @@ func TestDiscoverUsesOnlyExactProjectFilenames(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	encrypted := filepath.Join(dir, ".fort.json")
+	encrypted := filepath.Join(dir, "project-name-sandbox.fort.json")
 	compose := filepath.Join(dir, "compose.yaml")
-	checkFile(t, p.Encrypted, encrypted, FileMissing)
+	checkFile(t, p.Encrypted, "", FileMissing)
 	checkFile(t, p.Compose, compose, FileMissing)
 	writeTestFile(t, encrypted, "", 0o600)
 	writeTestFile(t, compose, "", 0o600)
@@ -57,6 +58,22 @@ func TestDiscoverUsesOnlyExactProjectFilenames(t *testing.T) {
 	}
 	checkFile(t, p.Encrypted, encrypted, FileRegular)
 	checkFile(t, p.Compose, compose, FileRegular)
+}
+
+func TestDiscoverRejectsAmbiguousDocuments(t *testing.T) {
+	for _, second := range []string{".fort.json", "second.fort.json"} {
+		t.Run(second, func(t *testing.T) {
+			dir := t.TempDir()
+			writeTestFile(t, filepath.Join(dir, "first.fort.json"), "", 0o600)
+			// Even a dangling symlink counts as a candidate, so discovery never guesses.
+			if err := os.Symlink("missing", filepath.Join(dir, second)); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := Discover(dir); !errors.Is(err, ErrMultipleEncrypted) {
+				t.Fatalf("expected an ambiguity error, got %v", err)
+			}
+		})
+	}
 }
 
 func TestDiscoverUnusablePaths(t *testing.T) {

@@ -4,7 +4,7 @@ Do not use real secrets with these tests. All tests use dummy values only.
 
 ## Offline CLI rehearsal (no containers)
 
-Run `make build && python3 examples/podman-secrets-smoke/offline.py` from the repository root with Python 3.11 or newer. This drives `fort init`, the editor, and `fort up` through Linux pseudoterminals. It copies only `.fort.json` to a separate simulated server alongside the example Compose file. A stub verifies the exact secret bytes by digest. A damaged MAC must result in zero calls. The closed `PATH` prevents a real Podman launch.
+Run `make build && python3 examples/podman-secrets-smoke/offline.py` from the repository root with Python 3.11 or newer. This drives **Create secrets**, the editor, and `fort up` through Linux pseudoterminals. It copies only the named `.fort.json` file to a simulated server alongside the example Compose file. A stub verifies the exact secret bytes by digest. A damaged MAC or ambiguous document selection must result in zero calls. The closed `PATH` prevents a real Podman launch.
 
 ## Live runtime prerequisites
 
@@ -18,21 +18,20 @@ Make sure that `podman-compose` 1.6.0, Python 3, Go 1.27.4 or newer, and Make ar
 make test-fort-up
 ```
 
-This test builds Fort and drives `fort up` through a PTY (pseudoterminal). Python runs a Go test helper to generate fresh dummy key pairs and two encrypted environments in a temporary directory. Only the selected `.fort.json` goes into the disposable Compose project. The private keys stay outside it.
+This test builds Fort and drives `fort up` through a PTY (pseudoterminal). Python runs a Go test helper to generate fresh dummy key pairs and two encrypted environments in a temporary directory. Only `fort-smoke.fort.json` goes into the disposable Compose project. The private keys stay outside it.
 
 The test checks:
 
-- Rejection of missing project files and a symlink in place of `.fort.json`.
+- Rejection of missing project files and a symlink in place of the encrypted document.
 - A wrong private key with the same key name triggers a retry. Canceling at that point must not invoke Podman.
 - Unlock with a masked multiline paste (including comments) and a masked `@path` to the private key. After the pasted unlock, the test checks the project’s top-level files for private key text and dummy plaintext values.
 - Delivery of only the two selected values, without placing them in delegated Podman argv (command-line arguments) or environment variables.
 - Preflight failure on a missing image without disturbing a running stack.
 - Secret rotation and old-secret removal on a second launch.
 - Container restart without unlocking the environment again.
-- `fort status` without a terminal. The row for the stopped container must show its name and `exited`.
-- `fort logs` for the stopped container. The command must print the last 100 lines and exit. The test uses public dummy lines from standard output and standard error.
+- **Logs** in the TUI lists the stopped container as `exited`. Selecting it shows the last 100 lines, including public dummy lines from standard output and standard error.
 
-Before inspection, the test removes `.fort.json` and both temporary private keys. Neither inspection command needs a private key. For `fort logs`, the test waits for the exact prompt `Container number (Enter to cancel): `, including the trailing space. It types `1` and presses Enter. It does not test `--follow`.
+Before inspection, the test removes the encrypted document and both temporary private keys. The **Logs** menu works without them. The test does not exercise live follow.
 
 The test refuses to start if its generated project already has containers, secrets, or a pod. On exit, it removes its containers and secrets, removes the matching empty Compose pod without force, and checks that none remain.
 

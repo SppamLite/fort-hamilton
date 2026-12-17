@@ -3,6 +3,7 @@ package tui
 import (
 	"errors"
 	"fmt"
+	"path/filepath"
 	"strings"
 	"unicode"
 
@@ -15,6 +16,17 @@ import (
 	"fort-hamilton.sppamlitte.us/internal/secrets"
 )
 
+type keyChange uint8
+
+const (
+	noKeyChange keyChange = iota
+	renameKey
+	rotateKey
+	replaceKey
+)
+
+const backupReminder = "Private key saved. Back it up somewhere safe."
+
 type keySetup struct {
 	name, path string
 	blocked    bool
@@ -23,6 +35,45 @@ type keySetup struct {
 func (m *model) beginSetup() tea.Cmd {
 	m.setup = keySetup{name: identity.DefaultName(m.config.Project.Dir)}
 	return m.beginInput(keyName, m.setup.name, false)
+}
+
+func (m *model) backToKeyDetails() {
+	m.resetForm()
+	m.setup = keySetup{}
+	m.keyChange = noKeyChange
+	m.screen = keyDetails
+	m.setNotice("", false)
+}
+
+func (m *model) keyDetailsKey(key string) tea.Cmd {
+	if m.screen == publicKey {
+		switch key {
+		case "esc":
+			m.backToKeyDetails()
+		case "up", "pgup":
+			m.publicPage = max(0, m.currentPublicPage()-1)
+		case "down", "pgdown":
+			m.publicPage = min(m.publicPages()-1, m.currentPublicPage()+1)
+		}
+		return nil
+	}
+	switch key {
+	case "esc":
+		m.keyInfo = identity.KeyInfo{}
+		m.screen = home
+	case "p":
+		m.screen, m.publicPage = publicKey, 0
+	case "n":
+		m.keyChange = renameKey
+		return m.beginInput(keyName, "New key name", false)
+	case "r":
+		m.keyChange = rotateKey
+		return m.inspect(unlock)
+	case "k":
+		m.keyChange = replaceKey
+		return m.beginSetup()
+	}
+	return nil
 }
 
 func (m *model) updateSetup(msg tea.Msg) tea.Cmd {
@@ -56,11 +107,12 @@ func (m *model) setupKey(key tea.KeyPressMsg) tea.Cmd {
 	}
 	switch key.String() {
 	case "esc":
+		if m.keyChange != noKeyChange {
+			m.backToKeyDetails()
+			return nil
+		}
 		m.resetForm()
 		m.setup = keySetup{}
-		if m.config.Command != Home {
-			return tea.Quit
-		}
 		m.screen = home
 		m.setNotice("", false)
 	case "enter":
@@ -75,6 +127,10 @@ func (m *model) setupKey(key tea.KeyPressMsg) tea.Cmd {
 				return nil
 			}
 			m.setup.name = name
+			if m.keyChange == renameKey {
+				m.resetForm()
+				return m.inspect(unlock)
+			}
 			m.setup.path = identity.DefaultPath(m.config.Project.Dir, name)
 			if strings.Contains(m.setup.path, "AGE-SECRET-KEY-") {
 				m.setup.path = ""
@@ -110,7 +166,7 @@ func (m *model) setupKey(key tea.KeyPressMsg) tea.Cmd {
 			if !m.reviewFits(m.setupReview()) {
 				return nil
 			}
-			if m.config.Command == ReplaceKey {
+			if m.keyChange == replaceKey {
 				return m.inspect(unlock)
 			}
 			return m.changeKey(nil)
@@ -124,16 +180,21 @@ func (m *model) setupReview() []string {
 	rows := wrap("Key name: "+m.setup.name, w)
 	rows = append(rows, muted.Render("Save private key to"))
 	rows = append(rows, strings.Split(ansi.Hardwrap(escaped(m.setup.path), w, true), "\n")...)
-	if m.config.Command == ReplaceKey {
-		return append(rows, wrap("Use the new key pair for .fort.json. Keep your old private key for backups.", w)...)
+	if m.keyChange == replaceKey {
+		return append(rows, wrap("Replace the key pair for this document. Keep your old private key for backups.", w)...)
 	}
-	return append(rows, "Create .fort.json")
+	rows = append(rows, muted.Render("Create encrypted document"))
+	return append(rows, strings.Split(ansi.Hardwrap(m.setup.name+project.EncryptedSuffix, w, true), "\n")...)
 }
 
 func (m *model) setupBody() (string, string, []string, []string) {
 	title, w := "Create secrets", m.innerWidth()
-	if m.config.Command == ReplaceKey {
-		title = "Replace key pair"
+	subtitle := "Use the same name for both files"
+	switch m.keyChange {
+	case renameKey:
+		title, subtitle = "Rename key", "Only the label changes"
+	case replaceKey:
+		title, subtitle = "Replace key pair", m.displayPath(m.config.Project.Encrypted.Path)
 	}
 	switch m.screen {
 	case confirmSetup:
@@ -147,6 +208,9 @@ func (m *model) setupBody() (string, string, []string, []string) {
 		if m.warning {
 			style, status = warn, "Check the files"
 		}
+		if m.action == inspectKey {
+			title = "Key update"
+		}
 		var rows []string
 		for line := range strings.SplitSeq(m.result, "\n") {
 			for _, row := range wrap(line, w) {
@@ -156,22 +220,30 @@ func (m *model) setupBody() (string, string, []string, []string) {
 		return title, status, rows, []string{"Enter or Esc Back"}
 	}
 	label, hint := "Key name", "Fort will generate a key pair."
+	if m.keyChange == renameKey {
+		label, hint = "New key name", "The key pair and filenames will stay the same."
+	}
 	if m.screen == keyPath {
 		label, hint = "Save private key to", "Choose a new file outside the project."
+		if m.keyChange == noKeyChange {
+			subtitle = m.setup.name + project.EncryptedSuffix
+		}
 	}
 	rows := append(wrap(hint, w), "", primary.Render(label), m.input.View())
-	return title, ".fort.json", rows, []string{"Enter Continue · Esc Cancel"}
+	return title, subtitle, rows, []string{"Enter Continue · Esc Cancel"}
 }
 
 type keyChangedMsg struct {
-	err   error
-	retry bool
+	created *app.Editor
+	path    string
+	err     error
+	retry   bool
 }
 
 func (m *model) changeKey(key *identity.PrivateKey) tea.Cmd {
-	m.screen, m.busyLabel = busy, "Updating .fort.json…"
+	m.screen, m.busyLabel = busy, "Updating encrypted document…"
 	m.setNotice("", false)
-	ctx, config, setup, store := m.ctx, m.config, m.setup, m.store
+	ctx, local, setup, store, change := m.ctx, m.config.Project, m.setup, m.store, m.keyChange
 	prompt := m.keyInfo
 	work := &m.runtimeWork
 	return func() tea.Msg {
@@ -180,9 +252,22 @@ func (m *model) changeKey(key *identity.PrivateKey) tea.Cmd {
 		if err := ctx.Err(); err != nil {
 			return keyChangedMsg{err: err}
 		}
-		path := config.Project.Encrypted.Path
-		if config.Command == Home || config.Command == Initialize {
-			return keyChangedMsg{err: app.Initialize(store, path, setup.path, setup.name)}
+		path := local.Encrypted.Path
+		if change == noKeyChange {
+			current, err := project.Discover(local.Dir)
+			if err != nil {
+				return keyChangedMsg{err: err}
+			}
+			if current.Encrypted.Status != project.FileMissing {
+				return keyChangedMsg{err: errors.New("an encrypted document already exists; no files changed")}
+			}
+			path = filepath.Join(local.Dir, setup.name+project.EncryptedSuffix)
+			session, err := app.Initialize(store, path, setup.path, setup.name)
+			if ctx.Err() != nil && session != nil {
+				_ = session.Close(true)
+				return nil
+			}
+			return keyChangedMsg{created: session, path: path, err: err}
 		}
 		doc, rev, err := store.Open(path, key)
 		clear(doc)
@@ -192,10 +277,10 @@ func (m *model) changeKey(key *identity.PrivateKey) tea.Cmd {
 		if err := ctx.Err(); err != nil {
 			return keyChangedMsg{err: err}
 		}
-		switch config.Command {
-		case RenameKey:
-			err = store.Rename(rev, key, config.NewName)
-		case Rotate:
+		switch change {
+		case renameKey:
+			err = store.Rename(rev, key, setup.name)
+		case rotateKey:
 			// Don't accidentally rename a file that changed during unlock.
 			// Rotate checks the revision again before replacing the file.
 			info, err := store.Inspect(path)
@@ -203,10 +288,10 @@ func (m *model) changeKey(key *identity.PrivateKey) tea.Cmd {
 				return keyChangedMsg{err: err}
 			}
 			if info != prompt || info.PublicKey != key.PublicKey() {
-				return keyChangedMsg{err: errors.New("key details changed; check .fort.json and retry")}
+				return keyChangedMsg{err: errors.New("key details changed; check the encrypted document and retry")}
 			}
 			return keyChangedMsg{err: store.Rotate(rev, key, key, info.Name)}
-		case ReplaceKey:
+		case replaceKey:
 			err = setup.replace(store, rev, key)
 		}
 		return keyChangedMsg{err: err}
@@ -222,38 +307,34 @@ func (s keySetup) replace(store Store, rev secrets.Revision, old *identity.Priva
 		return err
 	}
 	if err := store.Rotate(rev, old, key, s.name); err != nil {
-		return fmt.Errorf("new private key saved to %q; keep both private keys and check .fort.json before retrying: %w", s.path, err)
+		return fmt.Errorf("new private key saved to %q; keep both private keys and check the encrypted document before retrying: %w", s.path, err)
 	}
 	return nil
 }
 
 func (m *model) finishChange(msg keyChangedMsg) tea.Cmd {
-	if msg.err != nil && m.config.Command != Home {
-		if msg.retry {
-			m.retryUnlock(msg.err)
-			return nil
-		}
-		return m.failAction(msg.err)
-	}
-	const backup = "Keep your private key somewhere safe. You’ll need it to unlock this environment."
-	switch m.config.Command {
-	case RenameKey:
-		m.result = "✓ Key name changed to " + m.config.NewName + " in .fort.json. Private key file unchanged."
-	case Rotate:
-		m.result = "✓ .fort.json rotated. Keep using the same private key."
-	case ReplaceKey:
-		m.result = "✓ Private key saved\n✓ .fort.json rotated with the new key pair\n\n" + backup
+	switch {
+	case msg.retry:
+		m.retryUnlock(msg.err)
+		return nil
+	case msg.err != nil:
+		m.screen, m.result, m.warning = setupResult, escaped(msg.err.Error()), true
+	case msg.created != nil:
+		m.config.Project.Encrypted = project.File{Path: msg.path, Status: project.FileRegular}
+		m.session = msg.created
+		m.screen, m.query, m.selected = editor, "", 0
+		m.setNotice(backupReminder, false)
 	default:
-		m.result = "✓ Private key saved\n✓ .fort.json created\n\n" + backup
+		m.screen = setupResult
+		switch m.keyChange {
+		case renameKey:
+			m.result = "✓ Key name changed to " + m.setup.name + ". The filenames are unchanged."
+		case rotateKey:
+			m.result = "✓ Document rotated. Keep using the same private key."
+		case replaceKey:
+			m.result = "✓ Document rotated with the new key pair.\n\n" + backupReminder + " Keep your old private key for backups."
+		}
 	}
-	if m.config.Command != Home {
-		return tea.Quit
-	}
-	m.screen = setupResult
-	if msg.err != nil {
-		m.result, m.warning = escaped(msg.err.Error()), true
-	} else {
-		m.config.Project.Encrypted.Status = project.FileRegular
-	}
-	return m.refresh(false)
+	m.setup, m.keyChange = keySetup{}, noKeyChange
+	return nil
 }

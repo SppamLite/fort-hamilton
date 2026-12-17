@@ -26,39 +26,41 @@ type Store interface {
 	Save(secrets.Revision, secrets.Document, *identity.PrivateKey) (secrets.Revision, error)
 }
 
-// Initialize persists the private key first. Never undo a successful private
-// key export: the document may already be visible after a directory sync error.
-func Initialize(store Store, path, keyPath, name string) error {
+// Initialize persists the private key first and returns an editor for the new
+// document. Never undo a successful key export: the document may already be
+// visible after a directory sync error.
+func Initialize(store Store, path, keyPath, name string) (*Editor, error) {
 	if err := identity.ValidateName(name); err != nil {
-		return err
+		return nil, err
 	}
 	if path == "" {
-		return errors.New("an encrypted file path is required")
+		return nil, errors.New("an encrypted file path is required")
 	}
 	if _, err := os.Lstat(path); err == nil {
-		return os.ErrExist
+		return nil, os.ErrExist
 	} else if !errors.Is(err, os.ErrNotExist) {
-		return errors.New("could not check the encrypted file path")
+		return nil, errors.New("could not check the encrypted file path")
 	}
 	dir := filepath.Dir(path)
 	if info, err := os.Stat(dir); err != nil || !info.IsDir() {
-		return errors.New("project directory is unavailable")
+		return nil, errors.New("project directory is unavailable")
 	}
 	resolved, err := identity.ResolvePath(dir, keyPath)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	key, err := identity.Generate()
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if err := key.WritePrivate(resolved, name); err != nil {
-		return err
+		return nil, err
 	}
-	if _, err := store.Create(path, nil, name, key); err != nil {
-		return fmt.Errorf("private key saved to %q; keep it and check .fort.json before retrying with a new destination: %w", resolved, err)
+	rev, err := store.Create(path, nil, name, key)
+	if err != nil {
+		return nil, fmt.Errorf("private key saved to %q; keep it and check the encrypted document before retrying with a new destination: %w", resolved, err)
 	}
-	return nil
+	return &Editor{store: store, key: key, revision: rev}, nil
 }
 
 // Editor holds one authenticated session. The caller serializes its use.

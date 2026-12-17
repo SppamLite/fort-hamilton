@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 )
 
 // FileStatus describes the path on disk, not the file's contents.
@@ -20,7 +21,9 @@ const (
 	FileUnusable
 )
 
-const DefaultEncryptedName = ".fort.json"
+const EncryptedSuffix = ".fort.json"
+
+var ErrMultipleEncrypted = errors.New("keep exactly one .fort.json or <name>.fort.json in the current directory")
 
 // File is a candidate project file with an absolute path.
 type File struct {
@@ -36,24 +39,30 @@ type Project struct {
 	Podman    string // Absolute executable path, or empty if not found.
 }
 
-// Discover looks for compose.yaml and .fort.json in dir (the current
-// directory if empty). It does not run Podman or read file contents.
+// Discover looks for compose.yaml and a single encrypted document (a name
+// ending in .fort.json) in dir, or the current directory if empty.
+// It does not run Podman or read file contents.
 func Discover(dir string) (Project, error) {
 	dir, err := filepath.Abs(dir)
 	if err != nil {
 		return Project{}, fmt.Errorf("resolve project directory: %w", err)
 	}
-	info, err := os.Stat(dir)
+	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return Project{}, fmt.Errorf("inspect project directory: %w", err)
 	}
-	if !info.IsDir() {
-		return Project{}, errors.New("project path is not a directory")
+	var encrypted string
+	for _, entry := range entries {
+		if strings.HasSuffix(entry.Name(), EncryptedSuffix) {
+			if encrypted != "" {
+				return Project{}, ErrMultipleEncrypted
+			}
+			encrypted = entry.Name()
+		}
 	}
-	p := Project{
-		Dir:       dir,
-		Encrypted: inspectFile(filepath.Join(dir, DefaultEncryptedName), false),
-		Compose:   inspectFile(filepath.Join(dir, "compose.yaml"), true),
+	p := Project{Dir: dir, Compose: inspectFile(filepath.Join(dir, "compose.yaml"), true)}
+	if encrypted != "" {
+		p.Encrypted = inspectFile(filepath.Join(dir, encrypted), false)
 	}
 	if path, err := exec.LookPath("podman"); err == nil && filepath.IsAbs(path) {
 		p.Podman = path

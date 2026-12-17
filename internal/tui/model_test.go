@@ -78,8 +78,9 @@ func rendered(t *testing.T, m *model) string {
 
 func TestHomeShowsActionsWithoutPodman(t *testing.T) {
 	m := fixture(t, project.FileMissing)
+	m.config.Project.Encrypted = project.File{}
 	view := rendered(t, m)
-	for _, label := range []string{"FORT HAMILTON", ".fort.json", "compose.yaml", "Not on PATH", "Needs Podman", "Create secrets", "Key details", "Up", "Logs"} {
+	for _, label := range []string{"FORT HAMILTON", "Not created yet", "compose.yaml", "Not on PATH", "Needs Podman", "Create secrets", "Key details", "Up", "Logs"} {
 		if !strings.Contains(view, label) {
 			t.Fatalf("home is missing %q", label)
 		}
@@ -129,10 +130,27 @@ func TestHomeKeyDetails(t *testing.T) {
 	m.action = inspectKey
 	press(m, tea.KeyEnter, 0)
 	view := rendered(t, m)
-	for _, label := range []string{"sandbox", "Not verified", identity.Fingerprint(key.PublicKey()), "fort key"} {
+	for _, label := range []string{"sandbox", "Not verified", identity.Fingerprint(key.PublicKey()), "View full public key", "Rename key", "Rotate document", "Replace key pair"} {
 		if !strings.Contains(view, label) {
-			t.Fatal("missing key details")
+			t.Fatalf("missing key details: %s", label)
 		}
+	}
+	press(m, 'p', 0)
+	if m.screen != publicKey || m.publicPages() < 2 {
+		t.Fatal("expected a paginated public key view")
+	}
+	var full strings.Builder
+	for i := 0; i < m.publicPages(); i++ {
+		_, _, rows, _ := m.detailBody()
+		full.WriteString(strings.Join(rows, ""))
+		press(m, tea.KeyDown, 0)
+	}
+	if full.String() != key.PublicKey() {
+		t.Fatal("public key view did not show the entire public key")
+	}
+	press(m, tea.KeyEscape, 0)
+	if m.screen != keyDetails {
+		t.Fatal("public key view did not return to key details")
 	}
 }
 

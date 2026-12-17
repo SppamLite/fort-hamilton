@@ -23,15 +23,15 @@ def paste(data):
     return b"\x1b[200~" + data + b"\x1b[201~"
 
 
-def session(directory, env, args, steps, status=0):
+def session(directory, env, args, steps, status=0, *, rows=32, timeout=12):
     master, slave = pty.openpty()
-    termios.tcsetwinsize(slave, (32, 110))
+    termios.tcsetwinsize(slave, (rows, 110))
     proc = subprocess.Popen([ROOT / "fort", *args], cwd=directory, env=env,
                             stdin=slave, stdout=slave, stderr=slave)
     os.close(slave)
     output = bytearray()
     step = offset = 0
-    deadline = time.monotonic() + 12
+    deadline = time.monotonic() + timeout
     try:
         while time.monotonic() < deadline:
             if not select.select([master], [], [], 0.1)[0]:
@@ -67,16 +67,18 @@ def main(root):
         path.mkdir()
     # A closed PATH prevents an accidental call to a real Podman installation.
     env = dict(PATH=str(tools), TERM="xterm-256color", HOME=str(root))
-    session(dev, env, ["init"], [(b"Key name", b"\r"), (b"Save private key to", b"\r"),
-                                  (b"y Confirm", b"y")])
-    key = (root / ".config/fort/keys/sandbox.private").read_bytes()
-    prompt = b"Enter the private key for sandbox:"
-    session(dev, env, [], [(b"Edit secrets", b"\r"), (prompt, paste(key)), (MASK, b"\r"),
+    name = "bath-beach-sandbox"
+    session(dev, env, [], [(b"Create secrets", b"\r"), (b"Key name", paste(name.encode()) + b"\r"),
+                           (b"Save private key to", b"\r"), (b"y Confirm", b"y"),
                            (b"No secrets yet", b"\x0e"), (b"Add secret", b"API_TOKEN\t" + paste(VALUE)),
-                           (MASK, b"\r"), (b"Unsaved changes", b"\x13"), (b".fort.json saved", b"\x03")])
+                           (MASK, b"\r"), (b"Unsaved changes", b"\x13"), (b"Encrypted document saved", b"\x03")])
+    key = (root / f".config/fort/keys/{name}.private").read_bytes()
+    prompt = f"Enter the private key for {name}:".encode()
+    session(dev, env, [], [(b"Edit secrets", b"\r"), (prompt, paste(key)), (MASK, b"\r"),
+                           (b"API_TOKEN", b"\x03")])
     # Only the encrypted document is transferred. Simulate a different HOME.
     env["HOME"] = str(server)
-    path = server / ".fort.json"
+    path = server / f"{name}.fort.json"
     shutil.copyfile(dev / path.name, path)
     shutil.copyfile(ROOT / "examples/secret-api/compose.yaml", server / "compose.yaml")
     fake = tools / "podman"
@@ -99,11 +101,17 @@ elif op not in (['image', 'exists'], ['secret', 'ls']): sys.exit(1)
     fake.chmod(0o700)
     (tools / "podman-compose").symlink_to(fake)
     good = path.read_bytes()
+    legacy = server / ".fort.json"
+    legacy.write_bytes(good)
+    assert b"keep exactly one" in session(server, env, ["up"], [], status=1)
+    legacy.unlink()
     bad = json.loads(good)
     bad["mac"] = ("A" if bad["mac"][0] != "A" else "B") + bad["mac"][1:]
     path.write_text(json.dumps(bad))
-    steps = [(b"y Confirm", b"y"), (prompt, paste(key)), (MASK, b"\r")]
-    assert b"authenticate" in session(server, env, ["up"], steps, status=1)
+    steps = [(prompt, paste(key)), (MASK, b"\r")]
+    output = session(server, env, ["up"], steps, status=1)
+    assert b"authenticate" in output and b"y Confirm" not in output
+    assert os.fsencode(path) in output and os.fsencode(server / "compose.yaml") in output
     assert not (tools / "called").exists()
     path.write_bytes(good)
     assert b"started" in session(server, env, ["up"], steps)
