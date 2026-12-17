@@ -27,9 +27,21 @@ func TestHelpAndVersionWithoutTerminal(t *testing.T) {
 func TestRejectsUnsupportedArgumentsWithoutEchoingThem(t *testing.T) {
 	const private = "AGE-SECRET-KEY-TEST-DATA"
 	for i, args := range [][]string{
-		{"init"}, {"key"}, {"rotate"}, {"rotate", "--new-key"}, {"rename-key", "sandbox"},
-		{"status"}, {"logs"}, {"logs", "--follow"}, {"up", "-d"}, {"up", "--help"}, {"-h"},
-		{"--help", "up"}, {"--version", "up"}, {"up", private}, {private},
+		{"init"},
+		{"key"},
+		{"rotate"},
+		{"rotate", "--new-key"},
+		{"rename-key", "sandbox"},
+		{"status"},
+		{"logs"},
+		{"logs", "--follow"},
+		{"up", "-d"},
+		{"up", "--help"},
+		{"-h"},
+		{"--help", "up"},
+		{"--version", "up"},
+		{"up", private},
+		{private},
 	} {
 		var stdout, stderr bytes.Buffer
 		if code := run(args, &stdout, &stderr); code != 2 || stdout.Len() != 0 || stderr.String() != "fort: unsupported arguments; see fort --help\n" {
