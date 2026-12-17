@@ -17,49 +17,7 @@ Start with [v0.4.0-rc.4](https://github.com/SppamLite/fort-hamilton/releases/tag
 
 ### Debian 13 via APT
 
-[Cloudsmith](https://cloudsmith.com) provides free open-source hosting for Fort’s public **testing channel**. Use Debian 13 (`trixie`) on `amd64`. No Cloudsmith or GitHub account is required.
-
-If you use `fort-validator`, choose the [portable archive](#linux-release-download) instead. Both packages install `/usr/bin/fort`.
-
-You’ll need `sudo` and `ca-certificates`. Copy and paste one command at a time. **Stop if a command fails.**
-
-**1. Add the repository once.** Download the `.sources` file from GitHub Pages as your normal user. Debian’s APT helper checks the SHA-256 of the entire file, including its embedded repository signing key:
-
-```sh
-/usr/lib/apt/apt-helper download-file https://sppamlite.github.io/fort-hamilton/fort-hamilton-testing.sources "$HOME/fort-hamilton-testing.sources" SHA256:12cd86bde43094a1ebd8f684c46c14c2210d45a12640dd022f2b9fccffeb41be
-```
-
-Install it only if the download and verification succeed:
-
-```sh
-sudo install -m644 "$HOME/fort-hamilton-testing.sources" /etc/apt/sources.list.d/fort-hamilton-testing.sources
-```
-
-If Pages is unavailable, use the [manual Cloudsmith setup](docs/apt-distribution.md#manual-setup-without-github-pages) instead. If the digest doesn’t match, stop and investigate.
-
-**2. Refresh APT and check the available version.**
-
-```sh
-sudo apt update --error-on=any
-```
-
-```sh
-apt policy fort-hamilton
-```
-
-Confirm that the candidate comes from `dl.cloudsmith.io` under `trixie/main` and is the version you want.
-
-**3. Install Fort and check its version.**
-
-```sh
-sudo apt install --no-remove fort-hamilton
-```
-
-```sh
-/usr/bin/fort --version
-```
-
-APT can now offer later testing releases during normal upgrades. For a one-time install without adding a repository, use a verified GitHub download below.
+Follow the [Debian install guide](docs/debian-install.md#install-today) to add the verified APT source and install `fort-hamilton` on Debian 13 (`trixie`) `amd64`. [Cloudsmith](https://cloudsmith.com) provides free open-source hosting for the public testing feed. No account is required.
 
 ### Linux release download
 

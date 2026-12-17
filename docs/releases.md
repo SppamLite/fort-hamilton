@@ -141,7 +141,7 @@ The [Publish homepage workflow](../.github/workflows/pages.yml) runs manually on
 2. Under **Settings → Pages → Build and deployment**, choose **GitHub Actions** as the source. Do not select the `docs/` folder or generate another workflow.
 3. Under **Settings → Environments**, create or edit `github-pages`. Restrict deployments to the `master` branch under **Selected branches and tags**. Add a required reviewer if you want a separate approval step.
 4. Once the workflow is on `master`, open **Actions → Publish homepage → Run workflow**, select `master`, and run it. Approve the deployment if prompted.
-5. Open the deployment URL. Check the homepage links and verify the live `fort-hamilton-testing.sources` using the [Debian install instructions](../README.md#debian-13-via-apt). With the default domain, the project URL is `https://sppamlite.github.io/fort-hamilton/`.
+5. Open the deployment URL. Check the homepage links and verify the live `fort-hamilton-testing.sources` using the [Debian install instructions](debian-install.md#install-today). With the default domain, the project URL is `https://sppamlite.github.io/fort-hamilton/`.
 
 ## Rehearse Pages delivery
 
@@ -202,7 +202,7 @@ This manual step publishes to the [public testing channel](apt-distribution.md#c
 2. Verify the [signed checksum](#verify-the-signed-checksum) and run `gh release verify-asset` for the package. Verify `provenance.json` with `gh attestation verify --bundle` against the GitHub-hosted release workflow, exact tag and approved source commit. Inspect the package name, version, architecture and contents. Stop on any mismatch.
 3. **Obtain separate upload approval** for the filename, version, architecture, SHA-256 and destination. In the authenticated [Cloudsmith repository](https://cloudsmith.io/~sppamlitte/repos/fort-hamilton/), compare **Public Keys** with the [recorded fingerprint](apt-distribution.md#cloudsmith-testing-repository).
 4. Choose **Upload → Debian**. Select only the verified `.deb`, distribution `debian/trixie`, component `main`. Leave the optional source and changes files empty and **Replace Packages w/ Same Version** unchecked. Wait for synchronization.
-5. Follow the [README installation steps](../README.md#debian-13-via-apt) on clean Debian 13 `amd64` over HTTPS without credentials or `fort-validator`. A successful `apt update` validates the signed indexes with the pinned key. Check `apt policy fort-hamilton`, then use `apt-get download fort-hamilton` and compare the downloaded `.deb` with the approved SHA-256 before installing. Check `/usr/bin/fort --version` after installation.
+5. Follow the [Debian install guide](debian-install.md#install-today) on clean Debian 13 `amd64` over HTTPS without credentials or `fort-validator`. A successful `apt update` validates the signed indexes with the pinned key. Check `apt policy fort-hamilton`, then use `apt-get download fort-hamilton` and compare the downloaded `.deb` with the approved SHA-256 before installing. Check `/usr/bin/fort --version` after installation.
 6. For subsequent releases, test an APT upgrade on a separate Debian client. Check the candidate, installed version, and a representative launch.
 
 ## What the workflow builds and publishes

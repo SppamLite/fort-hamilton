@@ -9,7 +9,7 @@ on:
       - 'docs/fort.css'
       - 'docs/fort-editor.png'
       - 'docs/fort-hamilton-testing.sources'
-      - 'README.md'
+      - 'docs/debian-install.md'
       - 'scripts/stage-homepage.sh'
       - 'scripts/*-apt-*.sh'
   push:
@@ -33,7 +33,7 @@ jobs:
           done
           bash scripts/stage-homepage.sh "$RUNNER_TEMP/site" --with-cloudsmith
           hash=$(sha256sum < "$RUNNER_TEMP/site/fort-hamilton-testing.sources")
-          if ! grep -Fq "SHA256:${hash%% *}" README.md; then
-            echo 'The published Cloudsmith .sources digest does not match the README.' >&2
+          if ! grep -Fq "SHA256:${hash%% *}" docs/debian-install.md; then
+            echo 'The published Cloudsmith .sources digest does not match the Debian install guide.' >&2
             exit 1
           fi

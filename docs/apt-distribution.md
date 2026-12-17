@@ -1,6 +1,6 @@
 # APT distribution
 
-[Install Fort on Debian 13 via APT](../README.md#debian-13-via-apt) or use a [verified GitHub download](../README.md#linux-release-download) without adding a repository.
+[Install Fort on Debian 13 via APT](debian-install.md#install-today) or use a [verified GitHub download](../README.md#linux-release-download) without adding a repository.
 
 ## Cloudsmith testing repository
 
@@ -13,9 +13,9 @@ Cloudsmith [signs repository metadata](https://docs.cloudsmith.com/supply-chain-
 - OpenPGP fingerprint: `0672 B63D 3C2C EC48 0997 E5E3 C645 7CE2 6755 3125`
 - SHA-256 of the ASCII-armored key file: `68ccdf3d7bd96c1fd62d43fe82636f9e033caa2f30ffa8cc7d145f4f687ff330`
 
-The [README](../README.md#debian-13-via-apt) pins the SHA-256 of the entire `.sources` file, not just the key above. For a first install, obtain that digest from trusted instructions rather than treating a checksum served with the file as independent verification.
+The [Debian install guide](debian-install.md#install-today) pins the SHA-256 of the entire `.sources` file, not just the key above. For a first install, obtain that digest from trusted instructions rather than treating a checksum served with the file as independent verification.
 
-If the Cloudsmith key changes, stop. Confirm the new fingerprint against the authenticated Cloudsmith dashboard before updating the embedded key and README pins together. APT does not fetch a new key when the Pages file changes. Plan an authenticated update for existing clients before rotating the key or moving providers. Do not upload private keys or give CI personal Cloudsmith credentials. Retain [linked attribution](https://docs.cloudsmith.com/resources/open-source-hosting-policy).
+If the Cloudsmith key changes, stop. Confirm the new fingerprint against the authenticated Cloudsmith dashboard before updating the embedded key and install-guide pin together. APT does not fetch a new key when the Pages file changes. Plan an authenticated update for existing clients before rotating the key or moving providers. Do not upload private keys or give CI personal Cloudsmith credentials. Retain [linked attribution](https://docs.cloudsmith.com/resources/open-source-hosting-policy).
 
 ### Manual setup without GitHub Pages
 
@@ -33,7 +33,7 @@ sudo install -Dm644 "$HOME/fort-hamilton.asc" /etc/apt/keyrings/fort-hamilton.as
 printf '%s\n' 'deb [arch=amd64 signed-by=/etc/apt/keyrings/fort-hamilton.asc] https://dl.cloudsmith.io/public/sppamlitte/fort-hamilton/deb/debian trixie main' | sudo tee /etc/apt/sources.list.d/fort-hamilton.list
 ```
 
-Continue at step 2 of the [Debian install](../README.md#debian-13-via-apt). Use only one source entry for this repository.
+Continue with [refreshing APT and checking the candidate](debian-install.md#2-refresh-apt-and-check-the-candidate). Use only one source entry for this repository.
 
 ## Current testing publication
 
