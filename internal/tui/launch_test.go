@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -45,7 +46,7 @@ func launchModel(t *testing.T, command Command) (*model, *identity.PrivateKey, *
 	m.action = launchContainers
 	c := &capture{}
 	m.prepareLaunch = func(selected project.Project) (launchPreview, error) {
-		if selected != m.config.Project {
+		if !reflect.DeepEqual(selected, m.config.Project) {
 			return launchPreview{}, errors.New("unexpected project selection")
 		}
 		return launchPreview{name: "fort-test", secretCount: 1, run: c.run}, nil

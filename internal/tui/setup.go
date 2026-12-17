@@ -30,16 +30,26 @@ const backupReminder = "Private key saved. Back it up somewhere safe."
 type keySetup struct {
 	name, path string
 	blocked    bool
+	source     string
+	rows       secrets.Document
+	gitWarning string
 }
 
-func (m *model) beginSetup() tea.Cmd {
-	m.setup = keySetup{name: identity.DefaultName(m.config.Project.Dir)}
-	return m.beginInput(keyName, m.setup.name, false)
+func (m *model) beginSetup(setup keySetup) tea.Cmd {
+	m.resetSetup()
+	setup.name = identity.DefaultName(m.config.Project.Dir)
+	m.setup = setup
+	return m.beginInput(keyName, setup.name, false)
+}
+
+func (m *model) resetSetup() {
+	clear(m.setup.rows)
+	m.setup = keySetup{}
 }
 
 func (m *model) backToKeyDetails() {
 	m.resetForm()
-	m.setup = keySetup{}
+	m.resetSetup()
 	m.keyChange = noKeyChange
 	m.screen = keyDetails
 	m.setNotice("", false)
@@ -71,7 +81,7 @@ func (m *model) keyDetailsKey(key string) tea.Cmd {
 		return m.inspect(unlock)
 	case "k":
 		m.keyChange = replaceKey
-		return m.beginSetup()
+		return m.beginSetup(keySetup{})
 	}
 	return nil
 }
@@ -112,7 +122,7 @@ func (m *model) setupKey(key tea.KeyPressMsg) tea.Cmd {
 			return nil
 		}
 		m.resetForm()
-		m.setup = keySetup{}
+		m.resetSetup()
 		m.screen = home
 		m.setNotice("", false)
 	case "enter":
@@ -184,12 +194,26 @@ func (m *model) setupReview() []string {
 		return append(rows, wrap("Replace the key pair for this document. Keep your old private key for backups.", w)...)
 	}
 	rows = append(rows, muted.Render("Create encrypted document"))
-	return append(rows, strings.Split(ansi.Hardwrap(m.setup.name+project.EncryptedSuffix, w, true), "\n")...)
+	rows = append(rows, strings.Split(ansi.Hardwrap(m.setup.name+project.EncryptedSuffix, w, true), "\n")...)
+	if m.setup.source != "" {
+		rows = append(rows, muted.Render(fmt.Sprintf("Import %s from", variableCount(len(m.setup.rows)))))
+		rows = append(rows, strings.Split(ansi.Hardwrap(escaped(m.setup.source), w, true), "\n")...)
+		rows = append(rows, wrap("The plaintext file stays unchanged.", w)...)
+		if m.setup.gitWarning != "" {
+			for _, row := range wrap(m.setup.gitWarning, w) {
+				rows = append(rows, warn.Render(row))
+			}
+		}
+	}
+	return rows
 }
 
 func (m *model) setupBody() (string, string, []string, []string) {
 	title, w := "Create secrets", m.innerWidth()
 	subtitle := "Use the same name for both files"
+	if m.action == importSecrets {
+		title = "Import secrets"
+	}
 	switch m.keyChange {
 	case renameKey:
 		title, subtitle = "Rename key", "Only the label changes"
@@ -200,7 +224,7 @@ func (m *model) setupBody() (string, string, []string, []string) {
 	case confirmSetup:
 		rows := m.setupReview()
 		if !m.reviewFits(rows) {
-			return title, "Confirm key pair", wrap("Enlarge the terminal to review the full destination.", w), []string{"Esc Cancel"}
+			return title, "Confirm key pair", wrap("Enlarge the terminal to read the full review.", w), []string{"Esc Cancel"}
 		}
 		return title, "Confirm key pair", rows, []string{"y Confirm · n Edit · Esc Cancel"}
 	case setupResult:
@@ -262,7 +286,7 @@ func (m *model) changeKey(key *identity.PrivateKey) tea.Cmd {
 				return keyChangedMsg{err: errors.New("an encrypted document already exists; no files changed")}
 			}
 			path = filepath.Join(local.Dir, setup.name+project.EncryptedSuffix)
-			session, err := app.Initialize(store, path, setup.path, setup.name)
+			session, err := app.Initialize(store, path, setup.path, setup.name, setup.rows)
 			if ctx.Err() != nil && session != nil {
 				_ = session.Close(true)
 				return nil
@@ -321,9 +345,15 @@ func (m *model) finishChange(msg keyChangedMsg) tea.Cmd {
 		m.screen, m.result, m.warning = setupResult, escaped(msg.err.Error()), true
 	case msg.created != nil:
 		m.config.Project.Encrypted = project.File{Path: msg.path, Status: project.FileRegular}
+		m.config.Project.Dotenv = nil
+		m.action = editSecrets
 		m.session = msg.created
 		m.screen, m.query, m.selected = editor, "", 0
-		m.setNotice(backupReminder, false)
+		notice := backupReminder
+		if m.setup.source != "" {
+			notice = "Imported " + variableCount(len(m.setup.rows)) + ". " + notice
+		}
+		m.setNotice(notice, false)
 	default:
 		m.screen = setupResult
 		switch m.keyChange {
@@ -335,6 +365,7 @@ func (m *model) finishChange(msg keyChangedMsg) tea.Cmd {
 			m.result = "✓ Document rotated with the new key pair.\n\n" + backupReminder + " Keep your old private key for backups."
 		}
 	}
-	m.setup, m.keyChange = keySetup{}, noKeyChange
+	m.resetSetup()
+	m.keyChange = noKeyChange
 	return nil
 }

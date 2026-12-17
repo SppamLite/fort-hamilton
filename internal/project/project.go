@@ -36,12 +36,14 @@ type Project struct {
 	Dir       string
 	Encrypted File
 	Compose   File
-	Podman    string // Absolute executable path, or empty if not found.
+	Dotenv    []string // Sorted basenames, offered only without an encrypted candidate.
+	Podman    string   // Absolute executable path, or empty if not found.
 }
 
 // Discover looks for compose.yaml and a single encrypted document (a name
-// ending in .fort.json) in dir, or the current directory if empty.
-// It does not run Podman or read file contents.
+// ending in .fort.json) in dir, or the current directory if empty. Without an
+// encrypted candidate it lists regular dotenv files. It does not run Podman or
+// Git, or read file contents.
 func Discover(dir string) (Project, error) {
 	dir, err := filepath.Abs(dir)
 	if err != nil {
@@ -63,6 +65,13 @@ func Discover(dir string) (Project, error) {
 	p := Project{Dir: dir, Compose: inspectFile(filepath.Join(dir, "compose.yaml"), true)}
 	if encrypted != "" {
 		p.Encrypted = inspectFile(filepath.Join(dir, encrypted), false)
+	} else {
+		// os.ReadDir already returns entries sorted by filename.
+		for _, entry := range entries {
+			if entry.Type().IsRegular() && isDotenvName(entry.Name()) {
+				p.Dotenv = append(p.Dotenv, entry.Name())
+			}
+		}
 	}
 	if path, err := exec.LookPath("podman"); err == nil && filepath.IsAbs(path) {
 		p.Podman = path

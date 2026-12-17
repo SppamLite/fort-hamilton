@@ -29,7 +29,10 @@ type Store interface {
 // Initialize persists the private key first and returns an editor for the new
 // document. Never undo a successful key export: the document may already be
 // visible after a directory sync error.
-func Initialize(store Store, path, keyPath, name string) (*Editor, error) {
+func Initialize(store Store, path, keyPath, name string, initial secrets.Document) (*Editor, error) {
+	if err := initial.Validate(); err != nil {
+		return nil, err
+	}
 	if err := identity.ValidateName(name); err != nil {
 		return nil, err
 	}
@@ -56,11 +59,11 @@ func Initialize(store Store, path, keyPath, name string) (*Editor, error) {
 	if err := key.WritePrivate(resolved, name); err != nil {
 		return nil, err
 	}
-	rev, err := store.Create(path, nil, name, key)
+	rev, err := store.Create(path, initial, name, key)
 	if err != nil {
 		return nil, fmt.Errorf("private key saved to %q; keep it and check the encrypted document before retrying with a new destination: %w", resolved, err)
 	}
-	return &Editor{store: store, key: key, revision: rev}, nil
+	return &Editor{store: store, key: key, revision: rev, rows: slices.Clone(initial), saved: slices.Clone(initial)}, nil
 }
 
 // Editor holds one authenticated session. The caller serializes its use.

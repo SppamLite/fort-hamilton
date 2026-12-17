@@ -206,9 +206,17 @@ Press `r` on the home screen to refresh project discovery and test whether `podm
 
 The provider check tests `podman-compose`, not the state of your containers. To see container states, open **Logs**. Fort does not pass decrypted values through standard Compose variable interpolation, because that method can expose values in command-line arguments.
 
+### Import an existing dotenv file
+
+Run `fort` in your project directory. If there’s no encrypted document, Fort offers **Import** for an eligible `.env`, `.env.*`, or `*.env` file. It skips symlinks and template names such as `.env.example` and `app.sample.env`. If it finds several files, pick just one. Fort doesn’t merge files or change its one-encrypted-document-per-directory rule.
+
+Choose a key name and a private key destination outside the project. Review the source, variable count, and both output paths. Press `y` to encrypt the imported values directly into `<name>.fort.json` and open the saved document for editing. The plaintext source stays untouched. Keep it out of Git: Fort warns when it can tell the file is tracked or not ignored. Adding an ignore rule doesn’t untrack a file already in Git or remove it from history. Back up the new private key before retiring the plaintext file.
+
+The importer accepts a strict UTF-8 dotenv subset: `KEY=value` assignments (optionally prefixed by `export`), comments, empty values, and single- or double-quoted values that may span lines. Quote values that contain spaces. Single quotes preserve literal text; double quotes support common escapes like `\n`, `\t`, `\\`, and `\"`. Fort rejects duplicate keys and unsupported syntax with a line number. It doesn’t expand references like `$NAME` or `${NAME}`, execute shell syntax, or look up values from the process environment. Use single quotes for literal dollar references.
+
 ### Create an encrypted file
 
-In an interactive terminal on a trusted machine, run `fort` in your project directory and choose **Create secrets**:
+In an interactive terminal on a trusted machine, run `fort` in your project directory and choose **Create secrets** to start with an empty document:
 
 1. **Key name:** Press `Enter` to accept the directory name if offered, or enter a name such as `bath-beach-sandbox`. Use 1–128 ASCII letters, digits, hyphens, underscores or periods, but not `.` or `..` alone.
 2. **Save private key to:** Press `Enter` for the suggested path or choose a new file outside the project. The suggested file is under `$XDG_CONFIG_HOME/fort/keys/`, normally `~/.config/fort/keys/bath-beach-sandbox.private` for this example.

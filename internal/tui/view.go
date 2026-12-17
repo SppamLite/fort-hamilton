@@ -57,6 +57,8 @@ func (m *model) View() tea.View {
 			lines = []string{"Unlock", "Resize to at least 32 × 15.", "Esc Cancel"}
 		case logsPick, logsView:
 			lines = []string{"Container logs", "Resize to at least 32 × 15.", "Esc Back"}
+		case importPick:
+			lines = []string{"Import env file", "Resize to at least 32 × 15.", "Esc Back"}
 		}
 		return altView(fitLines(lines[:min(len(lines), max(0, m.height))], m.innerWidth()))
 	}
@@ -146,12 +148,15 @@ func (m *model) homeBody() []string {
 	if m.framed() {
 		body = append(body, "")
 	}
-	for i, name := range actionTitles {
-		action := homeAction(i)
+	first := m.firstHomeAction()
+	for i, name := range actionTitles[first:] {
+		action := first + homeAction(i)
 		if action == editSecrets && p.Encrypted.Status == project.FileMissing {
 			name = "Create secrets"
+		} else if action == importSecrets && len(p.Dotenv) == 1 {
+			name = "Import " + escaped(p.Dotenv[0])
 		}
-		if action == m.action {
+		if action == max(m.action, first) {
 			body = append(body, focus.Render("› "+name))
 		} else {
 			body = append(body, text.Render("  "+name))
@@ -224,6 +229,8 @@ func (m *model) detailBody() (title, subtitle string, rows, keys []string) {
 	switch m.screen {
 	case unlock:
 		return m.unlockBody()
+	case importPick:
+		return m.importPickBody()
 	case keyName, keyPath, confirmSetup, setupResult:
 		return m.setupBody()
 	case keyDetails:

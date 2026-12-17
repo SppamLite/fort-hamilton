@@ -76,6 +76,7 @@ type screen uint8
 
 const (
 	home screen = iota
+	importPick
 	unlock
 	keyName
 	keyPath
@@ -99,34 +100,36 @@ const (
 type homeAction int
 
 const (
-	editSecrets homeAction = iota
+	importSecrets homeAction = iota
+	editSecrets
 	inspectKey
 	launchContainers
 	viewLogs
 )
 
-var actionTitles = [...]string{"Edit secrets", "Key details", "Up", "Logs"}
+var actionTitles = [...]string{"Import env file…", "Edit secrets", "Key details", "Up", "Logs"}
 
 type model struct {
-	ctx        context.Context //nolint:containedctx // Bubble Tea commands inherit the lifetime of this terminal session.
-	config     Config
-	store      Store
-	screen     screen
-	width      int
-	height     int
-	action     homeAction
-	provider   project.ProviderStatus
-	probing    bool
-	notice     string
-	warning    bool
-	busyLabel  string
-	keyInfo    identity.KeyInfo
-	keyChange  keyChange
-	publicPage int
-	private    privateInput
-	setup      keySetup
-	result     string
-	commandErr error
+	ctx         context.Context //nolint:containedctx // Bubble Tea commands inherit the lifetime of this terminal session.
+	config      Config
+	store       Store
+	screen      screen
+	width       int
+	height      int
+	action      homeAction
+	provider    project.ProviderStatus
+	probing     bool
+	notice      string
+	warning     bool
+	busyLabel   string
+	keyInfo     identity.KeyInfo
+	keyChange   keyChange
+	publicPage  int
+	private     privateInput
+	setup       keySetup
+	importIndex int
+	result      string
+	commandErr  error
 
 	prepareLaunch   func(project.Project) (launchPreview, error)
 	launchSelection project.Project
@@ -159,7 +162,9 @@ type providerMsg struct {
 }
 
 func newModel(ctx context.Context, config Config, store Store) *model {
-	return &model{ctx: ctx, config: config, store: store, width: 80, height: 24, prepareLaunch: prepareProjectLaunch}
+	m := &model{ctx: ctx, config: config, store: store, width: 80, height: 24, prepareLaunch: prepareProjectLaunch}
+	m.action = m.firstHomeAction()
+	return m
 }
 
 func (m *model) Init() tea.Cmd {
@@ -182,7 +187,8 @@ func (m *model) failAction(err error) tea.Cmd {
 	if m.action == launchContainers {
 		return m.showLaunchResult(false, err.Error(), true)
 	}
-	m.setup, m.keyChange = keySetup{}, noKeyChange
+	m.resetSetup()
+	m.keyChange = noKeyChange
 	m.screen = home
 	m.setNotice(err.Error(), true)
 	return nil
@@ -201,6 +207,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if m.screen == home {
 				if errors.Is(msg.err, project.ErrMultipleEncrypted) {
 					m.config.Project.Encrypted = project.File{Status: project.FileUnusable}
+					m.action = max(m.action, m.firstHomeAction())
 					m.setNotice(msg.err.Error(), true)
 				} else {
 					m.setNotice("Could not refresh the project. Check that the directory still exists.", true)
@@ -212,6 +219,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.provider = project.ProviderUnchecked
 		}
 		m.config.Project = msg.project
+		m.action = max(m.action, m.firstHomeAction())
 		if msg.probe {
 			return m, m.checkProvider(msg.project.Podman)
 		}
@@ -220,6 +228,8 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.podman == m.config.Project.Podman {
 			m.provider = msg.status
 		}
+	case dotenvLoadedMsg:
+		return m, m.finishImport(msg)
 	case keyChangedMsg:
 		return m, m.finishChange(msg)
 	case openedMsg:
@@ -285,6 +295,8 @@ func (m *model) key(key tea.KeyPressMsg) tea.Cmd {
 	switch m.screen {
 	case home:
 		return m.homeKey(k)
+	case importPick:
+		return m.importPickKey(k)
 	case editor:
 		return m.editorKey(k)
 	case confirmDiscard, confirmRemove:
@@ -318,16 +330,26 @@ func (m *model) key(key tea.KeyPressMsg) tea.Cmd {
 	return nil
 }
 
+func (m *model) firstHomeAction() homeAction {
+	p := m.config.Project
+	if p.Encrypted.Status == project.FileMissing && len(p.Dotenv) != 0 {
+		return importSecrets
+	}
+	return editSecrets
+}
+
 func (m *model) homeKey(key string) tea.Cmd {
+	first := m.firstHomeAction()
+	m.action = max(m.action, first)
+	n := homeAction(len(actionTitles)) - first
 	switch key {
 	case "esc", "q":
 		return tea.Quit
 	case "up", "k", "shift+tab":
-		n := homeAction(len(actionTitles))
-		m.action = (m.action + n - 1) % n
+		m.action = first + (m.action-first+n-1)%n
 		m.setNotice("", false)
 	case "down", "j", "tab":
-		m.action = (m.action + 1) % homeAction(len(actionTitles))
+		m.action = first + (m.action-first+1)%n
 		m.setNotice("", false)
 	case "r":
 		if !m.probing {
@@ -338,13 +360,15 @@ func (m *model) homeKey(key string) tea.Cmd {
 	case "enter":
 		//exhaustive:enforce
 		switch m.action {
+		case importSecrets:
+			return m.beginImport()
 		case editSecrets:
 			//exhaustive:enforce
 			switch m.config.Project.Encrypted.Status {
 			case project.FileRegular:
 				return m.inspect(unlock)
 			case project.FileMissing:
-				return m.beginSetup()
+				return m.beginSetup(keySetup{})
 			case project.FileUnusable:
 				m.setNotice("Keep one regular <name>.fort.json or .fort.json file.", true)
 			}
@@ -382,7 +406,7 @@ func (m *model) clear() {
 	m.resetForm()
 	m.private.reset()
 	m.keyInfo = identity.KeyInfo{}
-	m.setup = keySetup{}
+	m.resetSetup()
 	m.keyChange = noKeyChange
 	m.result = ""
 	if m.session != nil {

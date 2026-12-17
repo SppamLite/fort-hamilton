@@ -42,16 +42,22 @@ func TestInitializationFailure(t *testing.T) {
 	dir := t.TempDir()
 	path, keyPath := filepath.Join(dir, ".fort.json"), filepath.Join(t.TempDir(), "demo.private")
 	store := &memoryStore{nextErr: secrets.ErrBusy}
-	if _, err := Initialize(store, path, path, "demo"); err == nil {
+	if _, err := Initialize(store, path, keyPath, "demo", secrets.Document{{Key: "invalid-name"}}); err == nil {
+		t.Fatal("allowed invalid initial rows")
+	}
+	if _, err := os.Stat(keyPath); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("invalid initial rows wrote a private key")
+	}
+	if _, err := Initialize(store, path, path, "demo", nil); err == nil {
 		t.Fatal("allowed shared path")
 	}
-	if _, err := Initialize(store, path, keyPath, "demo"); !errors.Is(err, secrets.ErrBusy) || !strings.Contains(err.Error(), "private key saved") {
+	if _, err := Initialize(store, path, keyPath, "demo", nil); !errors.Is(err, secrets.ErrBusy) || !strings.Contains(err.Error(), "private key saved") {
 		t.Fatal("missing partial initialization guidance")
 	}
 	if _, err := identity.ReadPrivate(keyPath); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Initialize(secrets.FileStore{}, path, keyPath, "demo"); !errors.Is(err, os.ErrExist) {
+	if _, err := Initialize(secrets.FileStore{}, path, keyPath, "demo", nil); !errors.Is(err, os.ErrExist) {
 		t.Fatal("key collision not refused")
 	}
 	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
