@@ -4,6 +4,10 @@
 
 Development uses Fedora Workstation 45 with Go, `golangci-lint`, and Cosign managed by mise. Debian stable remains the production server OS and the first target for [APT distribution](apt-distribution.md).
 
+## Review native encryption before production
+
+Get an independent security review of the [version 1 format](encryption.md) and implementation. Rehearse [backup and recovery](../README.md#key-backup-and-recovery), including an interrupted key replacement. Test a fresh `fort init` on a development machine, transfer only `.fort.json` to a server with the existing Compose setup, and check masked unlock over SSH and Cockpit. Verify that the application receives the expected values and the server retains no pasted private key.
+
 ## Stop services
 
 Add `fort stop` for the same project without asking for a private key. Use the same directory lock as `fort up` so the two commands cannot run at the same time. Leave containers, networks, volumes, and secrets in place.
@@ -12,7 +16,7 @@ Add `fort stop` for the same project without asking for a private key. Use the s
 
 Test the Linux `amd64` release on Debian and Alpine. Test launch with the built binary and deployment files. Record the provider versions in the release notes.
 
-Before each release, review the [packaged licenses and source](releases.md#licenses-and-source) against the dependency changes. Add a `govulncheck` job to CI and set an exact tool version.
+Before each release, review the [packaged licenses and notices](releases.md#licenses-and-source) against the dependency changes. Add a `govulncheck` job to CI and set an exact tool version.
 
 ## Package distribution
 
@@ -24,4 +28,4 @@ The [first Cloudsmith publication](apt-distribution.md#first-testing-publication
 
 ## Later ideas
 
-Consider dotenv import and export, recipient rotation, profiles, commands that run without an interactive terminal, and encrypted backups.
+Consider dotenv import and export, profiles, commands that run without an interactive terminal, and encrypted backups.

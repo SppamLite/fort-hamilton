@@ -36,29 +36,28 @@ jobs:
         id: go
         with:
           go-version-file: go.mod
-      # The Makefile pins golangci-lint; go.mod pins SOPS. Never fall back to older tools.
-      - name: Restore pinned check tools
+      - name: Restore pinned golangci-lint
         if: github.ref_type != 'tag'
         id: tools
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/fort-check-bin
           key: fort-tools-${{ runner.os }}-${{ runner.arch }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('Makefile', 'go.mod', 'go.sum', '.github/workflows/build-release.yml') }}
-      - name: Install pinned check tools
+      - name: Install pinned golangci-lint
         if: steps.tools.outputs.cache-hit != 'true'
-        run: |
-          export GOBIN="$RUNNER_TEMP/fort-check-bin"
-          make install-lint
-          sops_version=$(go list -m -f '{{.Version}}' github.com/getsops/sops/v3)
-          go install "github.com/getsops/sops/v3/cmd/sops@$sops_version"
-      - name: Save pinned check tools before running project tests
+        run: GOBIN="$RUNNER_TEMP/fort-check-bin" make install-lint
+      - name: Save pinned golangci-lint before running project tests
         if: github.event_name == 'push' && github.ref == 'refs/heads/master' && steps.tools.outputs.cache-hit != 'true' && steps.tools.outputs.cache-primary-key != ''
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/fort-check-bin
           key: ${{ steps.tools.outputs.cache-primary-key }}
-      - name: Check with the official SOPS CLI
-        run: PATH="$RUNNER_TEMP/fort-check-bin:$PATH" FORT_REQUIRE_SOPS=1 make check
+      - name: Run project checks
+        run: PATH="$RUNNER_TEMP/fort-check-bin:$PATH" make check
+      - name: Exercise setup, editing and launch with a stub runtime
+        run: |
+          make build
+          python3 examples/podman-secrets-smoke/offline.py
 
   build:
     runs-on: ubuntu-24.04

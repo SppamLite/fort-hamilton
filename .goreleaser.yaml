@@ -1,7 +1,7 @@
 version: 2
 project_name: fort-hamilton
 
-# Make applies the SOPS patch. Only the separate GitHub Actions job publishes.
+# Only the separate GitHub Actions job publishes.
 release:
   disable: true
 changelog:
@@ -32,8 +32,6 @@ archives:
       - LICENSE
       - src: dist/licenses/THIRD-PARTY-NOTICES.txt
         strip_parent: true
-      - src: dist/licenses/MPL-SOURCES.zip
-        strip_parent: true
 
 nfpms:
   - package_name: fort-hamilton
@@ -42,13 +40,11 @@ nfpms:
     file_name_template: '{{ replace .ConventionalFileName "~" "." }}'
     homepage: https://github.com/SppamLite/fort-hamilton
     maintainer: SppamLite <116047754+SppamLite@users.noreply.github.com>
-    description: Local terminal editor for SOPS secrets and launcher for rootless Podman applications
+    description: Local terminal editor for encrypted environments and launcher for rootless Podman applications
     bindir: /usr/bin
     section: utils
-    license: MIT AND Apache-2.0 AND BSD-1-Clause AND BSD-2-Clause AND BSD-3-Clause AND MPL-2.0 AND SunPro
+    license: MIT AND Apache-2.0 AND BSD-1-Clause AND BSD-3-Clause AND SunPro
     contents:
-      - src: dist/licenses/MPL-SOURCES.zip
-        dst: /usr/share/doc/fort-hamilton/MPL-SOURCES.zip
       - src: dist/licenses/copyright
         dst: /usr/share/doc/fort-hamilton/copyright
         packager: deb

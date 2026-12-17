@@ -10,17 +10,12 @@ APT_IMAGE := docker.io/library/debian@sha256:ab3b3c8c5159eebfca4376430132d53c4d4
 APT_HTTP_IMAGE := docker.io/library/busybox@sha256:f97baa533a26513c453a362be331a43eb60214302f449c16571b23cea141dce4
 VERSION ?= development
 CHANNEL ?= testing
-PATCHED_SOPS = sh scripts/with-patched-sops.sh "$(GO)"
+export GOWORK := off
 
-.PHONY: build release-snapshot release-build apt-repo apt-check apt-check-keys apt-check-release apt-promote-check apt-pages-check apt-prepare test test-example test-interop test-compose-argv test-fort-up test-sops-patch vet verify install-lint lint fmt check check-test-env vuln clean
+.PHONY: build release-snapshot release-build apt-repo apt-check apt-check-keys apt-check-release apt-promote-check apt-pages-check apt-prepare test test-example test-compose-argv test-fort-up vet verify install-lint lint fmt check vuln clean
 
 build:
-	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 $(PATCHED_SOPS) "$(GO)" build -mod=readonly -trimpath -ldflags "-X main.version=$(VERSION)" -o fort ./cmd/fort
-
-check-test-env:
-	@if [ -e /etc/sops/audit.yaml ] || [ -L /etc/sops/audit.yaml ]; then \
-		echo 'The sops executable on PATH can read /etc/sops/audit.yaml; use make test-sops-patch for isolated SOPS tests' >&2; exit 1; \
-	fi
+	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 "$(GO)" build -mod=readonly -trimpath -ldflags "-X main.version=$(VERSION)" -o fort ./cmd/fort
 
 $(GORELEASER):
 	@mkdir -p .tools
@@ -35,7 +30,7 @@ $(GORELEASER):
 
 release-snapshot release-build: $(GORELEASER)
 	$(GORELEASER) check
-	GO="$(GO)" $(PATCHED_SOPS) $(GORELEASER) release --clean --skip=publish $(if $(filter release-snapshot,$@),--snapshot)
+	GO="$(GO)" $(GORELEASER) release --clean --skip=publish $(if $(filter release-snapshot,$@),--snapshot)
 	cd dist && sha256sum --strict -c SHA256SUMS
 
 apt-repo:
@@ -57,26 +52,20 @@ apt-check-release apt-promote-check:
 apt-pages-check:
 	bash scripts/check-apt-release.sh "$(APT_IMAGE)" "$(APT_HTTP_IMAGE)"
 
-test: check-test-env
-	$(PATCHED_SOPS) "$(GO)" test ./...
+test:
+	"$(GO)" test -mod=readonly ./...
 
 test-example:
-	GOWORK=off "$(GO)" -C examples/secret-api test -mod=readonly ./...
-
-test-interop: check-test-env
-	FORT_REQUIRE_SOPS=1 $(PATCHED_SOPS) "$(GO)" test -count=1 -run '^TestCLIInterop$$' ./internal/secrets/sops
+	"$(GO)" -C examples/secret-api test -mod=readonly ./...
 
 test-compose-argv:
-	FORT_TEST_COMPOSE_ARGV=1 $(PATCHED_SOPS) "$(GO)" test -count=1 -v -run '^TestComposeProviderArgv$$' ./internal/project
+	FORT_TEST_COMPOSE_ARGV=1 "$(GO)" test -mod=readonly -count=1 -v -run '^TestComposeProviderArgv$$' ./internal/project
 
-test-fort-up: check-test-env build
+test-fort-up: build
 	python3 examples/podman-secrets-smoke/fort-up.py
 
-test-sops-patch:
-	CGO_ENABLED=0 $(PATCHED_SOPS) sh scripts/check-sops-patch.sh "$(GO)"
-
 vet:
-	$(PATCHED_SOPS) "$(GO)" vet ./...
+	"$(GO)" vet -mod=readonly ./...
 
 verify:
 	$(GO) mod verify
@@ -86,15 +75,15 @@ install-lint:
 
 lint:
 	"$(GOLANGCI_LINT)" config verify --config .golangci.yml
-	CGO_ENABLED=0 $(PATCHED_SOPS) "$(GOLANGCI_LINT)" run --config .golangci.yml ./...
+	CGO_ENABLED=0 "$(GOLANGCI_LINT)" run --config .golangci.yml ./...
 
 fmt:
-	CGO_ENABLED=0 $(PATCHED_SOPS) "$(GOLANGCI_LINT)" fmt --config .golangci.yml
+	CGO_ENABLED=0 "$(GOLANGCI_LINT)" fmt --config .golangci.yml
 
 check: test test-example lint verify
 
 vuln:
-	$(PATCHED_SOPS) govulncheck ./...
+	govulncheck ./...
 
 clean:
 	rm -f ./fort

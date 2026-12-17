@@ -9,7 +9,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strings"
 )
 
 // FileStatus describes the path on disk, not the file's contents.
@@ -19,10 +18,9 @@ const (
 	FileMissing FileStatus = iota
 	FileRegular
 	FileUnusable
-	FileAmbiguous // Multiple SOPS candidates; Path is empty.
 )
 
-const DefaultEncryptedName = "sops.json"
+const DefaultEncryptedName = ".fort.json"
 
 // File is a candidate project file with an absolute path.
 type File struct {
@@ -38,20 +36,23 @@ type Project struct {
 	Podman    string // Absolute executable path, or empty if not found.
 }
 
-// Discover looks for compose.yaml and one SOPS file in dir (the current
+// Discover looks for compose.yaml and .fort.json in dir (the current
 // directory if empty). It does not run Podman or read file contents.
 func Discover(dir string) (Project, error) {
 	dir, err := filepath.Abs(dir)
 	if err != nil {
 		return Project{}, fmt.Errorf("resolve project directory: %w", err)
 	}
-	entries, err := os.ReadDir(dir)
+	info, err := os.Stat(dir)
 	if err != nil {
-		return Project{}, fmt.Errorf("read project directory: %w", err)
+		return Project{}, fmt.Errorf("inspect project directory: %w", err)
+	}
+	if !info.IsDir() {
+		return Project{}, errors.New("project path is not a directory")
 	}
 	p := Project{
 		Dir:       dir,
-		Encrypted: discoverEncrypted(dir, entries),
+		Encrypted: inspectFile(filepath.Join(dir, DefaultEncryptedName), false),
 		Compose:   inspectFile(filepath.Join(dir, "compose.yaml"), true),
 	}
 	if path, err := exec.LookPath("podman"); err == nil && filepath.IsAbs(path) {
@@ -67,24 +68,6 @@ func resolveComposeScope(path string) (resolved, scope string, err error) {
 	}
 	hash := sha256.Sum256([]byte(resolved))
 	return resolved, "fort-" + fmt.Sprintf("%x", hash[:16]), nil
-}
-
-func discoverEncrypted(dir string, entries []os.DirEntry) File {
-	var candidate string
-	for _, entry := range entries {
-		name := entry.Name()
-		if name != DefaultEncryptedName && !strings.HasSuffix(name, ".sops.json") {
-			continue
-		}
-		if candidate != "" {
-			return File{Status: FileAmbiguous}
-		}
-		candidate = name
-	}
-	if candidate == "" {
-		return File{Path: filepath.Join(dir, DefaultEncryptedName), Status: FileMissing}
-	}
-	return inspectFile(filepath.Join(dir, candidate), false)
 }
 
 func inspectFile(path string, followSymlink bool) File {

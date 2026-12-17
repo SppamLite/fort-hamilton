@@ -13,6 +13,9 @@ import (
 const (
 	scopeLabel      = "io.fort-hamilton.scope"
 	generationLabel = "io.fort-hamilton.generation"
+
+	// This literal is part of existing compose.yaml files, not a choice of file format.
+	secretSelector = "x-fort-sops" //nolint:gosec // G101: existing public Compose extension name, not a credential.
 )
 
 var (
@@ -52,12 +55,12 @@ func rewriteCompose(data []byte, prefix, generation string) (composeConfig, erro
 		}
 		for i := 0; i < len(decl.Content); i += 2 {
 			alias, spec := decl.Content[i].Value, decl.Content[i+1]
-			opt := field(spec, "x-fort-sops")
+			opt := field(spec, secretSelector)
 			if opt == nil {
 				continue
 			}
 			if !aliasPattern.MatchString(alias) || len(spec.Content) != 2 || !keyPattern.MatchString(text(opt)) {
-				return composeConfig{}, errors.New("a Fort secret needs a literal alias and only x-fort-sops with a SOPS key name")
+				return composeConfig{}, errors.New("a Fort secret needs a literal alias and only a variable selector from .fort.json")
 			}
 			managed[alias] = binding{key: text(opt), name: fmt.Sprintf("%s%d", prefix, len(managed)+1)}
 		}

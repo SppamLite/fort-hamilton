@@ -5,11 +5,11 @@ import (
 	"path/filepath"
 	"strings"
 
-	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"fort-hamilton.sppamlitte.us/internal/identity"
 	"fort-hamilton.sppamlitte.us/internal/project"
 )
 
@@ -39,9 +39,6 @@ func (m *model) sizeInputs() {
 	w := max(1, m.innerWidth()-3)
 	m.input.SetWidth(w)
 	m.value.SetWidth(w)
-	if m.screen == launchUnlock {
-		m.launchPrompt.resize(m.innerWidth())
-	}
 }
 
 func (m *model) View() tea.View {
@@ -56,8 +53,8 @@ func (m *model) View() tea.View {
 			lines = []string{m.busyLabel, "Esc Cancel launch"}
 		case launchResult:
 			lines = []string{"Launch result", "Resize to read the result.", "Esc Back"}
-		case launchUnlock:
-			lines = []string{"Unlock to launch", "Resize to at least 32 × 15.", "Esc Back"}
+		case unlock:
+			lines = []string{"Unlock", "Resize to at least 32 × 15.", "Esc Cancel"}
 		case logsPick, logsView:
 			lines = []string{"Container logs", "Resize to at least 32 × 15.", "Esc Back"}
 		}
@@ -138,8 +135,7 @@ func (m *model) homeBody() []string {
 	if m.framed() {
 		body = append(body, muted.Render(escaped(p.Dir)), "")
 	}
-	body = append(body, indicator("✓", "Encryption", "age + SOPS built in", good),
-		m.fileRow("Encrypted file", p.Encrypted),
+	body = append(body, m.fileRow("Environment", p.Encrypted),
 		m.fileRow("Compose file", p.Compose))
 	if p.Podman == "" {
 		body = append(body, indicator("○", "Podman", "Not on PATH", warn))
@@ -175,8 +171,7 @@ func (m *model) fileRow(label string, file project.File) string {
 		return indicator("!", label, "Unusable · "+name, bad)
 	case project.FileMissing:
 		return indicator("○", label, "Missing · "+name, warn)
-	case project.FileAmbiguous:
-		return indicator("!", label, "Multiple SOPS files", bad)
+
 	}
 	return indicator("!", label, "Unknown status · "+name, warn)
 }
@@ -225,15 +220,14 @@ func (m *model) detailBody() (title, subtitle string, rows, keys []string) {
 	//exhaustive:enforce
 	switch m.screen {
 	case unlock:
-		return "Unlock secrets", path, m.prompt("Paste an authorized private key. Fort does not save it."), append(m.privateKeyHints("Unlock"), "Ctrl+O Use a recovery file")
-	case unlockFile:
-		return "Unlock from a recovery file", path, m.prompt("Enter the path to your private recovery key. Fort will not change the key file."), []string{"Enter Unlock · Esc Back", "Ctrl+O Paste a key instead"}
-	case newSecrets:
-		return "Create secrets", path, m.prompt("Fort will generate a key pair. Choose where to save the private recovery key; keep it outside the project and back it up."), []string{"Enter Generate and save key", "Esc Cancel"}
-	case identityInput:
-		return "Manage identities", "Inspect an existing age identity", m.prompt("Paste a private key to see its public recipient. Fort does not save the key."), m.privateKeyHints("Inspect")
-	case identityResult:
-		return "Public recipient", "Share this public key, not your private identity.", wrap(m.publicKey, w), []string{"Enter or Esc Back"}
+		return m.unlockBody()
+	case keyName, keyPath, confirmSetup, setupResult:
+		return m.setupBody()
+	case keyDetails:
+		rows = wrap("Key name: "+m.keyInfo.Name, w)
+		rows = append(rows, wrap("Fingerprint: "+identity.Fingerprint(m.keyInfo.PublicKey), w)...)
+		rows = append(rows, wrap("Run fort key to see the full public key.", w)...)
+		return "Key details", path + " · Not verified", rows, []string{"Enter or Esc Back"}
 	case editor:
 		state := "Saved"
 		if m.session.Dirty() {
@@ -260,15 +254,14 @@ func (m *model) detailBody() (title, subtitle string, rows, keys []string) {
 		key, _ := m.session.Key(m.rowIndex)
 		return "Remove this secret?", key, []string{"The change is not written until you save."}, []string{"y Remove · Esc Cancel"}
 	case confirmDiscard:
-		return "Discard unsaved changes?", "The encrypted file will not be changed.", nil, []string{"y Discard · Esc Keep editing"}
+		return "Discard unsaved changes?", ".fort.json will not be changed.", nil, []string{"y Discard · Esc Keep editing"}
 	case confirmLaunch:
 		rows := m.launchReviewRows()
-		if !m.launchReviewFits(rows) {
+		if !m.reviewFits(rows) {
 			return "Confirm launch", "Review the launch plan", wrap("Enlarge the terminal to review all paths before confirming.", w), []string{"Esc Cancel"}
 		}
 		return "Confirm launch", "Review the launch plan", rows, []string{"y Confirm · Esc Cancel"}
-	case launchUnlock:
-		return "Unlock to launch", "Age key or @recovery-file", []string{m.launchPrompt.input.View()}, wrap(m.launchPrompt.help(), w)
+
 	case launchBusy:
 		return m.busyLabel, "Podman Compose", nil, []string{"Esc Cancel launch"}
 	case launchResult:
@@ -291,21 +284,6 @@ func (m *model) detailBody() (title, subtitle string, rows, keys []string) {
 		return m.busyLabel, path, nil, nil
 	}
 	return "", path, nil, nil
-}
-
-func (m *model) privateKeyHints(action string) []string {
-	keys := []string{"Enter " + action + " · Esc Back", "Ctrl+R Show private key"}
-	if m.input.EchoMode == textinput.EchoNormal {
-		keys[1] = "Ctrl+R Hide private key"
-		if ansi.StringWidth(m.input.Value()) > m.input.Width() {
-			keys = append(keys, "Home/End See start/end of key")
-		}
-	}
-	return keys
-}
-
-func (m *model) prompt(help string) []string {
-	return append(wrap(help, m.innerWidth()), "", m.input.View())
 }
 
 func (m *model) fieldLabel(label string, active bool) string {

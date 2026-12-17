@@ -31,8 +31,8 @@ type Container struct {
 	inspection *Inspection
 }
 
-// PrepareInspection resolves the project scope without reading Compose or
-// SOPS files, checking for a Compose provider, or running Podman.
+// PrepareInspection resolves the project scope without reading compose.yaml,
+// requiring .fort.json, checking for a Compose provider, or running Podman.
 func PrepareInspection(local Project) (*Inspection, error) {
 	if local.Compose.Status != FileRegular || !filepath.IsAbs(local.Compose.Path) {
 		return nil, errors.New("inspection needs a regular compose.yaml in the current directory")

@@ -4,7 +4,7 @@
 import errno
 import fcntl
 import hashlib
-import json
+
 import os
 import pathlib
 import pty
@@ -19,7 +19,7 @@ import termios
 import time
 
 REPO = pathlib.Path(__file__).resolve().parents[2]
-DEMO = REPO / "examples/secrets"
+
 IMAGE = "docker.io/library/busybox:1.38.0"
 VALUES = (b" private-sample-first\nsecond line \n", b"private-sample-env", b"private-sample-rotated")
 LOGS_PROMPT = b"Container number (Enter to cancel): "
@@ -49,40 +49,62 @@ secrets:
 """
 
 
-def confirm_up(project, env, key=None, expected_error=None):
+def create_fixtures(directory):
+    subprocess.run(
+        ["go", "test", "-mod=readonly", "-count=1", "-run", "^TestLaunchFixtures$", "./examples/podman-secrets-smoke"],
+        cwd=REPO, env=dict(os.environ, FORT_SMOKE_DIR=str(directory)), check=True, timeout=120,
+    )
+    return directory / "fixtures"
+
+
+def confirm_up(project, env, unlock=None, expected_error=None, wrong_key=False):
     master, slave = pty.openpty()
     fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 24, 100, 0, 0))
     args = [REPO / "fort", "up"]
     process = subprocess.Popen(args, cwd=project, env=dict(env, TERM="xterm-256color"), stdin=slave, stdout=slave, stderr=slave)
     os.close(slave)
     captured = bytearray()
-    unlock = key or b"@demo.agekey"
-    confirmed = entered = submitted = False
+    confirmed = entered = submitted = canceled = False
     deadline = time.monotonic() + 45
     try:
         while time.monotonic() < deadline:
             if not select.select([master], [], [], 0.1)[0]:
                 continue
             try:
-                captured.extend(os.read(master, 65536))
-            except OSError:
+                chunk = os.read(master, 65536)
+            except OSError as error:
+                if error.errno != errno.EIO:
+                    raise
                 break  # Linux PTYs report EIO when their slave closes.
-            if not confirmed and b"Continue? [y/N]" in captured:
-                os.write(master, b"y\r")
+            if not chunk:
+                break
+            captured.extend(chunk)
+            if not confirmed and b"y Confirm" in captured:
+                assert unlock is not None, "unexpected launch confirmation"
+                os.write(master, b"y")
                 confirmed = True
-            if not entered and b"Age key or @recovery-file" in captured:
+            if confirmed and not entered and b"Enter the private key for fort-smoke:" in captured:
                 os.write(master, b"\x1b[200~" + unlock + b"\x1b[201~")
                 entered = True
-            if entered and not submitted and (not unlock.startswith(b"@") or unlock in captured):
+            if entered and not submitted and "••••".encode() in captured:
                 os.write(master, b"\r")
                 submitted = True
+            if wrong_key and submitted and not canceled and b"match fort-smoke" in captured:
+                os.write(master, b"\x1b")
+                canceled = True
         code = process.wait(timeout=1)
         assert b"private-sample-" not in captured and b"AGE-SECRET-KEY-" not in captured
-        if expected_error:
-            assert code == 1 and expected_error in captured, "unexpected result: " + captured.decode(errors="replace")
+        if unlock is not None:
+            assert submitted, "missing named unlock prompt or masked input"
+            if unlock.startswith(b"@"):
+                assert unlock not in captured, "private key path was echoed"
+        if wrong_key:
+            assert canceled and code == 1 and b"fort up: canceled" in captured, "expected wrong-key retry and cancellation"
+        elif expected_error:
+            assert code == 1 and expected_error in captured, f"expected launch error: {expected_error!r}"
         else:
-            assert code == 0, "fort up failed: " + captured.decode(errors="replace")
-            assert b"health was not checked" in captured and b"warning:" not in captured
+            assert code == 0, "fort up failed"
+            assert b"health was not checked" in captured and b"Warning:" not in captured
     finally:
         if process.poll() is None:
             process.send_signal(signal.SIGTERM)
@@ -157,7 +179,7 @@ def check_logs(project, env, name):
 
 def main():
     real = shutil.which("podman")
-    assert real and shutil.which("podman-compose") and shutil.which("sops"), "Install Podman, podman-compose and SOPS first."
+    assert real and shutil.which("podman-compose") and shutil.which("go"), "Install Podman, podman-compose and Go first."
     podman = [real, "--remote=false"]
     env = {name: value for name, value in os.environ.items() if name in {
         "HOME", "PATH", "XDG_RUNTIME_DIR", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME",
@@ -168,27 +190,27 @@ def main():
 
     assert runtime("info", "--format", "{{.Host.Security.Rootless}}") == "true", "Use local rootless Podman."
     subprocess.run([*podman, "image", "exists", IMAGE], env=env, check=True)
-    with tempfile.TemporaryDirectory(prefix="fort-up-smoke-") as directory:
+    with tempfile.TemporaryDirectory(prefix="fort-up-smoke-", dir="/tmp") as directory:
         path = pathlib.Path(directory).resolve()
+        fixtures = create_fixtures(path)
+        key = fixtures / "launch.private"
+        key_path = b"@" + os.fsencode(key)
         project = path / "project"
         project.mkdir()
         compose = project / "compose.yaml"
         compose.write_text(COMPOSE)
         scope = "fort-" + hashlib.sha256(os.fsencode(compose)).hexdigest()[:32]
-        encrypted = project / "sandbox.sops.json"
-        shutil.copyfile(DEMO / "sops.json", encrypted)
-        shutil.copyfile(DEMO / "demo.agekey", project / "demo.agekey")
-        (project / "demo.agekey").chmod(0o600)
+        encrypted = project / ".fort.json"
         (project / ".env").write_text("FORT_SMOKE_TOKEN=do-not-load\n")
-        key = next(line for line in (DEMO / "demo.agekey").read_bytes().splitlines() if line.startswith(b"AGE-SECRET-KEY-"))
-        sops_env = dict(env, SOPS_AGE_KEY_FILE=str(project / "demo.agekey"))
-        test_env = dict(env, PATH=f"{path}:{env['PATH']}", SOPS_AGE_KEY=key.decode(), AMBIENT_SECRET="private-sample-ambient")
+        test_env = dict(env, PATH=f"{path}:{env['PATH']}", AMBIENT_SECRET="private-sample-ambient")
         recorder = path / "podman"
+        called = path / "podman-called"
         violation = path / "violation"
         recorder.write_text(f"""#!/usr/bin/env python3
 import os
 import pathlib
 import sys
+pathlib.Path({str(called)!r}).touch()
 args = sys.argv[1:]
 if any('private-sample-' in a or 'AGE-SECRET-KEY-' in a for a in [*args, *os.environ.values()]):
     pathlib.Path({str(violation)!r}).touch()
@@ -201,8 +223,6 @@ os.execv({real!r}, [{real!r}, *args])
 """)
         recorder.chmod(0o700)
 
-        def set_key(name, value):
-            subprocess.run(["sops", "set", "--value-stdin", encrypted, f'["{name}"]'], input=json.dumps(value.decode()).encode(), cwd=project, env=sops_env, check=True)
 
         def ids():
             return set(runtime("secret", "ls", "-q", "--filter", f"name=^{scope}-").split())
@@ -227,27 +247,31 @@ os.execv({real!r}, [{real!r}, *args])
             confirm_up(project, test_env, expected_error=b"needs a regular compose.yaml")
             compose.write_text(COMPOSE)
 
-            encrypted.rename(path / encrypted.name)
-            confirm_up(project, test_env, expected_error=b"needs one *.sops.json or sops.json")
-            (path / encrypted.name).rename(encrypted)
+            confirm_up(project, test_env, expected_error=b"needs .fort.json")
+            initial = fixtures / "initial.json"
+            encrypted.symlink_to(initial)
+            confirm_up(project, test_env, expected_error=b".fort.json must be a regular file")
+            encrypted.unlink()
+            initial.rename(encrypted)
+            confirm_up(project, test_env, (fixtures / "wrong.private").read_bytes(), wrong_key=True)
+            assert not called.exists(), "failed discovery or unlock invoked Podman"
+            assert not ids() and not containers() and not pods(), "failed discovery or unlock started the stack"
 
-            duplicate = project / "production.sops.json"
-            shutil.copyfile(encrypted, duplicate)
-            confirm_up(project, test_env, expected_error=b"multiple SOPS files found")
-            assert not ids() and not containers() and not pods(), "failed project discovery started the stack"
-            duplicate.unlink()
-            set_key("APP_ENV", VALUES[0])
-            set_key("API_TOKEN", VALUES[1])
-            confirm_up(project, test_env, key)
+            confirm_up(project, test_env, key.read_bytes())
+            assert called.exists(), "launch bypassed the Podman recorder"
+            for file in project.iterdir():
+                if file.is_file() and not file.is_symlink():
+                    data = file.read_bytes()
+                    assert b"AGE-SECRET-KEY-" not in data and b"private-sample-" not in data, "plaintext left in project"
             original_container = check_values(VALUES[1])
             old_ids = ids()
             assert len(old_ids) == 2, "Fort should stage exactly the two selected keys"
             compose.write_text(COMPOSE.replace(IMAGE, f"localhost/{scope}-missing:1"))
-            confirm_up(project, test_env, expected_error=b"not available in the local Podman store")
+            confirm_up(project, test_env, key_path, expected_error=b"not available in the local Podman store")
             assert ids() == old_ids and check_values(VALUES[1]) == original_container, "failed preflight changed the stack"
             compose.write_text(COMPOSE)
-            set_key("API_TOKEN", VALUES[2])
-            confirm_up(project, test_env)
+            (fixtures / "rotated.json").replace(encrypted)
+            confirm_up(project, test_env, key_path)
             rotated_container = check_values(VALUES[2])
             assert rotated_container != original_container, "rotation did not recreate the container"
             new_ids = ids()
@@ -259,7 +283,8 @@ os.execv({real!r}, [{real!r}, *args])
             name = runtime("inspect", "--format", "{{.Name}}", rotated_container).lstrip("/")
             runtime("stop", "--time", "5", rotated_container)
             encrypted.unlink()
-            (project / "demo.agekey").unlink()
+            key.unlink()
+            (fixtures / "wrong.private").unlink()
             inspection_env = dict(env, PATH=test_env["PATH"])
             check_status(project, inspection_env, name)
             check_logs(project, inspection_env, name)

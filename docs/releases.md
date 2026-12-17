@@ -14,7 +14,7 @@ Move any files you need out of `dist/` first. Each run clears that directory. It
 make release-snapshot
 ```
 
-Make runs GoReleaser with the same [SOPS patch](../README.md#the-sops-patch) as `make build`. Do not run GoReleaser directly. Before packaging, the build checks the executable format, static linking, `--help`, and `--version`.
+Make runs the pinned GoReleaser with the same Go toolchain and read-only module settings as `make build`. Before packaging, the build checks the executable format, static linking, `--help`, and `--version`.
 
 In `dist/`, look for a portable `.tar.gz` archive, a Debian `.deb` package, an RPM package, and `SHA256SUMS`. The version includes `snapshot` and the short Git commit ID. Make verifies the checksums for all three files. These local packages are unsigned. Do not distribute them.
 
@@ -22,17 +22,17 @@ Both native packages install `/usr/bin/fort`. On Debian, `fort-validator` owns t
 
 ## Licenses and source
 
-[GoReleaser](../.goreleaser.yaml) runs the [notice collector](../scripts/release-notices.py) after building the Linux binary, while the patched SOPS tree is available. It uses `go list -deps` for the release target, checks the module versions embedded in the executable, and collects license, notice and attribution files from the Go toolchain, modules and nested package directories. It also collects inline MIT, BSD and SunPro grants in `//` comments in the selected Go, assembly and header files. Identical notices are listed once with all their origins. Missing module licenses stop the build.
+[GoReleaser](../.goreleaser.yaml) runs the [notice collector](../scripts/release-notices.py) after building the Linux binary. It uses `go list -deps` for the release target, checks the module versions embedded in the executable, and collects license, notice and attribution files from the Go toolchain, modules and nested package directories. It also collects inline MIT, BSD and SunPro grants in `//` comments in the selected Go, assembly and header files. Identical notices are listed once with all their origins. Missing module licenses, replaced dependencies, and detected MPL terms stop the build for review.
 
-| Download | Fort MIT license and third-party notices | MPL source |
-|---|---|---|
-| Portable archive | `LICENSE` and `THIRD-PARTY-NOTICES.txt` at the top level | `MPL-SOURCES.zip` at the top level |
-| Debian | `/usr/share/doc/fort-hamilton/copyright` combines both | `/usr/share/doc/fort-hamilton/MPL-SOURCES.zip` |
-| RPM | `LICENSE` and `THIRD-PARTY-NOTICES.txt` under `/usr/share/licenses/fort-hamilton/` | `/usr/share/doc/fort-hamilton/MPL-SOURCES.zip` |
+| Download | Fort MIT license and third-party notices |
+|---|---|
+| Portable archive | `LICENSE` and `THIRD-PARTY-NOTICES.txt` at the top level |
+| Debian | `/usr/share/doc/fort-hamilton/copyright` combines both |
+| RPM | `LICENSE` and `THIRD-PARTY-NOTICES.txt` under `/usr/share/licenses/fort-hamilton/` |
 
-The ZIP ships the source used from MPL 2.0 modules, including SOPS and HashiCorp libraries, with their licenses. It includes the modified SOPS library, CLI audit changes, compile guard, and RPC schema. No separate download is required. Retain the notices and source when redistributing the packages. Older immutable releases through `v0.4.0-rc.2` do not include this bundle.
+Retain the license and notices when redistributing Fort. The native encryption build has no MPL dependencies and needs no separate source archive. For older releases, retain any required source bundle with the matching artifacts. Releases through `v0.4.0-rc.2` lack the required bundle and must not be promoted.
 
-Before tagging, run `make release-snapshot` and `bash scripts/check-packages.sh`. Review `dist/licenses/THIRD-PARTY-NOTICES.txt` and `python3 -m zipfile -l dist/licenses/MPL-SOURCES.zip` against dependency changes. Check for embedded code, nonstandard license names, additional source obligations and changes to the package license expression. File discovery is not a substitute for this review.
+Before tagging, run `make release-snapshot` and `bash scripts/check-packages.sh`. Review `dist/licenses/THIRD-PARTY-NOTICES.txt` against dependency changes. Check for embedded code, nonstandard license names, additional source obligations and changes to the package license expression. File discovery is not a substitute for this review.
 
 ## Test a tagged build without publishing
 
@@ -43,7 +43,7 @@ make release-build &&
   bash scripts/check-packages.sh "$(git describe --tags --exact-match)"
 ```
 
-GoReleaser creates the release filenames and versions without signing or publishing. The script compares the executable, licenses, notices and MPL source in each download against the local build outputs. Do not upload these local files.
+GoReleaser creates the release filenames and versions without signing or publishing. The script compares the executable, licenses and notices in each download against the local build outputs. Do not upload these local files.
 
 ## Test a local APT repository
 
@@ -196,7 +196,7 @@ Restrict creation, updates, and deletion of `v*` tags to trusted maintainers. Re
 
 This manual step publishes to the [public testing channel](apt-distribution.md#cloudsmith-testing-repository). It does not require a Pages deployment or a local signing key. See the [first verified publication](apt-distribution.md#first-testing-publication) for an example.
 
-1. Confirm the immutable release tag resolves to the approved source commit. Download the original `amd64` `.deb`, `SHA256SUMS`, `SHA256SUMS.sigstore.json` and `provenance.json` into an empty directory. Never promote a snapshot, a rebuilt package or a release without the [license and source bundle](#licenses-and-source).
+1. Confirm the immutable release tag resolves to the approved source commit. Download the original `amd64` `.deb`, `SHA256SUMS`, `SHA256SUMS.sigstore.json` and `provenance.json` into an empty directory. Never promote a snapshot, a rebuilt package or a release missing [licenses, notices or required source](#licenses-and-source).
 2. Verify the [signed checksum](#verify-the-signed-checksum) and run `gh release verify-asset` for the package. Verify `provenance.json` with `gh attestation verify --bundle` against the GitHub-hosted release workflow, exact tag and approved source commit. Inspect the package name, version, architecture and contents. Stop on any mismatch.
 3. **Obtain separate upload approval** for the filename, version, architecture, SHA-256 and destination. In the authenticated [Cloudsmith repository](https://cloudsmith.io/~sppamlitte/repos/fort-hamilton/), compare **Public Keys** with the [recorded fingerprint](apt-distribution.md#cloudsmith-testing-repository).
 4. Choose **Upload → Debian**. Select only the verified `.deb`, distribution `debian/trixie`, component `main`. Leave the optional source and changes files empty and **Replace Packages w/ Same Version** unchecked. Wait for synchronization.
@@ -211,7 +211,7 @@ On pull requests and pushes to `master`, [Build and release](../.github/workflow
 
 To download an unsigned snapshot, run **Actions → Build and release → Run workflow**. The `fort-linux-amd64` artifact is available for three days. A manual run never signs or publishes, even when you select a tag.
 
-Only pushes to `master` save the compiled check tools. Pull requests can reuse an exact match. Tag pushes bypass path filters and install the pinned tools afresh. Only version tag pushes to `SppamLite/fort-hamilton` can sign and publish. The release artifacts use the repository's default retention. The signing job waits for the tests and package comparisons, then calculates the checksums from the files it receives. It verifies the Cosign signature and the build record for each download before publication.
+Only pushes to `master` save the compiled linter. Pull requests can reuse an exact match. Tag pushes bypass path filters and install the pinned linter afresh. Only version tag pushes to `SppamLite/fort-hamilton` can sign and publish. The release artifacts use the repository's default retention. The signing job waits for the tests and package comparisons, then calculates the checksums from the files it receives. It verifies the Cosign signature and the build record for each download before publication.
 
 | File | Contents |
 | --- | --- |

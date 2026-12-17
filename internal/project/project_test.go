@@ -18,36 +18,37 @@ func TestDiscoverDefaultsToWorkingDirectory(t *testing.T) {
 	if p.Dir != dir || p.Podman != "" {
 		t.Fatalf("got directory %q and Podman path %q, want %q and no Podman", p.Dir, p.Podman, dir)
 	}
-	checkFile(t, p.Encrypted, filepath.Join(dir, "sops.json"), FileMissing)
+	encrypted := filepath.Join(dir, ".fort.json")
+	checkFile(t, p.Encrypted, encrypted, FileMissing)
 	checkFile(t, p.Compose, filepath.Join(dir, "compose.yaml"), FileMissing)
 
-	writeTestFile(t, filepath.Join(dir, "sops.json"), "not parsed during discovery", 0o600)
+	writeTestFile(t, encrypted, "not parsed during discovery", 0o600)
 	p, err = Discover(".")
 	if err != nil {
 		t.Fatal(err)
 	}
-	checkFile(t, p.Encrypted, filepath.Join(dir, "sops.json"), FileRegular)
+	checkFile(t, p.Encrypted, encrypted, FileRegular)
 }
 
-func TestDiscoverUsesOnlyProjectDirectory(t *testing.T) {
+func TestDiscoverUsesOnlyExactProjectFilenames(t *testing.T) {
 	dir := t.TempDir()
 	child := filepath.Join(dir, "nested")
 	if err := os.Mkdir(child, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	writeTestFile(t, filepath.Join(child, "production.sops.json"), "", 0o600)
-	writeTestFile(t, filepath.Join(dir, "compose.yml"), "", 0o600)
-	writeTestFile(t, filepath.Join(dir, "arbitrary.json"), "", 0o600)
+	writeTestFile(t, filepath.Join(child, ".fort.json"), "", 0o600)
+	for _, name := range []string{"compose.yml", "fort.json", "sandbox.fort.json", ".fort.json.bak", ".FORT.json"} {
+		writeTestFile(t, filepath.Join(dir, name), "", 0o600)
+	}
 
 	p, err := Discover(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	checkFile(t, p.Encrypted, filepath.Join(dir, "sops.json"), FileMissing)
-	checkFile(t, p.Compose, filepath.Join(dir, "compose.yaml"), FileMissing)
-
-	encrypted := filepath.Join(dir, "sandbox.sops.json")
+	encrypted := filepath.Join(dir, ".fort.json")
 	compose := filepath.Join(dir, "compose.yaml")
+	checkFile(t, p.Encrypted, encrypted, FileMissing)
+	checkFile(t, p.Compose, compose, FileMissing)
 	writeTestFile(t, encrypted, "", 0o600)
 	writeTestFile(t, compose, "", 0o600)
 	p, err = Discover(dir)
@@ -56,15 +57,6 @@ func TestDiscoverUsesOnlyProjectDirectory(t *testing.T) {
 	}
 	checkFile(t, p.Encrypted, encrypted, FileRegular)
 	checkFile(t, p.Compose, compose, FileRegular)
-
-	if err := os.Symlink("missing", filepath.Join(dir, "sops.json")); err != nil {
-		t.Fatal(err)
-	}
-	p, err = Discover(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	checkFile(t, p.Encrypted, "", FileAmbiguous)
 }
 
 func TestDiscoverUnusablePaths(t *testing.T) {
@@ -72,7 +64,7 @@ func TestDiscoverUnusablePaths(t *testing.T) {
 	regular := filepath.Join(dir, "regular")
 	writeTestFile(t, regular, "", 0o600)
 	writeTestFile(t, filepath.Join(dir, "compose.yml"), "", 0o600)
-	encrypted := filepath.Join(dir, "sops.json")
+	encrypted := filepath.Join(dir, ".fort.json")
 	if err := os.Symlink(regular, encrypted); err != nil {
 		t.Fatal(err)
 	}

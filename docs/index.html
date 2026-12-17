@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Fort Hamilton · Local terminal editor for application secrets</title>
-  <meta name="description" content="Download and verify Fort Hamilton for Linux amd64. Edit application secrets locally in your terminal and save them as age-encrypted SOPS JSON.">
+  <meta name="description" content="Download and verify Fort Hamilton for Linux amd64. Learn how to edit secrets offline and deploy an encrypted .fort.json with the native build.">
   <link rel="stylesheet" href="fort.css">
 </head>
 <body>
@@ -28,7 +28,7 @@
   <main>
     <div class="row intro">
       <p class="motto">Your secrets. <span>Your machine.</span></p>
-      <p>Fort is a local terminal editor for application secrets. Edit the same keys and values as in a <code>.env</code> file. Fort saves them as SOPS JSON encrypted with age.</p>
+      <p>Fort is a local terminal editor for application secrets. The native build encrypts values in <code>.fort.json</code> for one named key pair. You keep the private key.</p>
     </div>
 
     <section id="installation" class="row" aria-labelledby="install-title">
@@ -40,19 +40,20 @@
         </div>
       </div>
       <div>
+        <p class="note"><strong>Breaking change:</strong> The v0.4.0-rc.3 downloads below predate native encryption. For <code>.fort.json</code>, <a href="https://github.com/SppamLite/fort-hamilton#build-from-source">build from source</a> and <a href="https://github.com/SppamLite/fort-hamilton#upgrading-to-native-encryption">recreate your environment</a>. Renaming an old file won’t convert it.</p>
         <h3>Debian 13 / amd64 <span>(testing channel)</span></h3>
         <p><a href="https://github.com/SppamLite/fort-hamilton#debian-13-via-apt">Install with APT <svg aria-hidden="true"><use href="#external"/></svg></a> to receive release candidates from <a href="https://cloudsmith.com">Cloudsmith</a>. No account required.</p>
         <p class="note">If you use Debian’s <code>fort-validator</code>, choose the portable archive instead. Both packages install <code>/usr/bin/fort</code>.</p>
         <h3>Direct downloads for Linux / amd64 <span>(x86_64)</span></h3>
         <ul class="files" aria-label="Release downloads">
           <li><a href="https://github.com/SppamLite/fort-hamilton/releases/download/v0.4.0-rc.3/fort-hamilton_0.4.0.rc.3_amd64.deb">
-            <strong>Debian</strong><code>fort-hamilton_0.4.0.rc.3_amd64.deb</code><span>30.6 MB</span><svg aria-label="Download" role="img"><use href="#download"/></svg>
+            <strong>Debian</strong><code>fort-hamilton_0.4.0.rc.3_amd64.deb</code><span>amd64</span><svg aria-label="Download" role="img"><use href="#download"/></svg>
           </a></li>
           <li><a href="https://github.com/SppamLite/fort-hamilton/releases/download/v0.4.0-rc.3/fort-linux-amd64.tar.gz">
-            <strong>Portable</strong><code>fort-linux-amd64.tar.gz</code><span>30.6 MB</span><svg aria-label="Download" role="img"><use href="#download"/></svg>
+            <strong>Portable</strong><code>fort-linux-amd64.tar.gz</code><span>amd64</span><svg aria-label="Download" role="img"><use href="#download"/></svg>
           </a></li>
           <li><a href="https://github.com/SppamLite/fort-hamilton/releases/download/v0.4.0-rc.3/fort-hamilton-0.4.0.rc.3-1.x86_64.rpm">
-            <strong>Fedora</strong><code>fort-hamilton-0.4.0.rc.3-1.x86_64.rpm</code><span>31.1 MB</span><svg aria-label="Download" role="img"><use href="#download"/></svg>
+            <strong>Fedora</strong><code>fort-hamilton-0.4.0.rc.3-1.x86_64.rpm</code><span>x86_64</span><svg aria-label="Download" role="img"><use href="#download"/></svg>
           </a></li>
         </ul>
         <p class="note">Use the portable archive to install without root. Direct downloads don’t add a package repository.</p>
@@ -81,10 +82,12 @@ sudo apt install --no-remove "$deb"</code></pre>
     <section class="row" aria-labelledby="editor-title">
       <div class="rail">
         <h2 id="editor-title">Secrets editor</h2>
-        <p class="note">Run <code>fort</code> in your project directory. You don’t need Podman to edit secrets.</p>
+        <p class="note">With the native build, run <code>fort init</code> to name a key pair. Back up the private key separately. Run <code>fort</code> to edit offline without Podman.</p>
+        <p class="note">Transfer only <code>.fort.json</code> to your Compose project. Run <code>fort up</code> and unlock at the prompt.</p>
       </div>
       <figure>
         <a href="fort-editor.png"><img src="fort-editor.png" width="880" height="391" alt="Open full-size Fort editor screenshot: three example keys with hidden values, DB_PASSWORD selected, encrypted file saved."></a>
+        <figcaption class="note">Values stay hidden while you edit. Press Ctrl+S to save to <code>.fort.json</code>.</figcaption>
       </figure>
     </section>
 
@@ -93,7 +96,8 @@ sudo apt install --no-remove "$deb"</code></pre>
       <ul class="guides">
         <li><a href="https://github.com/SppamLite/fort-hamilton#the-tui">Terminal controls <svg aria-hidden="true"><use href="#external"/></svg></a></li>
         <li><a href="https://github.com/SppamLite/fort-hamilton#create-an-encrypted-file">Create an encrypted file <svg aria-hidden="true"><use href="#external"/></svg></a></li>
-        <li><a href="https://github.com/SppamLite/fort-hamilton#recovery-keys">Recovery keys <svg aria-hidden="true"><use href="#external"/></svg></a></li>
+        <li><a href="https://github.com/SppamLite/fort-hamilton#key-backup-and-recovery">Key backup and recovery <svg aria-hidden="true"><use href="#external"/></svg></a></li>
+        <li><a href="https://github.com/SppamLite/fort-hamilton#security">Security and rotation limits <svg aria-hidden="true"><use href="#external"/></svg></a></li>
         <li><a href="https://github.com/SppamLite/fort-hamilton#launch-with-fort-up">Launch services with Podman <svg aria-hidden="true"><use href="#external"/></svg></a></li>
       </ul>
     </section>

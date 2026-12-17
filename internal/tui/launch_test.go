@@ -5,105 +5,149 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
-	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"fort-hamilton.sppamlitte.us/internal/identity"
 	"fort-hamilton.sppamlitte.us/internal/project"
 	"fort-hamilton.sppamlitte.us/internal/secrets"
-	"fort-hamilton.sppamlitte.us/internal/secrets/sops"
 )
 
 func TestMenuLaunchReportsMissingPodmanBeforeUnlock(t *testing.T) {
-	m := fixture(t, project.FileRegular, nil)
+	m := fixture(t, project.FileRegular)
 	m.action = launchContainers
-	cmd := press(m, tea.KeyEnter, 0)
-	if cmd == nil || m.screen != launchBusy {
-		t.Fatal("Up must prepare a launch plan")
-	}
-	m.Update(cmd())
+	complete(t, m, press(m, tea.KeyEnter, 0))
 	if m.screen != launchResult || !m.warning || !strings.Contains(m.notice, "needs Podman") {
 		t.Fatalf("expected a prerequisite error before unlocking, got %q", m.notice)
 	}
 }
 
+type capture struct {
+	calls int
+	doc   secrets.Document
+	err   error
+}
+
+func (c *capture) run(_ context.Context, doc secrets.Document) (bool, error) {
+	c.calls++
+	c.doc = slices.Clone(doc)
+	return c.err == nil, c.err
+}
+
+func launchModel(t *testing.T, command Command) (*model, *identity.PrivateKey, *capture) {
+	t.Helper()
+	m, key := existing(t)
+	m.config.Command = command
+	m.action = launchContainers
+	c := &capture{}
+	m.prepareLaunch = func(selected project.Project) (launchPreview, error) {
+		if selected != m.config.Project {
+			return launchPreview{}, errors.New("unexpected project selection")
+		}
+		return launchPreview{name: "fort-test", secretCount: 1, run: c.run}, nil
+	}
+	if command == Up {
+		complete(t, m, m.Init())
+	} else {
+		complete(t, m, press(m, tea.KeyEnter, 0))
+	}
+	if m.screen != confirmLaunch {
+		t.Fatal("Up must show the review before asking for a key")
+	}
+	return m, key, c
+}
+
 func TestLaunchUnlocksOnceWithoutAnEditor(t *testing.T) {
-	for _, mode := range []string{"paste", "file"} {
-		t.Run(mode, func(t *testing.T) {
-			const value = "dummy value only for launch"
-			m, store := launchModel(t)
-			id, wrong := testIdentity(t), testIdentity(t)
-			if _, err := store.Create(m.config.Project.Encrypted.Path, secrets.Document{{Key: "APP_VALUE", Value: value}}, []string{id.Recipient()}); err != nil {
-				t.Fatal(err)
-			}
-			cmd := press(m, tea.KeyEnter, 0)
-			if m.screen != launchBusy || cmd == nil {
-				t.Fatal("selecting Up must prepare the launch plan")
-			}
-			m.Update(cmd())
-			if m.screen != confirmLaunch {
-				t.Fatal("Up must show the review before asking for a key")
-			}
-			view := ansi.Strip(m.View().Content)
-			for _, label := range []string{"fort-test", "Encrypted file", "Compose file", "Selected secrets: 1", "may access the host", "y Confirm"} {
+	for _, command := range []Command{Home, Up} {
+		for _, mode := range []string{"paste", "file"} {
+			m, key, c := launchModel(t, command)
+			view := rendered(t, m)
+			for _, label := range []string{"fort-test", "Environment", "Compose file", "Selected secrets: 1", "may access the host", "y Confirm"} {
 				if !strings.Contains(view, label) {
 					t.Fatalf("launch review is missing %q", label)
 				}
 			}
 			press(m, 'y', 0)
-			if m.screen != launchUnlock || m.launchPrompt.input.EchoMode != textinput.EchoPassword {
-				t.Fatal("launch must show the masked prompt after confirmation")
+			if m.screen != unlock || !strings.Contains(rendered(t, m), "Enter the private key for sandbox:") {
+				t.Fatal("launch must show the named prompt after confirmation")
 			}
-			m.Update(tea.PasteMsg{Content: wrong.ExportPrivate()})
-			m.Update(press(m, tea.KeyEnter, 0)())
-			if m.screen != launchUnlock || !m.warning || m.launchPrompt.input.Value() != "" {
-				t.Fatal("a wrong key should return to an empty unlock form")
-			}
-			marker := filepath.Join(m.config.Project.Dir, "launched")
-			if _, err := os.Stat(marker); !errors.Is(err, os.ErrNotExist) {
-				t.Fatal("a wrong key started the stack")
+			m.Update(tea.PasteMsg{Content: testKey(t).ExportPrivate()})
+			complete(t, m, press(m, tea.KeyEnter, 0))
+			if m.screen != unlock || !m.warning || len(m.private.data) != 0 || !strings.Contains(m.notice, "sandbox") || c.calls != 0 {
+				t.Fatal("wrong key did not return to an empty unlock form before deployment")
 			}
 			if mode == "file" {
-				keyPath := filepath.Join(t.TempDir(), "key.agekey")
-				if err := id.WriteRecovery(keyPath); err != nil {
+				path := filepath.Join(t.TempDir(), "changed-name.private")
+				if err := key.WritePrivate(path, "different-comment"); err != nil {
 					t.Fatal(err)
 				}
-				m.Update(tea.PasteMsg{Content: "@" + keyPath})
+				m.Update(tea.PasteMsg{Content: "@" + path})
 			} else {
-				m.Update(tea.PasteMsg{Content: id.ExportPrivate()})
+				m.Update(tea.PasteMsg{Content: "# dummy\r\n" + key.ExportPrivate() + "\r\n"})
 			}
-			cmd = press(m, tea.KeyEnter, 0)
-			if cmd == nil || m.screen != launchBusy || m.launchPrompt.input.Value() != "" || m.launchPrompt.result != "" || m.session != nil {
+			cmd := press(m, tea.KeyEnter, 0)
+			if m.screen != launchBusy || len(m.private.data) != 0 || m.session != nil {
 				t.Fatal("launch should clear the form and never create an editor session")
 			}
-			m.Update(cmd())
-			view = ansi.Strip(m.View().Content)
-			if m.screen != launchResult || m.warning || !strings.Contains(view, "Application health was not checked") || m.launchSelection.Dir != "" {
+			complete(t, m, cmd)
+			view = rendered(t, m) + m.result
+			if (command == Home && m.screen != launchResult) || m.warning || !strings.Contains(view, "Application health was not checked") || m.launchSelection.Dir != "" {
 				t.Fatal("expected a successful result distinct from application health")
 			}
-			if strings.Contains(view, value) || strings.Contains(view, id.ExportPrivate()) {
-				t.Fatal("launch result exposed sensitive data")
+			if strings.Contains(view, "dummy") || strings.Contains(view, key.ExportPrivate()[:20]) || c.calls != 1 || !slices.Equal(c.doc, testEnvironment()) {
+				t.Fatal("launch exposed or changed the environment, or did not hand it off exactly once")
 			}
-			if data, err := os.ReadFile(marker); err != nil || string(data) != "launched" {
-				t.Fatal("Compose did not start with the decrypted value")
+			if entries, err := os.ReadDir(m.config.Project.Dir); err != nil || len(entries) != 1 || entries[0].Name() != ".fort.json" {
+				t.Fatal("launch left unexpected files in the project")
+			}
+		}
+	}
+}
+
+func TestLaunchFailureAndCancellation(t *testing.T) {
+	for _, mode := range []string{"cancel", "corrupt", "deployment"} {
+		t.Run(mode, func(t *testing.T) {
+			m, key, c := launchModel(t, Up)
+			press(m, 'y', 0)
+			m.Update(tea.PasteMsg{Content: key.ExportPrivate()})
+			if mode == "corrupt" {
+				if err := os.WriteFile(m.config.Project.Encrypted.Path, []byte("{}"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			c.err = errors.New("deployment failed")
+			cmd := press(m, tea.KeyEnter, 0)
+			if mode == "cancel" {
+				press(m, tea.KeyEscape, 0)
+			}
+			complete(t, m, cmd)
+			if m.commandErr == nil || m.result != "" || m.screen == unlock {
+				t.Fatal("launch failure should not be success or a private key typo")
+			}
+			if mode == "deployment" {
+				if c.calls != 1 || !strings.Contains(m.commandErr.Error(), "deployment failed") {
+					t.Fatal("deployment error was lost")
+				}
+			} else if c.calls != 0 {
+				t.Fatal("launch called the deployment boundary before verification or after cancellation")
 			}
 		})
 	}
 }
 
 func TestLaunchReviewFitsOrRequiresResize(t *testing.T) {
-	m, _ := launchModel(t)
-	m.Update(m.reviewLaunch()())
+	m, _, _ := launchModel(t, Home)
 	m.launchSelection.Dir = "/tmp/fort"
-	m.launchSelection.Encrypted.Path = "/tmp/fort/project.sops.json"
+	m.launchSelection.Encrypted.Path = "/tmp/fort/.fort.json"
 	m.launchSelection.Compose.Path = "/tmp/fort/compose.yaml"
 	for _, size := range []tea.WindowSizeMsg{{Width: 80, Height: 24}, {Width: 32, Height: 15}} {
 		m.Update(size)
-		view := ansi.Strip(m.View().Content)
-		for _, part := range []string{"/tmp/fort/project.sops.json", "/tmp/fort/compose.yaml", "y Confirm"} {
+		view := rendered(t, m)
+		for _, part := range []string{"/tmp/fort/.fort.json", "/tmp/fort/compose.yaml", "y Confirm"} {
 			if !strings.Contains(view, part) {
 				t.Fatalf("launch review at %dx%d is missing %q", size.Width, size.Height, part)
 			}
@@ -121,61 +165,27 @@ func TestLaunchReviewFitsOrRequiresResize(t *testing.T) {
 	if cmd := press(m, 'y', 0); cmd != nil || m.screen != confirmLaunch {
 		t.Fatal("should not confirm a path that doesn't fit on the review screen")
 	}
-	if !strings.Contains(ansi.Strip(m.View().Content), "Enlarge the terminal") {
+	if !strings.Contains(rendered(t, m), "Enlarge the terminal") {
 		t.Fatal("launch review should explain how to show all paths")
 	}
 }
 
 func TestLaunchCancellationBeforeUnlock(t *testing.T) {
-	m, _ := launchModel(t)
-	cmd := press(m, tea.KeyEnter, 0)
-	press(m, tea.KeyEscape, 0)
-	m.Update(cmd())
-	if m.screen != launchResult || !strings.Contains(m.notice, "No services were started") || m.launchSelection.Dir != "" {
-		t.Fatal("canceling preparation must not open the unlock prompt")
-	}
-}
-
-func TestMenuLaunchCancelClearsUnlockAndPlan(t *testing.T) {
-	m, _ := launchModel(t)
-	m.Update(m.reviewLaunch()())
+	m, _, c := launchModel(t, Home)
 	press(m, 'y', 0)
-	m.Update(tea.PasteMsg{Content: "AGE-SECRET-KEY-test-input"})
-	if cmd := press(m, tea.KeyEscape, 0); cmd != nil || m.screen != confirmLaunch || m.launchPrompt.input.Value() != "" {
+	m.Update(tea.PasteMsg{Content: "dummy private input"})
+	press(m, tea.KeyEscape, 0)
+	if m.screen != confirmLaunch || len(m.private.data) != 0 {
 		t.Fatal("Escape must clear the unlock input and return to review")
 	}
 	press(m, tea.KeyEscape, 0)
 	if m.screen != home || m.launchPlan.run != nil {
 		t.Fatal("leaving the review must discard the launch plan")
 	}
-}
-
-func launchModel(t *testing.T) (*model, secrets.FileStore) {
-	t.Helper()
-	dir := t.TempDir()
-	p := project.Project{
-		Dir:       dir,
-		Podman:    filepath.Join(dir, "stub-podman"),
-		Encrypted: project.File{Path: filepath.Join(dir, "sops.json"), Status: project.FileRegular},
-		Compose:   project.File{Path: filepath.Join(dir, "compose.yaml"), Status: project.FileRegular},
+	cmd := press(m, tea.KeyEnter, 0)
+	press(m, tea.KeyEscape, 0)
+	complete(t, m, cmd)
+	if m.screen != launchResult || !strings.Contains(m.notice, "No services were started") || m.launchSelection.Dir != "" || c.calls != 0 {
+		t.Fatal("canceling preparation must not open the unlock prompt")
 	}
-	store := secrets.NewFileStore(sops.Codec{})
-	m := newModel(t.Context(), Config{Project: p}, store)
-	m.action = launchContainers
-	m.prepareLaunch = func(selected project.Project) (launchPreview, error) {
-		if selected != p {
-			return launchPreview{}, errors.New("unexpected project selection")
-		}
-		return launchPreview{name: "fort-test", secretCount: 1, run: func(ctx context.Context, doc secrets.Document) (bool, error) {
-			if err := ctx.Err(); err != nil {
-				return false, err
-			}
-			if len(doc) != 1 || doc[0].Key != "APP_VALUE" || doc[0].Value != "dummy value only for launch" {
-				return false, errors.New("unexpected decrypted document")
-			}
-			err := os.WriteFile(filepath.Join(selected.Dir, "launched"), []byte("launched"), 0o600)
-			return err == nil, err
-		}}, nil
-	}
-	return m, store
 }

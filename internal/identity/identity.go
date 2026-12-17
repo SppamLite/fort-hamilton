@@ -1,81 +1,122 @@
-// Package identity manages native age X25519 identities, with persistence only
-// through explicit recovery file operations.
+// Package identity manages Fort key pairs and explicit private key exports.
 package identity
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
-	"fmt"
 	"strings"
+	"unicode/utf8"
 
 	"filippo.io/age"
 )
 
-// Identity holds the private half of a native age key pair.
-// Its zero value is not a usable identity.
-type Identity struct {
-	key *age.X25519Identity
+// KeyInfo is public metadata. A document's key name is never a lookup path.
+type KeyInfo struct {
+	Name      string
+	PublicKey string
 }
 
-func Generate() (*Identity, error) {
-	key, err := age.GenerateX25519Identity()
+// PrivateKey holds a native hybrid key. Its zero value cannot unlock anything.
+type PrivateKey struct { //nolint:recvcheck // Redact both values and pointers, but only *PrivateKey implements age.Identity.
+	key *age.HybridIdentity
+}
+
+var _ age.Identity = (*PrivateKey)(nil)
+
+func Generate() (*PrivateKey, error) {
+	key, err := age.GenerateHybridIdentity()
 	if err != nil {
-		return nil, errors.New("could not generate an age identity")
+		return nil, errors.New("could not generate a key pair")
 	}
-	return &Identity{key: key}, nil
+	return &PrivateKey{key: key}, nil
 }
 
-// Parse accepts a single pasted native X25519 private identity.
-func Parse(pasted string) (*Identity, error) {
-	key, err := age.ParseX25519Identity(strings.TrimSpace(pasted))
+const maxPrivateSize = 64 << 10
+
+var errTooLarge = errors.New("private key input exceeds the 64 KiB limit")
+
+// Parse accepts a pasted key or a single-key file, including blank lines and
+// descriptive comments. Terminals can deliver line breaks as CR, LF or CRLF.
+func Parse(pasted string) (*PrivateKey, error) {
+	if len(pasted) > maxPrivateSize {
+		return nil, errTooLarge
+	}
+	if !utf8.ValidString(pasted) {
+		return nil, errors.New("invalid private key text")
+	}
+	var encoded string
+	for pasted != "" {
+		line := pasted
+		if end := strings.IndexAny(pasted, "\r\n"); end >= 0 {
+			line, pasted = pasted[:end], pasted[end+1:]
+		} else {
+			pasted = ""
+		}
+		line = strings.Trim(line, " \t")
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		if encoded != "" {
+			return nil, errors.New("enter exactly one private key")
+		}
+		encoded = line
+	}
+	if encoded == "" {
+		return nil, errors.New("a private key is required")
+	}
+	if strings.HasPrefix(encoded, "AGE-SECRET-KEY-1") || strings.HasPrefix(encoded, "AGE-PLUGIN-") {
+		return nil, errors.New("unsupported private key type")
+	}
+	key, err := age.ParseHybridIdentity(encoded)
 	if err != nil {
-		return nil, errors.New("expected a native age X25519 private identity")
+		return nil, errors.New("invalid private key; check that the entire key was pasted")
 	}
-	return &Identity{key: key}, nil
+	return &PrivateKey{key: key}, nil
 }
 
-func (i *Identity) Recipient() string {
-	if i == nil || i.key == nil {
+// PublicKey returns the canonical text encoding of the corresponding public key.
+func (k *PrivateKey) PublicKey() string {
+	if k == nil || k.key == nil {
 		return ""
 	}
-	return i.key.Recipient().String()
+	return k.key.Recipient().String()
 }
 
-// ParseRecipients validates and canonicalizes a non-empty set of native
-// public recipients. Errors never echo input, which may be a private key.
-func ParseRecipients(inputs []string) ([]string, error) {
-	if len(inputs) == 0 {
-		return nil, errors.New("at least one age recipient is required")
+// Fingerprint hashes the canonical public key text, without a trailing newline.
+// Callers must validate document keys first and compare full keys to unlock.
+func Fingerprint(publicKey string) string {
+	sum := sha256.Sum256([]byte(publicKey))
+	return hex.EncodeToString(sum[:])
+}
+
+// ExportPrivate returns the bare private key only for explicit export. Go
+// strings cannot be wiped, so avoid holding on to the result.
+func (k *PrivateKey) ExportPrivate() string {
+	if k == nil || k.key == nil {
+		return ""
 	}
-	seen := make(map[string]bool, len(inputs))
-	recipients := make([]string, 0, len(inputs))
-	for index, input := range inputs {
-		recipient, err := age.ParseX25519Recipient(strings.TrimSpace(input))
-		if err != nil {
-			return nil, fmt.Errorf("recipient %d: expected a native age X25519 public recipient", index+1)
-		}
-		canonical := recipient.String()
-		if seen[canonical] {
-			return nil, fmt.Errorf("recipient %d: duplicate age recipient", index+1)
-		}
-		seen[canonical] = true
-		recipients = append(recipients, canonical)
-	}
-	return recipients, nil
+	return k.key.String()
 }
 
-// ExportPrivate returns the recovery key. Call only for an explicit export.
-func (i *Identity) ExportPrivate() string {
-	return i.key.String()
-}
-
-// Unwrap implements age.Identity so the adapter can use the parsed identity
-// directly, without exporting it or changing process environment variables.
-func (i *Identity) Unwrap(stanzas []*age.Stanza) ([]byte, error) {
-	if i == nil || i.key == nil {
+// Unwrap implements age.Identity without exposing the underlying key.
+func (k *PrivateKey) Unwrap(stanzas []*age.Stanza) ([]byte, error) {
+	if k == nil || k.key == nil {
 		return nil, age.ErrIncorrectIdentity
 	}
-	return i.key.Unwrap(stanzas)
+	// Fort v1 never permits additional recipients, even if one matches.
+	if len(stanzas) != 1 || stanzas[0] == nil || stanzas[0].Type != "mlkem768x25519" {
+		return nil, age.ErrIncorrectIdentity
+	}
+	fileKey, err := k.key.Unwrap(stanzas)
+	if errors.Is(err, age.ErrIncorrectIdentity) {
+		return nil, age.ErrIncorrectIdentity
+	}
+	if err != nil {
+		return nil, errors.New("invalid encrypted key")
+	}
+	return fileKey, nil
 }
 
-func (*Identity) String() string     { return "[age identity redacted]" }
-func (i *Identity) GoString() string { return i.String() }
+func (PrivateKey) String() string     { return "[private key redacted]" }
+func (k PrivateKey) GoString() string { return k.String() }

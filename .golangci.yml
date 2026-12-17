@@ -31,21 +31,14 @@ linters:
   settings:
     depguard:
       rules:
-        sops-boundary:
-          files:
-            - "$all"
-            - "!**/internal/secrets/sops/**"
-          deny:
-            - pkg: github.com/getsops/sops/v3
-              desc: keep upstream SOPS imports inside internal/secrets/sops
         age-boundary:
           files:
             - "$all"
             - "!**/internal/identity/**"
-            - "!**/internal/secrets/sops/**"
+            - "!**/internal/secrets/**"
           deny:
             - pkg: filippo.io/age
-              desc: keep age imports inside the identity and SOPS packages
+              desc: keep age imports inside the identity and secrets packages
         subprocess-boundary:
           files:
             - "!$test"

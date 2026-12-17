@@ -14,7 +14,7 @@ make test-compose-argv
 
 This test runs `podman-compose` against a stub Podman executable and inspects the argv (command-line arguments) passed to that stub. It does not call real Podman, pull images, or run any container.
 
-In `podman-compose` 1.6.0, this test fails as expected because both environment forms leak dummy values into argv. A passing result tests only the recorded arguments, not container delivery. Fort does not use these Compose environment forms for SOPS values.
+In `podman-compose` 1.6.0, this test fails as expected because both environment forms leak dummy values into argv. A passing result tests only the recorded arguments, not container delivery. Fort does not use these Compose environment forms for values from `.fort.json`. It streams selected values to `podman secret create` on standard input and gives Compose only secret references.
 
 ## Run the container with dummy values
 

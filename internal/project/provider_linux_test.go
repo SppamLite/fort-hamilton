@@ -19,7 +19,7 @@ func TestProbeProviderUsesNeutralDirectoryAndFilteredEnvironment(t *testing.T) {
 	t.Setenv("HOME", home)
 	t.Setenv("PATH", bin+":relative:")
 	t.Setenv("XDG_RUNTIME_DIR", filepath.Join(home, "runtime"))
-	for _, key := range []string{"PROJECT_SECRET", "SOPS_AGE_KEY", "COMPOSE_FILE", "CONTAINER_HOST", "DOCKER_HOST", "PODMAN_COMPOSE_PROVIDER", "LD_PRELOAD", "TMPDIR"} {
+	for _, key := range []string{"PROJECT_SECRET", "PRIVATE_KEY", "COMPOSE_FILE", "CONTAINER_HOST", "DOCKER_HOST", "PODMAN_COMPOSE_PROVIDER", "LD_PRELOAD", "TMPDIR"} {
 		t.Setenv(key, dir)
 	}
 	podman := filepath.Join(bin, "podman")
@@ -38,7 +38,7 @@ esac
 test ! -e .env
 test "$PATH" = "$HOME/bin"
 test "$XDG_RUNTIME_DIR" = "$HOME/runtime"
-test -z "${PROJECT_SECRET+x}${SOPS_AGE_KEY+x}${COMPOSE_FILE+x}${CONTAINER_HOST+x}${DOCKER_HOST+x}${LD_PRELOAD+x}${TMPDIR+x}"
+test -z "${PROJECT_SECRET+x}${PRIVATE_KEY+x}${COMPOSE_FILE+x}${CONTAINER_HOST+x}${DOCKER_HOST+x}${LD_PRELOAD+x}${TMPDIR+x}"
 test "$PODMAN_COMPOSE_PROVIDER" = "$HOME/bin/podman-compose"
 exec "$PODMAN_COMPOSE_PROVIDER" "$2"
 `, 0o700)

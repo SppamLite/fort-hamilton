@@ -3,20 +3,17 @@ package tui
 import (
 	"errors"
 	"strconv"
-	"strings"
 
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 
 	"fort-hamilton.sppamlitte.us/internal/app"
 	"fort-hamilton.sppamlitte.us/internal/identity"
-	"fort-hamilton.sppamlitte.us/internal/project"
 	"fort-hamilton.sppamlitte.us/internal/secrets"
 )
 
 type openedMsg struct {
 	session *app.Editor
-	keyPath string
 	err     error
 }
 
@@ -58,7 +55,9 @@ func (m *model) resetForm() {
 
 func (m *model) updateInput(msg tea.Msg) tea.Cmd {
 	switch m.screen {
-	case unlock, unlockFile, identityInput, searchForm, newSecrets:
+	case keyName, keyPath:
+		return m.updateSetup(msg)
+	case searchForm:
 	case rowForm:
 		if m.valueFocus {
 			if paste, ok := msg.(tea.PasteMsg); ok {
@@ -76,10 +75,7 @@ func (m *model) updateInput(msg tea.Msg) tea.Cmd {
 	}
 	var cmd tea.Cmd
 	m.input, cmd = m.input.Update(msg)
-	if (m.screen == newSecrets || m.screen == unlockFile) && strings.Contains(m.input.Value(), "AGE-SECRET-KEY-") {
-		m.input.Reset()
-		m.setNotice("Enter a file path, not the contents of a private key.", true)
-	}
+
 	return cmd
 }
 
@@ -94,41 +90,17 @@ func insertEscaped(input *textinput.Model, text string) {
 func (m *model) inputKey(msg tea.KeyPressMsg) tea.Cmd {
 	switch msg.String() {
 	case "esc":
-		if m.screen == unlockFile {
-			return m.beginInput(unlock, "Paste a private age identity", true)
-		}
-		if m.screen == rowForm || m.screen == searchForm {
-			m.screen = editor
-		} else {
-			m.screen = home
-		}
+		m.screen = editor
 		m.resetForm()
 		m.setNotice("", false)
 	case "enter":
 		switch m.screen {
-		case unlock, unlockFile:
-			return m.open()
-		case newSecrets:
-			return m.startDraft()
-		case identityInput:
-			m.inspectIdentity()
 		case rowForm:
 			m.applyRow()
 		case searchForm:
 			m.query, m.selected = m.input.Value(), 0
 			m.screen = editor
 			m.resetForm()
-		}
-	case "ctrl+o":
-		switch m.screen {
-		case unlock:
-			path := m.recoveryPath
-			if path == "" {
-				path = m.defaultRecoveryPath()
-			}
-			return m.beginRecovery(unlockFile, path)
-		case unlockFile:
-			return m.beginInput(unlock, "Paste a private age identity", true)
 		}
 	case "tab", "shift+tab":
 		if m.screen == rowForm {
@@ -143,8 +115,6 @@ func (m *model) inputKey(msg tea.KeyPressMsg) tea.Cmd {
 		return m.updateInput(msg)
 	case "ctrl+r":
 		switch m.screen {
-		case unlock, identityInput:
-			toggleVisibility(&m.input)
 		case rowForm:
 			toggleVisibility(&m.value)
 			m.reveal = m.value.EchoMode == textinput.EchoNormal
@@ -163,74 +133,19 @@ func toggleVisibility(input *textinput.Model) {
 	}
 }
 
-func (m *model) parsePastedIdentity() *identity.Identity {
-	m.input.EchoMode = textinput.EchoPassword
-	id, err := identity.Parse(m.input.Value())
-	if err != nil {
-		m.setNotice("Use a native age X25519 key. Ctrl+R to check your paste.", true)
-		return nil
-	}
-	return id
-}
-
-func (m *model) open() tea.Cmd {
-	var id *identity.Identity
-	var keyPath string
-	if m.screen == unlockFile {
-		var err error
-		keyPath, err = m.keyFilePath()
-		if err != nil {
-			m.setNotice(err.Error(), true)
-			return nil
-		}
-	} else {
-		id = m.parsePastedIdentity()
-		if id == nil {
-			return nil
-		}
-	}
+func (m *model) open(key *identity.PrivateKey) tea.Cmd {
 	m.resetForm()
-	m.screen, m.busyLabel = busy, "Unlocking encrypted file…"
+	m.screen, m.busyLabel = busy, "Unlocking environment…"
 	m.setNotice("", false)
 	path, store, ctx := m.config.Project.Encrypted.Path, m.store, m.ctx
 	return func() tea.Msg {
-		key := id
-		if keyPath != "" {
-			var err error
-			key, err = identity.ReadRecovery(keyPath)
-			if err != nil {
-				return openedMsg{err: err, keyPath: keyPath}
-			}
-		}
 		session, err := app.OpenEditor(store, path, key)
 		if ctx.Err() != nil && session != nil {
 			_ = session.Close(true)
 			return nil
 		}
-		return openedMsg{session: session, keyPath: keyPath, err: err}
+		return openedMsg{session: session, err: err}
 	}
-}
-
-func (m *model) failedOpen(err error, keyPath string) tea.Cmd {
-	var cmd tea.Cmd
-	if keyPath == "" {
-		cmd = m.beginInput(unlock, "Paste a private age identity", true)
-	} else {
-		cmd = m.beginRecovery(unlockFile, keyPath)
-	}
-	m.setNotice(err.Error(), true)
-	return cmd
-}
-
-func (m *model) inspectIdentity() {
-	id := m.parsePastedIdentity()
-	if id == nil {
-		return
-	}
-	m.publicKey = id.Recipient()
-	m.screen = identityResult
-	m.resetForm()
-	m.setNotice("", false)
 }
 
 func (m *model) editorKey(key string) tea.Cmd {
@@ -322,7 +237,7 @@ func (m *model) save() tea.Cmd {
 	// The command owns the session while writing. Neither View nor Update will
 	// touch it until it is handed back in savedMsg.
 	session, ctx := m.session, m.ctx
-	m.session, m.screen, m.busyLabel = nil, busy, "Saving encrypted file…"
+	m.session, m.screen, m.busyLabel = nil, busy, "Saving .fort.json…"
 	m.reveal = false
 	m.setNotice("", false)
 	return func() tea.Msg {
@@ -342,13 +257,7 @@ func (m *model) finishSave(msg savedMsg) tea.Cmd {
 	} else if msg.err != nil {
 		m.setNotice(msg.err.Error(), true)
 	} else {
-		m.setNotice("Encrypted file saved.", false)
-	}
-	if msg.session.Locked() {
-		m.screen = home
-		// Do not briefly offer to create the same file while refreshing.
-		m.config.Project.Encrypted.Status = project.FileRegular
-		return m.refresh(false)
+		m.setNotice(".fort.json saved.", false)
 	}
 	m.session, m.screen = msg.session, editor
 	return nil

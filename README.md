@@ -4,15 +4,23 @@ Your secrets. Your machine.
 
 [Linux downloads and installation instructions](https://sppamlite.github.io/fort-hamilton/)
 
-Fort Hamilton (`fort`) is a local terminal editor for application secrets. It works with any application that reads configuration from environment variables or mounted secret files, in any language or framework. Fort stores the same key-value pairs that a `.env` file holds, but saves them as standard [SOPS](https://getsops.io/) JSON encrypted for [age](https://age-encryption.org/) recipients. You can open supported files with Fort or with the official SOPS CLI.
+Fort Hamilton (`fort`) is a local terminal editor for application secrets. Edit the same names and values you’d put in a `.env` file. Fort encrypts every value in `.fort.json` for one named key pair. Editing works offline in a single executable, without Podman or a key service.
 
-![The secrets editor in Fort with three example environment variables and hidden values](docs/fort-editor.png)
+On a trusted development machine, [create and edit the environment](#create-an-encrypted-file). Transfer only `.fort.json` to your server alongside `compose.yaml`. Run [`fort up`](#launch-with-fort-up) and unlock at the prompt. Services receive only the secrets they select, as mounted files or environment variables. Use Fort to inspect status and logs, and Podman or Cockpit to stop services.
 
-Current status: Fort edits SOPS secrets and manages age recovery keys. Launch services and read their logs from the terminal menu or the command line. Use Podman or Cockpit to stop services.
+## Upgrading to native encryption
+
+**Breaking change:** The native build reads only `.fort.json`. There is no automatic conversion or migration command. Renaming an older encrypted file won’t work.
+
+1. Preserve the original encrypted file, its keys, and a working way to read it. Verify access before replacing your old binary.
+2. On a trusted machine, run `fort init` with the native build. Re-enter the original variable names and values in `fort`, save, and reopen the document to verify it. [Back up the new private key](#key-backup-and-recovery) separately.
+3. Install the native build on the server. Put `.fort.json` beside the existing `compose.yaml` yourself. Keep the service bindings and application configuration unchanged. Verify the deployment before retiring the old setup.
 
 ## Installation
 
 Fort supports Linux on `amd64` (`x86_64`) only. Fort does not support ARM.
+
+For the workflow in this README, [build from source](#build-from-source) or choose a release that explicitly supports `.fort.json`. The `v0.4.0-rc.3` packages predate native encryption. Check `fort --help` for `fort rotate` before you start.
 
 ### Debian 13 via APT
 
@@ -50,7 +58,7 @@ sudo apt update --error-on=any
 apt policy fort-hamilton
 ```
 
-Confirm that the candidate comes from `dl.cloudsmith.io` under `trixie/main` and is the version you want (`0.4.0~rc.3` for this release).
+Confirm that the candidate comes from `dl.cloudsmith.io` under `trixie/main` and is the version you want.
 
 **4. Install Fort and check its version.**
 
@@ -104,7 +112,7 @@ Run `command -v fort` and `fort --version`. Make sure that you run the version y
 
 ### Build from source
 
-Use a Linux `amd64` machine with Go 1.27.4 or newer, Make, and Git. Fort includes age and SOPS. You do not need to install `age`, `sops`, or Podman to edit secrets.
+Use a Linux `amd64` machine with Go 1.27.4 or newer, Make, and Git. Fort includes its encryption libraries. You don’t need a separate encryption tool or Podman to edit secrets.
 
 Run these commands from the repository root to build Fort:
 
@@ -113,7 +121,7 @@ make build
 ./fort --help
 ```
 
-Do not use plain `go build`. Fort requires a [small patch to its pinned SOPS dependency](#the-sops-patch), and `make build` applies that patch.
+You can also build directly with `go build -o fort ./cmd/fort`.
 
 To install your local build into `$HOME/.local/bin`, run this command from the repository root:
 
@@ -123,11 +131,10 @@ install -Dm755 ./fort "$HOME/.local/bin/fort"
 
 ## Try the examples
 
-Four example directories show how Fort works:
+For an editor demo, start in an empty directory. Run `fort init` to generate your own disposable key pair and `.fort.json`, then run `fort` and [add a dummy value](#create-an-encrypted-file) such as `API_TOKEN` = `not-a-real-token`. Don’t use real credentials in examples.
 
-- [Secrets demo](examples/secrets/): Edit dummy SOPS data in Fort, or decrypt it with the official SOPS CLI. Do not use its public private key for real secrets.
 - [Podman Compose smoke fixture](examples/compose-smoke/): Test a Compose provider for argument leaks without starting containers.
-- [Secret API](examples/secret-api/): Build and start a small Go web service with a mounted SOPS token, test authentication, and rotate the token.
+- [Secret API](examples/secret-api/): Build and start a small Go web service with a mounted token, test authentication, and rotate the token.
 - [Podman runtime secrets smoke tests](examples/podman-secrets-smoke/): Test `fort up`, secret rotation, and cleanup with a pre-pulled BusyBox image and dummy values.
 
 ## One directory per project
@@ -138,13 +145,13 @@ Keep each project and environment in its own directory:
 projects/
 ├── bath-beach/
 │   ├── compose.yaml
-│   └── sandbox.sops.json
+│   └── .fort.json
 └── north-forest/
     ├── compose.yaml
-    └── production.sops.json
+    └── .fort.json
 ```
 
-Run `fort` or `fort up` from the project directory. Fort looks only in the current directory for `compose.yaml` and one `*.sops.json` or `sops.json` file. If more than one SOPS filename matches, Fort stops and does not pick between them. If your project uses an older filename such as `compose.yml`, rename it to `compose.yaml`.
+Run `fort` or `fort up` from the project directory. Fort looks only in the current directory for `.fort.json` and `compose.yaml`. If your project uses an older filename such as `compose.yml`, rename it to `compose.yaml`. Keep private keys outside the project.
 
 ## The TUI
 
@@ -152,22 +159,39 @@ Run `fort` in an interactive terminal to open the TUI (terminal user interface).
 
 The home screen offers these actions:
 
-- Create secrets: Appears when no encrypted file exists in the directory. Enter a path outside the project for the new private recovery key, add entries, and press `Ctrl+S` to save.
-- Edit secrets: Appears when an encrypted file exists in the directory. Paste the private age key, or press `Ctrl+O` to open a recovery key file. A key file from `age-keygen` works if it holds one native X25519 private key.
-- Manage identities: Paste a private age key to see its public age recipient. Fort does not save the pasted key.
-- Up: Review the launch plan and press `y` to approve it. At the prompt, paste your private age key or enter `@` followed by the path to a recovery file.
+- Create secrets: When `.fort.json` is missing, [name a key pair and create an empty document](#create-an-encrypted-file). Press `Enter` or `Esc` after setup to return home.
+- Edit secrets: [Unlock](#unlock-prompts) the existing `.fort.json` to add or change values.
+- Key details: Read the key name and fingerprint without unlocking. These are unverified hints. Run `fort key` for the full public key.
+- Up: [Review the launch plan](#launch-with-fort-up), press `y` to approve it, then unlock.
 - Logs: Choose a project container, including one that exited. Press `Enter` to read recent lines or `f` to follow new lines. Press `Ctrl+C` to stop following without closing the log view. Press `Esc` to go back. Fort does not need a private key to read logs.
 
-Pasted private keys and secret values start hidden. Press `Ctrl+R` to show or hide them. Press `Home` or `End` to jump to either end of a long key. Do not show keys or secret values while you share or record your terminal.
+### Unlock prompts
+
+Fort asks for the key by name, for example, `Enter the private key for bath-beach-sandbox:`. Paste one complete private key or the contents of its single-key file, including comments and line breaks.
+
+If the file is on the machine running Fort, you can enter `@` followed by its path instead, such as `@~/.config/fort/keys/bath-beach-sandbox.private`. `Ctrl+O` inserts `@` in an empty prompt. Fort never looks up a file from the key name.
+
+Follow the **Unlock** hint at the bottom of the screen:
+
+- `Enter` submits a bracketed paste (when the terminal sends the whole paste as one block).
+- `Ctrl+G` submits raw input, including a typed path or a paste sent as individual keystrokes. In this mode `Enter` inserts a newline so a multiline key isn’t submitted halfway through.
+- `Ctrl+U` clears the input. Retry if the key doesn’t match, or press `Esc` to cancel.
+
+Keys and paths stay masked. Fort never saves a pasted key. Never pass a private key as a command argument.
+
+### Editor controls
+
+`Ctrl+R` reveals only secret values in the editor, not private keys at unlock. Don’t reveal values while sharing or recording your terminal.
 
 | Editor action | Key |
 | --- | --- |
 | Move between rows | `↑` / `↓` |
 | Edit the selected row and its name | `Enter` |
 | Switch between variable name and value in the edit form | `Tab` |
+| Apply a row without saving the file | `Enter` in the form |
 | Add a row | `Ctrl+N` |
 | Find rows by variable name | `/` |
-| Remove the selected row | `d` |
+| Remove the selected row | `d`, then `y` |
 | Show or hide the selected value | `Ctrl+R` |
 | Save changes | `Ctrl+S` |
 | Go back | `Esc` |
@@ -186,23 +210,29 @@ The provider check tests `podman-compose`, not the state of your containers. To 
 
 ### Create an encrypted file
 
-You can create an empty encrypted file without opening the TUI. Run one of these commands inside your project directory:
+In an interactive terminal on a trusted machine, run `fort init` in your project directory:
 
-```sh
-# Generate a new age key pair and save the private recovery key.
-fort init --save-key "$HOME/my-project.agekey"
+1. **Key name:** Press `Enter` to accept the directory name if offered, or enter a name such as `bath-beach-sandbox`. Use 1–128 ASCII letters, digits, hyphens, underscores or periods, but not `.` or `..` alone.
+2. **Save private key to:** Press `Enter` for the suggested path or choose a new file outside the project. The suggested file is under `$XDG_CONFIG_HOME/fort/keys/`, normally `~/.config/fort/keys/bath-beach-sandbox.private` for this example.
+3. **Confirm key pair:** Review the name and full path. Press `y` to confirm, `n` to edit the path, or `Esc` to cancel. Fort generates a key pair, saves the private key, then creates an empty `.fort.json`. It won’t overwrite either file.
+4. [Back up the private key](#key-backup-and-recovery). Run `fort`, select **Edit secrets**, and [unlock](#unlock-prompts). Press `Ctrl+N`, enter `API_TOKEN`, press `Tab`, and enter `not-a-real-token`. Press `Enter` to apply the row, then `Ctrl+S` to save.
 
-# Or encrypt for an existing public age recipient instead.
-fort init --file staging.sops.json --recipient "$AGE_RECIPIENT"
-```
+### Inspect, rename, or rotate keys
 
-When you use `--recipient`, set `AGE_RECIPIENT` to an existing public age recipient. Repeat `--recipient` to authorize more than one recipient.
+Run these commands in the project directory. All except `fort key` require an interactive terminal and the current private key.
 
-Use `--file` to choose the encrypted filename. If you omit `--file`, Fort creates `sops.json` and stops if any SOPS file already exists in the current directory. End custom filenames with `.sops.json` so `fort` and `fort up` discover them. `fort init` never overwrites an existing encrypted file or recovery file.
+| Command | Effect |
+| --- | --- |
+| `fort key` | Prints the unverified key name, SHA-256 fingerprint, and full public key from `.fort.json`. |
+| `fort rename-key NAME` | Changes only the key name in the document. The key pair and private key file stay the same. |
+| `fort rotate` | Generates a fresh document master key and re-encrypts every value for the same key pair. |
+| `fort rotate --new-key` | Prompts for a new name and private key path. Confirm, then unlock with the **old** private key. Fort generates a new key pair and master key and re-encrypts every value. |
+
+After rotation, verify that you can reopen `.fort.json`, back up any new private key, and redeploy the updated document. Rotation does not change application passwords or tokens. See [rotation limits](#security).
 
 ### Launch with `fort up`
 
-In a trusted `compose.yaml` file, add `x-fort-sops: KEY_NAME` to each top-level secret that Fort manages. Opt a service into that secret by listing it under `secrets:` with an explicit target. Read the [Compose secrets guide](docs/compose-secrets.md) for a full example and lifecycle rules.
+Transfer only `.fort.json` to the server over a trusted channel. Put it beside your trusted `compose.yaml`; don’t copy the private key file with it. For compatibility, keep the literal `x-fort-sops` field in existing Compose files. Its value names a variable in `.fort.json`, such as `API_TOKEN`, not the key pair. Services opt in with an explicit secret target. See the [Compose secrets guide](docs/compose-secrets.md) for syntax, value limits, and cleanup.
 
 Run `fort up` from the project directory in an interactive terminal:
 
@@ -213,57 +243,59 @@ fort up
 
 Follow the prompts to start the stack:
 
-1. Review the discovered files and the generated project name.
-2. Type `y` and press `Enter` to approve the launch.
-3. At the unlock prompt, type `@/path/to/project.agekey` for a recovery file, or paste your private age key.
-4. Press `Enter` to unlock and start the services, or press `Esc` to cancel.
+1. Review the project name, both file paths, and the selected secret count. Press `y` to approve or `Esc` to cancel.
+2. At the [masked unlock prompt](#unlock-prompts), paste the requested private key. Follow the hint: `Enter` for bracketed paste or `Ctrl+G` for raw input.
+3. Fort checks the full public key, authenticates and decrypts the entire environment in memory, then stages only the selected secrets. Canceling at the prompt or failing verification leaves running containers untouched. Once Compose starts, cancellation or failure can leave a partially updated stack.
 
-Recovery paths that start with `@` appear in plain text as you type. Pasted keys stay hidden by default. Press `Ctrl+R` to show or hide the input. Fort never saves your unlock input. Shown text stays inside the temporary alternate terminal screen, but screen recording tools can still capture it.
-
-Services always start detached (running in the background), so `-d` is optional. Launch requires local rootless (non-root) Podman, `podman-compose` 1.6.0, and container images that already exist in your local Podman store. Launch can recreate containers and does not test application health. Podman stores runtime secrets in its own access-controlled, unencrypted store so containers can restart without your age key.
+Services always start detached (running in the background), so `-d` is optional. Launch requires local rootless (non-root) Podman, `podman-compose` 1.6.0, and container images that already exist in your local Podman store. Launch can recreate containers and does not test application health. Podman’s default secret store is access-controlled but unencrypted. Containers can restart without your private key.
 
 ### Read container status and logs
 
 Run `fort status` from the project directory to list container names and states. To read logs, run `fort logs` in an interactive terminal. Choose a container by number, or press `Enter` without a number to cancel. Fort shows the last 100 log lines. Run `fort logs --follow` to continue reading new lines. Press `Ctrl+C` to stop following them.
 
-Both commands include exited containers, so you can inspect a service that failed to start. They need `compose.yaml` at its launch path and the same local Podman account. They do not read the Compose contents or need a SOPS file, private key, or Compose provider. Logs can contain sensitive data that an application prints.
+Both commands include exited containers, so you can inspect a service that failed to start. They need `compose.yaml` at its launch path and the same local Podman account. They do not read the Compose contents or need `.fort.json`, a private key, or a Compose provider. Logs can contain sensitive data that an application prints.
 
 ## Deploy or update from Cockpit
 
 Use the same non-root Linux account for Fort and Podman. Podman keeps a separate set of images and containers for each user. Cockpit is optional. If you already have a terminal on the server, start at step 2.
 
 1. Sign in to Cockpit. Open Terminal under Tools.
-2. Change to the directory that contains `compose.yaml` and the project SOPS file.
-3. For a new deployment or service, define the service in `compose.yaml`. For an upgrade, change the `image:` tag. If a service needs a secret from the SOPS file, [declare it in Compose](docs/compose-secrets.md#opt-in-syntax). The SOPS file does not replace `.env`.
+2. Change to the directory that contains `compose.yaml` and `.fort.json`.
+3. For a new deployment or service, define the service in `compose.yaml`. For an upgrade, change the `image:` tag. If a service needs a secret from `.fort.json`, [declare it in Compose](docs/compose-secrets.md#opt-in-syntax). Fort does not supply values for `.env` interpolation.
 4. Run `podman pull IMAGE` for each new image from a registry. Replace `IMAGE` with its full reference from `compose.yaml`. Fort does not pull or build images during launch.
-5. Run `fort` from the project directory and choose Up. Approve the launch and unlock the SOPS file when prompted. You can also run [`fort up`](#launch-with-fort-up) directly.
+5. Run `fort` from the project directory and choose Up. Approve the launch and unlock `.fort.json` when prompted. You can also run [`fort up`](#launch-with-fort-up) directly.
 6. Choose Logs and pick the service container. You can also run [`fort logs`](#read-container-status-and-logs) or view logs from Podman containers in Cockpit.
 
 Keep `compose.yaml` at the same path to update the same project. Fort can recreate containers during an update. It does not take over containers you create separately in Cockpit. If the app has a health endpoint, test it after launch. A successful launch does not tell you whether the app is ready.
 
-## Compatibility and recovery
+## Security
 
-### Supported SOPS files
+**Version 1 needs independent security review before production use.** See the [encryption and recovery specification](docs/encryption.md) for the format, limits, and verification steps.
 
-Fort supports a flat JSON object whose keys are environment variable names and whose values are UTF-8 strings without NUL bytes. The file must use one or more native age X25519 recipients in the default key group. Fort preserves empty strings, whitespace, and multiline values.
+`.fort.json` holds a flat environment of UTF-8 strings without NUL bytes. An empty string is encrypted and distinct from a missing variable. Fort preserves whitespace and line breaks. [Selected Compose secrets](docs/compose-secrets.md#empty-values-and-size-limits) cannot be empty.
 
-Fort rejects nested data, non-string values, selective encryption, active non-age backends, explicit key groups or thresholds, and unknown policy fields. The default `_unencrypted` suffix rule is allowed only when no variable name ends with `_unencrypted`. Encrypted files must be regular files, not symlinks (files that point to another path), and at most 16 MiB.
+Fort uses [age](https://age-encryption.org/) hybrid keys (ML-KEM-768 + X25519) to wrap a random document master key for one public key. HKDF-SHA-256 derives separate keys for AES-256-GCM value encryption and HMAC-SHA-256 document authentication. A compatible age tool can read the private key and unwrap the decoded master key envelope. It cannot decrypt `.fort.json` as a whole: recovery also requires Fort’s format and authentication rules.
 
-### Encrypted saves
+### Encrypted saves and rotation limits
 
-Fort tests the SOPS MAC (message authentication code, a value that detects tampering) when it opens a file. Ordinary edits keep the existing recipient list.
+Ordinary saves keep the wrapped master key and unchanged ciphertexts. Fort encrypts added, changed, and renamed variables with fresh random nonces and updates the document authentication code. Renaming the key pair’s label does not re-encrypt values.
+
+**Rotate before 1 million value encryptions across all copies sharing a master key.** The hard ceiling is **2^32 messages per master key**. Each value encryption counts as one message, including empty values, repeated edits, and writes to branches or restored backups. Count encryptions, not saves or current rows. Copying an encrypted file does not reset the count. Fort cannot count work on other copies. If the history is uncertain, [rotate](#inspect-rename-or-rotate-keys) before further edits and replace stale working copies.
 
 During a save, Fort writes only ciphertext (encrypted data) to a `0600` temporary file in the same directory and flushes it to disk. It then replaces the destination file atomically (in one step, so readers never see a half-written file). Fort detects concurrent changes before replacing the file, but an external writer can still race the final rename. If syncing the directory fails after replacement, the new file is in place, but it is not guaranteed to survive a system crash.
 
-### Recovery keys
+### Key backup and recovery
 
-Fort never saves a pasted private key. Fort writes a new private key only when you approve a recovery file path, and it never overwrites an existing file. That recovery file is plaintext with mode `0600`. When reading a recovery file, Fort requires a regular file (not a symlink) of at most 64 KiB.
+- **Back up each private key separately.** The file is plaintext, created with mode `0600` in a directory outside the project. Fort creates missing directories with mode `0700`. Keep an encrypted offline backup and test it by unlocking a trusted copy of `.fort.json` on a trusted machine. Never commit the private key or bundle it with a deployment.
+- **To restore**, use the matching private key at the [unlock prompt](#unlock-prompts). For `@path`, restore a regular file outside the project, at most 64 KiB, with mode `0600` or `0400` and no symlinks in the path. Filenames and comments are descriptive. If all copies of the matching private key are lost, the public key cannot recover the environment.
+- **If setup or replacement is interrupted**, keep all private keys and inspect `.fort.json` with `fort key`. Verify by unlocking before discarding anything. If only the private key was saved during initialization, repeat `fort init` with a fresh destination. A new run generates a different pair.
+- **Keep old keys for old backups.** Rotation protects the rewritten document only. Historical files remain decryptable with their original private keys. If a key leaks, use `fort rotate --new-key` on a trusted machine, revoke and replace exposed application credentials at their source, update the values, and redeploy. Rotating only the master key won’t lock out someone who has the private key.
 
-Do not store recovery files inside the project directory, and do not pass private keys on the command line. Keep a separate backup of every recovery key. If you discard an unsaved draft in the editor, Fort does not delete the exported recovery file. If you lose every authorized private key, you cannot recover the secrets.
+### What encryption does not protect
 
-### What stays visible
-
-SOPS leaves variable names readable in the encrypted file. The SOPS MAC is not a signature over the whole file. It does not authenticate recipient labels or the presence of empty-string entries. Treat project files as trusted configuration, not as signed manifests.
+- **Metadata and history:** Variable names, the key name, and the public key are visible. Unchanged ciphertexts reveal which entries stayed the same. Treat the name and fingerprint as hints until unlock. The fingerprint is the lowercase hexadecimal SHA-256 digest of the canonical public key text without a trailing newline. Fort checks the full public key derived from your private key, not the fingerprint.
+- **Origin and freshness:** The authentication code is not a signature. Anyone with the public key can create a completely new valid document. An older valid file can also be replayed in full. Verify the source and revision of both project files separately before launching.
+- **Runtime exposure:** A compromised host, clipboard, or terminal can capture keys or plaintext during unlock. Go cannot guarantee that every copy is erased from memory. Podman, containers, and application logs can expose deployed values even after Fort exits.
 
 ## Development
 
@@ -279,24 +311,19 @@ If you need `golangci-lint`, run `make install-lint` to install the version that
 | `make apt-repo` | Builds an [unsigned local APT repository](docs/releases.md#test-a-local-apt-repository) in `dist/apt/` from an existing Fort `.deb` |
 | `make apt-check` | Tests installation and rejection of invalid APT downloads in disposable Debian containers |
 | `make apt-check-release VERSION=v0.4.0-rc.3` | [Reassembles a test APT repository](docs/releases.md#rehearse-an-apt-release) from signed metadata and a verified GitHub release |
-| `make lint` | Checks source and test files against `.golangci.yml` with the patched SOPS module |
+| `make lint` | Checks source and test files against `.golangci.yml` |
 | `make fmt` | Formats code with `gofumpt` and `goimports` |
-| `make test-interop` | Tests two-way compatibility with the official `sops` CLI on `PATH` and decrypts the committed demo |
+| `make build && python3 examples/podman-secrets-smoke/offline.py` | Exercises setup, editing, transfer and launch through pseudoterminals with a stub runtime (Python 3.11+) |
 | `make test-compose-argv` | Tests `podman-compose` with a stub Podman and fails if dummy values reach argv (command-line arguments) |
-| `make test-fort-up` | Runs the [Podman runtime smoke tests](examples/podman-secrets-smoke/). Requires rootless Podman, `podman-compose` 1.6.0, Python 3, `sops`, and pre-pulled BusyBox |
-| `make test-sops-patch` | Tests audit isolation and compatibility. Requires `bwrap` with mount and network namespace support |
+| `make test-fort-up` | Runs the [Podman runtime smoke tests](examples/podman-secrets-smoke/). Requires rootless Podman, `podman-compose` 1.6.0, Python 3, and pre-pulled BusyBox |
 | `make vuln` | Runs a vulnerability scan. Requires `govulncheck` on `PATH` |
-
-### The SOPS patch
-
-SOPS v3.13.3 reads `/etc/sops/audit.yaml` at startup and offers no way to skip it. The Make targets [patch a temporary copy of SOPS](patches/sops-v3.13.3-cli-audit.patch) so Fort does not read that file. The SOPS CLI still reads it. The patch does not change `go.mod`, the Go module cache, or files on your host.
-
-If `/etc/sops/audit.yaml` exists on your host, `make test`, `make test-interop`, and `make test-fort-up` stop before running tests. Run `make test-sops-patch` instead. This command tests SOPS with a test configuration and no network access.
 
 ## Project docs
 
 Read these documents for more detail on Compose secrets, releases, architecture, and roadmap plans:
 
+- [Encryption and recovery](docs/encryption.md): Version 1 format, limits, verification and test vectors.
+- [Local measurements](docs/encryption-measurements.md): Snapshot sizes, dependencies and benchmarks.
 - [Compose secrets guide](docs/compose-secrets.md): Opt-in syntax, runtime secret ownership, and cleanup.
 - [Open work](docs/roadmap.md): Tasks that are not yet implemented.
 - [Release process](docs/releases.md): How version tags build and publish downloads.
@@ -305,6 +332,4 @@ Read these documents for more detail on Compose secrets, releases, architecture,
 
 ## License
 
-Fort Hamilton's own code is licensed under the [MIT License](LICENSE). Third-party code retains its original licenses. The [modified SOPS files](#the-sops-patch) remain under the [Mozilla Public License 2.0](https://github.com/getsops/sops/blob/v3.13.3/LICENSE).
-
-[Release builds](docs/releases.md#licenses-and-source) from `v0.4.0-rc.3` include license notices and `MPL-SOURCES.zip` with the MPL-covered source used to build Fort. Native packages place the ZIP under `/usr/share/doc/fort-hamilton/`. If your system excludes documentation (as Debian slim does), use the ZIP in the matching portable archive.
+Fort Hamilton's own code is licensed under the [MIT License](LICENSE). Third-party code retains its original licenses. See [release licenses and notices](docs/releases.md#licenses-and-source).

@@ -1,10 +1,12 @@
 # Compose secrets: opt-in and lifecycle
 
-Fort does not inject decrypted secrets into Compose automatically. You opt in per secret in `compose.yaml` so only selected values reach the containers that need them.
+`fort up` looks for exactly `.fort.json` beside `compose.yaml` in the current directory. Keep your existing Compose bindings and variable names. Fort does not export the decrypted environment to Compose. Each service opts in to the secrets it needs.
 
 ## Opt-in syntax
 
-Add `x-fort-sops` to a top-level Compose secret to bind it to one key in the project SOPS file. Then reference that alias under a service `secrets` list to choose which container receives it and where it goes:
+The `x-fort-sops` field is the existing Compose selector, retained so you do not have to edit your Compose files. Its value names a variable in `.fort.json`, not the secret value itself. No external encryption tool is involved. See the [Secret API Compose example](../examples/secret-api/compose.yaml).
+
+For example, bind `signing-key` to `SIGNING_KEY` and `api-token` to `UPSTREAM_TOKEN`. Then reference the aliases under the service's `secrets` list to mount one as a file and expose the other as `API_TOKEN`:
 
 ```yaml
 services:
@@ -16,16 +18,15 @@ services:
       - source: api-token
         type: env                # podman-compose extension
         target: API_TOKEN
+
 secrets:
-  signing-key:
-    x-fort-sops: SIGNING_KEY
-  api-token:
-    x-fort-sops: UPSTREAM_TOKEN
+  signing-key: {x-fort-sops: SIGNING_KEY}
+  api-token: {x-fort-sops: UPSTREAM_TOKEN}
 ```
 
 Follow these rules when you declare Fort-managed secrets:
 
-- Put `x-fort-sops` as the only field inside its top-level secret block.
+- Put only the variable selector inside each Fort-managed top-level secret block.
 - Use long-form entries under service `secrets` with literal `source` and `target` values.
 - Use only `source`, `target`, and optional `type` in Fort-managed service entries.
 - Opt at least one service into a Fort-managed secret.
@@ -33,7 +34,11 @@ Follow these rules when you declare Fort-managed secrets:
 
 A mount target is a filename directly under `/run/secrets`, and `type: mount` is the default. An `env` target is an environment variable name and uses a `podman-compose` extension. Prefer mounted files whenever your application supports them.
 
-Fort ignores unused `x-fort-sops` declarations and unselected SOPS keys. If a selected SOPS key is missing, empty, or 512,000 bytes or larger, Fort stops the launch before staging any secrets. Standard `environment:`, `env_file:`, and `${...}` expressions never receive decrypted SOPS values from Fort. Explicit `env_file:` entries remain managed by Compose, not Fort.
+Fort validates the entire document but stages only variables referenced by a service. An unused declaration does not require a matching variable. Standard `environment:`, `env_file:`, and `${...}` expressions never receive decrypted values from Fort. Explicit `env_file:` entries remain managed by Compose.
+
+### Empty values and size limits
+
+`.fort.json` can store an empty string. It is different from a missing variable. An unselected empty string does not block launch. For both `mount` and `env`, each **selected** variable must exist and contain 1–511,999 UTF-8 bytes. Fort distinguishes missing, empty, and oversized selections. If any selection fails, Fort stops before staging the first secret or changing containers. It never substitutes a space or a newline for an empty value.
 
 ## Supported Compose subset
 
@@ -48,7 +53,7 @@ Fort makes sure that every service image already exists in your local rootless (
 
 Only launch trusted `compose.yaml` files. Services in a Compose file can still request host access such as bind mounts or published ports.
 
-The supported Compose provider is `podman-compose` 1.6.0, tested locally with Podman 6.2.1. Fort does not fall back to Docker Compose. Always launch through `fort up` rather than passing the `x-fort-sops` file directly to `podman-compose`.
+The supported Compose provider is `podman-compose` 1.6.0, tested locally with Podman 6.2.1. Fort does not fall back to Docker Compose. Always launch through `fort up` rather than passing a Compose file with Fort selectors directly to `podman-compose`.
 
 ## Launch
 
@@ -66,7 +71,9 @@ An explicit `container_name` changes the displayed container name, not the Fort 
 
 ### Generations and secret handoff
 
-Each launch creates new Podman secrets with the `io.fort-hamilton.scope` and `io.fort-hamilton.generation` labels. Fort does not overwrite an existing secret. Compose receives the secret references, not the values.
+Each launch creates new Podman secrets with the `io.fort-hamilton.scope` and `io.fort-hamilton.generation` labels. Fort does not overwrite an existing secret.
+
+Fort sends the exact bytes of each selected value to `podman secret create` on standard input. It does not trim whitespace, append a newline, expand dollar signs, or reinterpret quotes, equals signs, Unicode, or line breaks. The rewritten Compose YAML contains secret references, not values. Fort does not put the values in command arguments, the provider environment, or temporary files. Its temporary Podman wrapper contains only a command, not secret data.
 
 Fort resolves relative paths from the directory of the resolved `compose.yaml` file. It does not load `.env` implicitly.
 
@@ -74,7 +81,7 @@ Fort resolves relative paths from the directory of the resolved `compose.yaml` f
 
 Because each launch references new secret names, `podman-compose` recreates affected containers. This recreation can interrupt a running service. A zero exit status means `podman-compose` finished without error, not that your application is healthy.
 
-The default Podman secret store is access-controlled, not encrypted. Existing containers can restart without Fort or your age private key.
+The default Podman secret store is access-controlled, not encrypted. Existing containers can restart without Fort or your private key. A process with access to the container's files or environment can read the secrets delivered there. Applications can also expose them in logs.
 
 ## Cleanup and recovery
 

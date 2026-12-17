@@ -3,21 +3,53 @@ package tui
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"io"
+	"os"
+	"strconv"
 	"sync"
 
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 
 	"fort-hamilton.sppamlitte.us/internal/app"
+	"fort-hamilton.sppamlitte.us/internal/identity"
 	"fort-hamilton.sppamlitte.us/internal/project"
+	"fort-hamilton.sppamlitte.us/internal/secrets"
+)
+
+type Command uint8
+
+const (
+	Home Command = iota
+	Initialize
+	Up
+	Rotate
+	ReplaceKey
+	RenameKey
 )
 
 type Config struct {
 	Project project.Project
+	Command Command
+	NewName string
 }
 
-func Run(ctx context.Context, config Config, store app.Store, input io.Reader, output io.Writer) error {
+type Store interface {
+	app.Store
+	Rotate(secrets.Revision, *identity.PrivateKey, *identity.PrivateKey, string) error
+	Rename(secrets.Revision, *identity.PrivateKey, string) error
+}
+
+func Run(ctx context.Context, config Config, store Store, input io.Reader, output io.Writer) error {
+	// Bubble Tea sends raw terminal input to its trace file, before masking.
+	if os.Getenv("TEA_TRACE") != "" {
+		return errors.New("disable TEA_TRACE before opening a private session")
+	}
+	if debug, _ := strconv.ParseBool(os.Getenv("TEA_DEBUG")); debug {
+		return errors.New("disable TEA_DEBUG before opening a private session")
+	}
 	ctx, cancel := context.WithCancel(ctx)
 	m := newModel(ctx, config, store)
 	defer func() {
@@ -29,7 +61,20 @@ func Run(ctx context.Context, config Config, store app.Store, input io.Reader, o
 		m.clear()
 	}()
 	_, err := tea.NewProgram(m, tea.WithContext(ctx), tea.WithInput(input), tea.WithOutput(output)).Run()
-	return err
+	if err != nil {
+		return errors.New("terminal session interrupted")
+	}
+	if config.Command == Home {
+		return nil
+	}
+	if m.commandErr != nil {
+		return m.commandErr
+	}
+	if m.result == "" {
+		return errors.New("canceled")
+	}
+	_, _ = fmt.Fprintln(output, m.result)
+	return nil
 }
 
 type screen uint8
@@ -37,10 +82,11 @@ type screen uint8
 const (
 	home screen = iota
 	unlock
-	unlockFile
-	newSecrets
-	identityInput
-	identityResult
+	keyName
+	keyPath
+	confirmSetup
+	setupResult
+	keyDetails
 	editor
 	rowForm
 	searchForm
@@ -48,7 +94,6 @@ const (
 	confirmDiscard
 	busy
 	confirmLaunch
-	launchUnlock
 	launchBusy
 	launchResult
 	logsPick
@@ -59,33 +104,35 @@ type homeAction int
 
 const (
 	editSecrets homeAction = iota
-	manageIdentities
+	inspectKey
 	launchContainers
 	viewLogs
 )
 
-var actionTitles = [...]string{"Edit secrets", "Manage identities", "Up", "Logs"}
+var actionTitles = [...]string{"Edit secrets", "Key details", "Up", "Logs"}
 
 type model struct {
-	ctx          context.Context //nolint:containedctx // Bubble Tea commands inherit the lifetime of this terminal session.
-	config       Config
-	store        app.Store
-	screen       screen
-	width        int
-	height       int
-	action       homeAction
-	provider     project.ProviderStatus
-	probing      bool
-	notice       string
-	warning      bool
-	busyLabel    string
-	publicKey    string
-	recoveryPath string
+	ctx        context.Context //nolint:containedctx // Bubble Tea commands inherit the lifetime of this terminal session.
+	config     Config
+	store      Store
+	screen     screen
+	width      int
+	height     int
+	action     homeAction
+	provider   project.ProviderStatus
+	probing    bool
+	notice     string
+	warning    bool
+	busyLabel  string
+	keyInfo    identity.KeyInfo
+	private    privateInput
+	setup      keySetup
+	result     string
+	commandErr error
 
 	prepareLaunch   func(project.Project) (launchPreview, error)
 	launchSelection project.Project
 	launchPlan      launchPreview
-	launchPrompt    launchUnlockPrompt
 	launchStarted   bool
 	launchCancel    context.CancelFunc
 	logs            logsState
@@ -113,11 +160,43 @@ type providerMsg struct {
 	status project.ProviderStatus
 }
 
-func newModel(ctx context.Context, config Config, store app.Store) *model {
+func newModel(ctx context.Context, config Config, store Store) *model {
 	return &model{ctx: ctx, config: config, store: store, width: 80, height: 24, prepareLaunch: prepareProjectLaunch}
 }
 
-func (m *model) Init() tea.Cmd { return nil }
+func (m *model) Init() tea.Cmd {
+	//exhaustive:enforce
+	switch m.config.Command {
+	case Home:
+		return nil
+	case Initialize, ReplaceKey:
+		return m.beginSetup()
+	case Up:
+		m.action = launchContainers
+		return m.reviewLaunch()
+	case RenameKey:
+		if err := identity.ValidateName(m.config.NewName); err != nil {
+			return m.failAction(err)
+		}
+		return m.inspect(unlock)
+	case Rotate:
+		return m.inspect(unlock)
+	}
+	return tea.Quit
+}
+
+func (m *model) failAction(err error) tea.Cmd {
+	if m.config.Command != Home {
+		m.commandErr = err
+		return tea.Quit
+	}
+	if m.action == launchContainers {
+		return m.showLaunchResult(false, err.Error(), true)
+	}
+	m.screen = home
+	m.setNotice(err.Error(), true)
+	return nil
+}
 
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
@@ -146,11 +225,12 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.podman == m.config.Project.Podman {
 			m.provider = msg.status
 		}
-	case draftWithRecoveryMsg:
-		return m, m.finishDraft(msg)
+	case keyChangedMsg:
+		return m, m.finishChange(msg)
 	case openedMsg:
 		if msg.err != nil {
-			return m, m.failedOpen(msg.err, msg.keyPath)
+			m.retryUnlock(msg.err)
+			return m, nil
 		}
 		m.session = msg.session
 		m.screen, m.query, m.selected = editor, "", 0
@@ -165,8 +245,9 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.KeyPressMsg:
 		return m, m.key(msg)
 	default:
-		if m.screen == launchUnlock {
-			return m, m.updateLaunchUnlock(msg)
+		if paste, ok := msg.(tea.PasteMsg); ok && m.screen == unlock {
+			m.private.append(paste.Content, false)
+			return m, nil
 		}
 		return m, m.updateInput(msg)
 	}
@@ -178,8 +259,11 @@ func (m *model) key(key tea.KeyPressMsg) tea.Cmd {
 	if m.screen == logsPick || m.screen == logsView {
 		return m.logsKey(k)
 	}
-	if m.screen == launchUnlock {
-		return m.updateLaunchUnlock(key)
+	if m.screen == unlock {
+		if m.tooSmall() && (k == "enter" || k == "ctrl+g") {
+			return nil
+		}
+		return m.unlockKey(key)
 	}
 	if m.screen == launchBusy {
 		if k == "esc" || k == "ctrl+c" {
@@ -210,13 +294,15 @@ func (m *model) key(key tea.KeyPressMsg) tea.Cmd {
 		return m.editorKey(k)
 	case confirmDiscard, confirmRemove:
 		return m.confirmKey(k)
-	case identityResult:
+	case keyDetails, setupResult:
 		if k == "enter" || k == "esc" {
-			m.resetForm()
-			m.publicKey = ""
+			m.clear()
 			m.screen = home
+			m.setNotice("", false)
 		}
-	case unlock, unlockFile, newSecrets, identityInput, rowForm, searchForm:
+	case keyName, keyPath, confirmSetup:
+		return m.setupKey(key)
+	case rowForm, searchForm:
 		return m.inputKey(key)
 	case confirmLaunch:
 		return m.confirmLaunchKey(k)
@@ -225,7 +311,7 @@ func (m *model) key(key tea.KeyPressMsg) tea.Cmd {
 			m.screen = home
 			m.setNotice("", false)
 		}
-	case busy, launchBusy, launchUnlock, logsPick, logsView:
+	case busy, launchBusy, unlock, logsPick, logsView:
 		// Handled above.
 	}
 	return nil
@@ -255,16 +341,14 @@ func (m *model) homeKey(key string) tea.Cmd {
 			//exhaustive:enforce
 			switch m.config.Project.Encrypted.Status {
 			case project.FileRegular:
-				return m.beginInput(unlock, "Paste a private age identity", true)
+				return m.inspect(unlock)
 			case project.FileMissing:
-				return m.beginRecovery(newSecrets, m.defaultRecoveryPath())
+				return m.beginSetup()
 			case project.FileUnusable:
-				m.setNotice("Replace it with a regular SOPS file.", true)
-			case project.FileAmbiguous:
-				m.setNotice("Keep just one SOPS file here, then press r.", true)
+				m.setNotice("Use a regular .fort.json file.", true)
 			}
-		case manageIdentities:
-			return m.beginInput(identityInput, "Paste a private age identity", true)
+		case inspectKey:
+			return m.inspect(keyDetails)
 		case launchContainers:
 			return m.reviewLaunch()
 		case viewLogs:
@@ -295,7 +379,10 @@ func (m *model) clear() {
 	m.clearLaunch()
 	m.clearLogs()
 	m.resetForm()
-	m.publicKey = ""
+	m.private.reset()
+	m.keyInfo = identity.KeyInfo{}
+	m.setup = keySetup{}
+	m.result = ""
 	if m.session != nil {
 		_ = m.session.Close(true)
 		m.session = nil
