@@ -155,10 +155,11 @@ Run `fort` or `fort up` from the project directory. Fort looks only in the curre
 
 ## The TUI
 
-Run `fort` in an interactive terminal to open the TUI (terminal user interface). The editor works without `compose.yaml` or Podman.
+Run `fort` in an interactive terminal to open the TUI (terminal user interface). The editor works without `compose.yaml` or Podman. The [secrets demo](examples/secrets-demo/README.md) walks through opening a bundled document and importing a sample `.env.staging` file.
 
 The home screen offers these actions:
 
+- **Import:** If there’s no encrypted document and Fort finds a dotenv file, [encrypt its values in one step](#import-an-existing-dotenv-file).
 - **Create secrets:** If there’s no encrypted document, [name a key pair and open a new document](#create-an-encrypted-file).
 - **Edit secrets:** [Unlock](#unlock-prompts) the existing document to add or change values.
 - **Key details:** View the unverified key name, fingerprint, and full public key, or [rename, rotate, or replace the key](#inspect-rename-or-rotate-keys).
