@@ -4,7 +4,7 @@
 
 ## Cloudsmith testing repository
 
-[Cloudsmith](https://cloudsmith.com) provides free open-source hosting for `sppamlitte/fort-hamilton`. GitHub Pages serves the homepage and a small [APT bootstrap file](fort-hamilton-testing.sources), not packages or indexes. GitHub Releases remains the source of the original packages and proofs, including the portable recovery download. Publishing a tag does not promote it to Cloudsmith.
+[Cloudsmith](https://cloudsmith.com) provides free open-source hosting for `sppamlitte/fort-hamilton`. GitHub Pages serves the homepage and a small [APT bootstrap file](fort-hamilton-testing.sources), not packages or indexes. GitHub Releases remains the source of the original packages and proofs, including the portable archive. Publishing a tag does not promote it to Cloudsmith.
 
 The public **testing** channel serves Debian 13 `amd64` at `https://dl.cloudsmith.io/public/sppamlitte/fort-hamilton/deb/debian`. The suite is `trixie`, not `testing`, and the component is `main`. This repository accepts release candidates. Keep any future stable channel separate.
 
@@ -33,32 +33,13 @@ sudo install -Dm644 "$HOME/fort-hamilton.asc" /etc/apt/keyrings/fort-hamilton.as
 printf '%s\n' 'deb [arch=amd64 signed-by=/etc/apt/keyrings/fort-hamilton.asc] https://dl.cloudsmith.io/public/sppamlitte/fort-hamilton/deb/debian trixie main' | sudo tee /etc/apt/sources.list.d/fort-hamilton.list
 ```
 
-Continue at step 2 of the [Debian install](../README.md#debian-13-via-apt). If you already have the `.list` entry on a server, no change is needed to receive updates.
+Continue at step 2 of the [Debian install](../README.md#debian-13-via-apt). Use only one source entry for this repository.
 
 ## Current testing publication
 
-[GitHub release `v0.4.0-rc.4`](https://github.com/SppamLite/fort-hamilton/releases/tag/v0.4.0-rc.4) is the first native-encryption package in the feed. The public APT index offers `0.4.0~rc.4` only. The Cloudsmith download matches the approved GitHub `.deb` (SHA-256 `fcb992e9addee4267bab91d6541e1c1a59b4946d4a938c62b5a45deb8256f98f`). On Debian 13 `amd64`, both a clean install and an upgrade from an installed `rc.3` passed through the public feed.
-
-`rc.3` was removed from Cloudsmith. Its immutable GitHub release remains available for legacy recovery, not new installs. Updating the package does not convert old SOPS files; follow the [secrets migration](../README.md#upgrading-to-native-encryption) first.
+The initial release candidate, [`v0.4.0-rc.4`](https://github.com/SppamLite/fort-hamilton/releases/tag/v0.4.0-rc.4), is available as `0.4.0~rc.4`. The Cloudsmith `.deb` matches the immutable GitHub asset (SHA-256 `fcb992e9addee4267bab91d6541e1c1a59b4946d4a938c62b5a45deb8256f98f`). A clean install from the live feed passed on Debian 13 `amd64` using the Pages `.sources` file.
 
 **Still open:** Cloudsmith’s signed metadata does not include `Valid-Until`. Confirm its refresh cadence before setting a client-side maximum age. The fallback’s 90-day policy does not apply here. See the [roadmap](roadmap.md#package-distribution).
-
-## First testing publication
-
-On 2026-12-16, [GitHub release `v0.4.0-rc.3`](https://github.com/SppamLite/fort-hamilton/releases/tag/v0.4.0-rc.3) became the first Cloudsmith package. This is a historical record. Use the [promotion procedure](releases.md#promote-a-debian-package-to-cloudsmith) for subsequent releases.
-
-| Verified item | Value |
-| --- | --- |
-| Source commit | `873841fa549ea7b5ac07f148a0aebf90b0ccaace` |
-| Debian package | `fort-hamilton_0.4.0.rc.3_amd64.deb` |
-| Version and architecture | `0.4.0~rc.3`, `amd64` |
-| Package SHA-256 | `a496559244eb17e3a8a928acdab07f52f7039faf018331ae6c06632bd9619708` |
-| `/usr/bin/fort` SHA-256 | `5978bde861a8edae8f4077008ba23c7a54ea10432ab73e44b9b153831359e4fd` |
-
-- [x] Reviewed the license notices and MPL sources. Verified the immutable release, signed checksums and build provenance against the approved tag and commit.
-- [x] Obtained separate approval for the package and destination. Uploaded only the verified `.deb` through the web interface. The public download matched GitHub byte for byte.
-- [x] Verified both `InRelease` and `Release.gpg`, the signed hashes of `Packages` and `Packages.gz`, and the package hash in the index.
-- [x] Installed over public HTTPS in a clean Debian 13 `amd64` container with a repository-scoped key, no credentials and no SSH. APT selected `0.4.0~rc.3`. The executable matched the release and reported `fort (v0.4.0-rc.3)`.
 
 
 ## Self-hosted fallback only

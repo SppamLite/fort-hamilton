@@ -20,7 +20,7 @@ Before each release, review the [packaged licenses and notices](releases.md#lice
 
 ## Package distribution
 
-The [Cloudsmith testing channel](apt-distribution.md#current-testing-publication) now serves `v0.4.0-rc.4`. The live Pages bootstrap, clean install, and upgrade from `rc.3` all passed on Debian 13 `amd64`.
+The [Cloudsmith testing channel](apt-distribution.md#current-testing-publication) serves `v0.4.0-rc.4`. The live Pages bootstrap and clean APT install passed on Debian 13 `amd64`.
 
 - Confirm Cloudsmith’s metadata refresh schedule and decide how to detect stale indexes without `Valid-Until`. Verify that the open-source plan retains the required features after the trial before archiving the self-hosted signing rehearsals.
 - Evaluate Fedora 45 `x86_64` and verify the installed executable after Cloudsmith signs the RPM.

@@ -8,31 +8,22 @@ Fort Hamilton (`fort`) is a local terminal editor for application secrets. Edit 
 
 On a trusted development machine, [create and edit the environment](#create-an-encrypted-file). Transfer only the encrypted document to your server alongside `compose.yaml`. Run [`fort up`](#launch-with-fort-up) and unlock at the prompt. Services receive only the secrets they select, as mounted files or environment variables. Use Fort to inspect status and logs, and Podman or Cockpit to stop services.
 
-## Upgrading to native encryption
-
-**Breaking change:** The native build reads only Fort’s own encrypted format. There is no automatic conversion or migration command. Renaming an older encrypted file won’t work.
-
-1. Preserve the original encrypted file, its keys, and a working way to read it. Verify access before replacing your old binary.
-2. On a trusted machine, run `fort` with the native build and choose **Create secrets**. Re-enter the original variable names and values, save, and reopen the document to verify it. [Back up the new private key](#key-backup-and-recovery) separately.
-3. Install the native build on the server. Put the new `<name>.fort.json` beside the existing `compose.yaml` yourself. Keep the service bindings and application configuration unchanged. Verify the deployment before retiring the old setup.
 
 ## Installation
 
 Fort supports Linux on `amd64` (`x86_64`) only. Fort does not support ARM.
 
-[v0.4.0-rc.4](https://github.com/SppamLite/fort-hamilton/releases/tag/v0.4.0-rc.4) is the first release candidate with native `.fort.json` encryption. If you used an older SOPS release, [migrate your environment](#upgrading-to-native-encryption) before upgrading.
+Start with [v0.4.0-rc.4](https://github.com/SppamLite/fort-hamilton/releases/tag/v0.4.0-rc.4), the initial release candidate. Install with APT on Debian 13 or use a verified direct download.
 
 ### Debian 13 via APT
 
-[Cloudsmith](https://cloudsmith.com) provides free open-source hosting for Fort’s public **testing channel**. Use Debian 13 (`trixie`) on `amd64`. The older `0.4.0~rc.3` package has been removed from this feed. No Cloudsmith or GitHub account is required.
+[Cloudsmith](https://cloudsmith.com) provides free open-source hosting for Fort’s public **testing channel**. Use Debian 13 (`trixie`) on `amd64`. No Cloudsmith or GitHub account is required.
 
 If you use `fort-validator`, choose the [portable archive](#linux-release-download) instead. Both packages install `/usr/bin/fort`.
 
 You’ll need `sudo` and `ca-certificates`. Copy and paste one command at a time. **Stop if a command fails.**
 
-**1. Add the repository once.** If you already use Fort’s Cloudsmith `.list` entry, keep it and skip to step 2. Don’t add both entries.
-
-Download the `.sources` file from GitHub Pages as your normal user. Debian’s APT helper checks the SHA-256 of the entire file, including its embedded repository signing key:
+**1. Add the repository once.** Download the `.sources` file from GitHub Pages as your normal user. Debian’s APT helper checks the SHA-256 of the entire file, including its embedded repository signing key:
 
 ```sh
 /usr/lib/apt/apt-helper download-file https://sppamlite.github.io/fort-hamilton/fort-hamilton-testing.sources "$HOME/fort-hamilton-testing.sources" SHA256:12cd86bde43094a1ebd8f684c46c14c2210d45a12640dd022f2b9fccffeb41be
@@ -72,9 +63,9 @@ APT can now offer later testing releases during normal upgrades. For a one-time 
 
 ### Linux release download
 
-Choose an immutable release on [GitHub Releases](https://github.com/SppamLite/fort-hamilton/releases). Download one file into an empty directory. Use `fort-linux-amd64.tar.gz` for an installation without root. If the release includes native packages, choose the `.deb` for Debian or the `.rpm` for Fedora instead.
+Open the [immutable GitHub release](https://github.com/SppamLite/fort-hamilton/releases/tag/v0.4.0-rc.4) and download one file into an empty directory. Use `fort-linux-amd64.tar.gz` for an installation without root, the `.deb` for Debian, or the `.rpm` for Fedora.
 
-Both packages install `/usr/bin/fort`. If you use Debian's `fort-validator`, use the archive instead. The two packages conflict. Older releases such as `v0.3.0-rc.1` lack signed build records.
+Both packages install `/usr/bin/fort`. If you use Debian’s `fort-validator`, choose the archive instead because both Debian packages install the same path.
 
 Use a current [GitHub CLI](https://cli.github.com/) with `gh auth login`. In the download directory, run these commands in Bash. Enter the exact tag you chose. The commands verify the release and the build workflow before installation:
 
@@ -149,7 +140,7 @@ Keep each project and environment in its own directory:
     └── project-name-production.fort.json
 ```
 
-Run `fort` or `fort up` from the project directory. Fort looks only in the current directory for `compose.yaml` and a single encrypted document: `<name>.fort.json` or the legacy filename `.fort.json`. If more than one candidate exists, Fort stops rather than choosing one. If your Compose file is named `compose.yml`, rename it to `compose.yaml`. Keep private keys outside the project.
+Run `fort` or `fort up` from the project directory. Put `compose.yaml` and one `<name>.fort.json` in that directory. Fort stops if it finds more than one encrypted document. Keep private keys outside the project.
 
 ## The TUI
 
@@ -239,7 +230,7 @@ The supported invocations are `fort`, `fort up`, `fort --help`, and `fort --vers
 
 ### Launch with `fort up`
 
-Transfer only the encrypted document to the server over a trusted channel. Put it beside your trusted `compose.yaml`; don’t copy the private key file with it. For compatibility, keep the literal `x-fort-sops` field in existing Compose files. Its value names a variable in the encrypted document, such as `API_TOKEN`, not the key pair. Services opt in with an explicit secret target. See the [Compose secrets guide](docs/compose-secrets.md) for syntax, value limits, and cleanup.
+Transfer only the encrypted document to the server over a trusted channel. Put it beside your trusted `compose.yaml`; don’t copy the private key file with it. In `compose.yaml`, use `x-fort-sops` to select a variable from the encrypted document, such as `API_TOKEN`. Services opt in with an explicit secret target. See the [Compose secrets guide](docs/compose-secrets.md) for syntax, value limits, and cleanup.
 
 Run `fort up` from the project directory in an interactive terminal:
 
@@ -315,7 +306,7 @@ If you need `golangci-lint`, run `make install-lint` to install the version that
 | `make release-build` | Replaces `dist/` with [packages for a clean version tag](docs/releases.md#test-a-tagged-build-without-publishing) without publishing them |
 | `make apt-repo` | Builds an [unsigned local APT repository](docs/releases.md#test-a-local-apt-repository) in `dist/apt/` from an existing Fort `.deb` |
 | `make apt-check` | Tests installation and rejection of invalid APT downloads in disposable Debian containers |
-| `make apt-check-release VERSION=v0.4.0-rc.3` | [Reassembles a test APT repository](docs/releases.md#rehearse-an-apt-release) from signed metadata and a verified GitHub release |
+| `make apt-check-release VERSION=v0.4.0-rc.4` | [Reassembles a test APT repository](docs/releases.md#rehearse-an-apt-release) from signed metadata and a verified GitHub release |
 | `make lint` | Checks source and test files against `.golangci.yml` |
 | `make fmt` | Formats code with `gofumpt` and `goimports` |
 | `make build && python3 examples/podman-secrets-smoke/offline.py` | Exercises setup, editing, transfer and launch through pseudoterminals with a stub runtime (Python 3.11+) |
@@ -328,7 +319,7 @@ If you need `golangci-lint`, run `make install-lint` to install the version that
 Read these documents for more detail on Compose secrets, releases, architecture, and roadmap plans:
 
 - [Encryption and recovery](docs/encryption.md): Version 1 format, limits, verification and test vectors.
-- [Local measurements](docs/encryption-measurements.md): Snapshot sizes, dependencies and benchmarks.
+
 - [Compose secrets guide](docs/compose-secrets.md): Opt-in syntax, runtime secret ownership, and cleanup.
 - [Open work](docs/roadmap.md): Tasks that are not yet implemented.
 - [Release process](docs/releases.md): How version tags build and publish downloads.

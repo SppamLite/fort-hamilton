@@ -4,7 +4,7 @@ set -euo pipefail
 image=${1:?missing Debian image}
 tag=${VERSION:-}
 if [[ ! $tag =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?$ ]]; then
-    echo 'Set VERSION to a release tag such as v0.4.0-rc.2.' >&2
+    echo 'Set VERSION to a published tag such as v0.4.0-rc.4.' >&2
     exit 1
 fi
 channel=${CHANNEL-testing}

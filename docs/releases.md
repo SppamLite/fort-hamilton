@@ -32,7 +32,7 @@ Both native packages install `/usr/bin/fort`. On Debian, `fort-validator` owns t
 | Debian | `/usr/share/doc/fort-hamilton/copyright` combines both |
 | RPM | `LICENSE` and `THIRD-PARTY-NOTICES.txt` under `/usr/share/licenses/fort-hamilton/` |
 
-Retain the license and notices when redistributing Fort. The native encryption build has no MPL dependencies and needs no separate source archive. For older releases, retain any required source bundle with the matching artifacts. Releases through `v0.4.0-rc.2` lack the required bundle and must not be promoted.
+Retain the license and notices when redistributing Fort. The current release has no MPL dependencies and does not require a separate source archive.
 
 Before tagging, run `make release-snapshot` and `bash scripts/check-packages.sh`. Review `dist/licenses/THIRD-PARTY-NOTICES.txt` against dependency changes. Check for embedded code, nonstandard license names, additional source obligations and changes to the package license expression. File discovery is not a substitute for this review.
 
@@ -65,7 +65,7 @@ make apt-check
 To use a different package, pass its path to either target. For example:
 
 ```sh
-make apt-check APT_DEB=./fort-hamilton_0.4.0.rc.2_amd64.deb
+make apt-check APT_DEB=./fort-hamilton_0.4.0.rc.4_amd64.deb
 ```
 
 `make apt-repo` copies the package into `dist/apt/` and builds unsigned indexes for `trixie/main`. The metadata expires after seven days. Move an existing `dist/apt/` aside before running this target again. Do not publish the output or disable APT signature checks to install from it.
@@ -83,8 +83,8 @@ In addition to the [local APT test tools](#test-a-local-apt-repository), use `gp
 Choose a trusted local tag and confirm its commit before running the test. Use `vX.Y.Z` or `vX.Y.Z-rc.N`. Do not set `APT_DEB`.
 
 ```sh
-git rev-parse --verify 'refs/tags/v0.4.0-rc.3^{commit}'
-make apt-promote-check VERSION=v0.4.0-rc.3 CHANNEL=testing
+git rev-parse --verify 'refs/tags/v0.4.0-rc.4^{commit}'
+make apt-promote-check VERSION=v0.4.0-rc.4 CHANNEL=testing
 ```
 
 `CHANNEL` defaults to `testing`. Use `CHANNEL=stable` only for final releases. The test rejects release candidates for `stable` before any download. The GitHub prerelease flag must match the tag.
@@ -113,10 +113,10 @@ The deliberate substitution test changes the first byte of a separate package co
 
 This is a local review step for the self-hosted fallback, **not approval to sign or publish**. Cloudsmith generates its own indexes; skip this step for hosted packages. Use a trusted checkout and the [promotion tools](#rehearse-an-apt-release) under the normal development account, without a signing key. Review the immutable release and its source commit independently. Supply the full 40-character commit, not the annotated tag object ID. Do not automatically derive the expected value from the checkout.
 
-For example, after reviewing `v0.4.0-rc.3`:
+For example, after reviewing `v0.4.0-rc.4`:
 
 ```sh
-make apt-prepare VERSION=v0.4.0-rc.3 CHANNEL=testing APT_COMMIT=873841fa549ea7b5ac07f148a0aebf90b0ccaace
+make apt-prepare VERSION=v0.4.0-rc.4 CHANNEL=testing APT_COMMIT=02779e9c91da82faaf4401bcc58e36f1503335cb
 ```
 
 The target rejects another channel, a missing or mismatched commit, `APT_DEB`, and an existing `dist/apt-review` path. It checks the immutable release, release attestation, Cosign signature, exact checksum and build provenance as in the rehearsal. Rootless Podman builds the indexes. The [preparation script](../scripts/prepare-apt-metadata.sh) checks the 90-day metadata against the package and verified digest before exposing only these unsigned files under `dist/apt-review/dists/trixie/`:
@@ -150,7 +150,7 @@ The local rehearsal uses the same [homepage staging script](../scripts/stage-hom
 For the full delivery test, use `diff` and the [promotion tools and trusted tag](#rehearse-an-apt-release) above. Podman pulls the pinned BusyBox image if it is missing.
 
 ```sh
-make apt-pages-check VERSION=v0.4.0-rc.3 CHANNEL=testing
+make apt-pages-check VERSION=v0.4.0-rc.4 CHANNEL=testing
 ```
 
 This runs the promotion and offline APT checks plus an HTTP installation. The test stages the [public files](apt-distribution.md#local-pages-rehearsal) after removing the private key. A read-only BusyBox server and a fresh Debian 13 client share an isolated loopback network. The client has no mount of the repository. Neither container has external network access. The test publishes no host port.
@@ -196,14 +196,14 @@ Restrict creation, updates, and deletion of `v*` tags to trusted maintainers. Re
 
 ## Promote a Debian package to Cloudsmith
 
-This manual step publishes to the [public testing channel](apt-distribution.md#cloudsmith-testing-repository). It does not require a Pages deployment or a local signing key. See the [first verified publication](apt-distribution.md#first-testing-publication) for an example.
+This manual step publishes to the [public testing channel](apt-distribution.md#cloudsmith-testing-repository). It does not require a Pages deployment or a local signing key. See the [current testing publication](apt-distribution.md#current-testing-publication) for a verification record.
 
 1. Confirm the immutable release tag resolves to the approved source commit. Download the original `amd64` `.deb`, `SHA256SUMS`, `SHA256SUMS.sigstore.json` and `provenance.json` into an empty directory. Never promote a snapshot, a rebuilt package or a release missing [licenses, notices or required source](#licenses-and-source).
 2. Verify the [signed checksum](#verify-the-signed-checksum) and run `gh release verify-asset` for the package. Verify `provenance.json` with `gh attestation verify --bundle` against the GitHub-hosted release workflow, exact tag and approved source commit. Inspect the package name, version, architecture and contents. Stop on any mismatch.
 3. **Obtain separate upload approval** for the filename, version, architecture, SHA-256 and destination. In the authenticated [Cloudsmith repository](https://cloudsmith.io/~sppamlitte/repos/fort-hamilton/), compare **Public Keys** with the [recorded fingerprint](apt-distribution.md#cloudsmith-testing-repository).
 4. Choose **Upload → Debian**. Select only the verified `.deb`, distribution `debian/trixie`, component `main`. Leave the optional source and changes files empty and **Replace Packages w/ Same Version** unchecked. Wait for synchronization.
 5. Follow the [README installation steps](../README.md#debian-13-via-apt) on clean Debian 13 `amd64` over HTTPS without credentials or `fort-validator`. A successful `apt update` validates the signed indexes with the pinned key. Check `apt policy fort-hamilton`, then use `apt-get download fort-hamilton` and compare the downloaded `.deb` with the approved SHA-256 before installing. Check `/usr/bin/fort --version` after installation.
-6. When a previous package exists, test the upgrade on a separate Debian client that already has it installed. Check the candidate, installed version, and a representative launch. For the first native-encryption release, warn testing users before upload and test the [secrets migration](../README.md#upgrading-to-native-encryption) separately; upgrading the binary does not convert their files.
+6. For subsequent releases, test an APT upgrade on a separate Debian client. Check the candidate, installed version, and a representative launch.
 
 ## What the workflow builds and publishes
 

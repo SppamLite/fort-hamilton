@@ -1,10 +1,10 @@
 # Compose secrets: opt-in and lifecycle
 
-`fort up` looks for exactly one encrypted document (`<name>.fort.json` or legacy `.fort.json`) beside `compose.yaml` in the current directory. Keep your existing Compose bindings and variable names. Fort does not export the decrypted environment to Compose. Each service opts in to the secrets it needs.
+Put one encrypted `<name>.fort.json` beside `compose.yaml`, then run `fort up` from that directory. Fort does not export the decrypted environment to Compose. Each service opts in to the secrets it needs.
 
 ## Opt-in syntax
 
-The `x-fort-sops` field is the existing Compose selector, retained so you do not have to edit your Compose files. Its value names a variable in the encrypted document, not the secret value itself. No external encryption tool is involved. See the [Secret API Compose example](../examples/secret-api/compose.yaml).
+Use `x-fort-sops` in a top-level Compose secret to select a variable from the encrypted document. Its value is the variable name, not the secret itself. See the [Secret API Compose example](../examples/secret-api/compose.yaml).
 
 For example, bind `signing-key` to `SIGNING_KEY` and `api-token` to `UPSTREAM_TOKEN`. Then reference the aliases under the service's `secrets` list to mount one as a file and expose the other as `API_TOKEN`:
 
@@ -67,7 +67,7 @@ Fort calculates the project scope and `fort-...` Compose project name from the c
 
 Fort does not adopt a stack started outside its generated project name. A directory lock prevents two `fort up` runs from launching the same Compose directory at the same time.
 
-An explicit `container_name` changes the displayed container name, not the Fort project or secret scope. That container name must be unique in your local Podman store. See the [Secret API build and run guide](../examples/secret-api/#build-and-run) for migrating an existing named container.
+An explicit `container_name` changes the displayed container name, not the Fort project or secret scope. That container name must be unique in your local Podman store. Use a different `container_name` for each separate copy of a project.
 
 ### Generations and secret handoff
 

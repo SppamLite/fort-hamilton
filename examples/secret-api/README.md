@@ -15,7 +15,7 @@ From `examples/secret-api/`, run `../../fort` (or `fort` if installed). If you a
 1. Choose **Create secrets**, enter a key name such as `secret-api-demo`, and choose a private key path outside the checkout. Review the destinations and press `y`. Fort saves the private key and opens `secret-api-demo.fort.json` in the editor.
 2. Press `n`, type `API_TOKEN`, press `Tab`, and enter `not-a-real-token`. Press `Enter` to apply and `s` to save. Wait for the save confirmation, then press `Esc` and `q` to quit.
 
-Keep the private key separate from the project. The existing `x-fort-sops: API_TOKEN` selector in [`compose.yaml`](compose.yaml) works with the named document unchanged.
+Keep the private key separate from the project. The `x-fort-sops: API_TOKEN` selector in [`compose.yaml`](compose.yaml) binds the variable to the service’s mounted secret.
 
 ## Build and run
 
@@ -32,7 +32,7 @@ Check the paths at the masked prompt and unlock with the private key you created
 
 ### Container naming and host port
 
-The container name is `fort-secret-api`, and its parent pod name is `pod_<project>`, where `<project>` is the generated Fort project name. If you launched this example before it set `container_name`, find the old container ID with the project label in [Clean up](#clean-up). Then run `podman rename OLD_CONTAINER_ID fort-secret-api` once before running `fort up` again. You do not need to rebuild the image.
+The container name is `fort-secret-api`, and its parent pod name is `pod_<project>`, where `<project>` is the generated Fort project name.
 
 The service binds to `127.0.0.1:8080`. If port `8080` is busy, change the host port in [`compose.yaml`](compose.yaml) (for example, `127.0.0.1:8081:8080`) and update the `curl` URLs below. To run a second copy in the same Podman store, give it a unique `container_name` and host port.
 

@@ -49,18 +49,18 @@ The US Graphics brief puts installation first. The FH masthead leads to a short 
 Verification opens in place before the editor capture and guides.
 
 **Key Characteristics:**
-- Debian first, with sizes aligned.
+- Debian first, with architectures aligned.
 - One mono face and square edges.
 
 ## Colors
 **The Signal Rule.** Orange marks the candidate square, hovered underlines and pressed rows.
 
-Ink on paper. Muted notes and sizes, fine rule dividers, wash for hover and commands, peach for selection.
+Ink on paper. Muted notes and architecture labels, fine rule dividers, wash for hover and commands, peach for selection.
 
 ## Typography
 Local mono with tabular figures. Bold section type for motto and headings, bold body for packages, labels for metadata. Verification prose uses 0.9375rem.
 
-**The Filename Rule.** At 56rem and below, move filenames under the package, size and arrow.
+**The Filename Rule.** At 56rem and below, move filenames under the package, architecture and arrow.
 
 ## Layout
 Center 66rem including 2rem side padding. A 25% rail precedes a 3% gap. At 44rem and below, stack with a 1.1rem gap. Filenames drop to 0.8125rem here, status at 56rem.

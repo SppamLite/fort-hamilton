@@ -7,7 +7,7 @@ related_targets: ["docs/fort.css"]
 
 # Installation homepage
 
-Mode: Read. Help a Debian operator select, verify, and install the current RC. Use the original terminal capture, static links and native disclosures. No public APT endpoint.
+Mode: Read. Help a Debian operator install the current release candidate with APT or verify a direct download. Use the current release’s terminal capture, static links and native disclosures. Cloudsmith serves the public APT repository.
 
 ## Direction contract
 
@@ -15,7 +15,7 @@ THESIS: An installation sheet, not a marketing funnel. Show real downloads and w
 
 OWN-WORLD: Workshop daylight on pale stock, black FH ligature, typewriter measure, aligned file sizes, ink rules and one orange signal for a candidate build. No web fonts.
 
-STORY: Choose the Debian file, open verification instructions, install, then see the actual secrets editor and follow task links.
+STORY: Install with APT or verify a direct download, then see the secrets editor and follow links to create a document and launch services.
 
 FIRST VIEWPORT: A compact FH masthead and two links precede a short introduction. An installation rail aligns the named candidate with download rows. Debian goes first. A native disclosure brings its Bash commands into the same column.
 

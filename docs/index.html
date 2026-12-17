@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Fort Hamilton · Local terminal editor for application secrets</title>
-  <meta name="description" content="Download and verify Fort Hamilton for Linux amd64. Learn how to edit secrets offline and deploy an encrypted .fort.json with the native build.">
+  <meta name="description" content="Install Fort Hamilton on Linux amd64, edit your application secrets offline, and deploy an encrypted .fort.json with rootless Podman.">
   <link rel="stylesheet" href="fort.css">
 </head>
 <body>
@@ -28,7 +28,7 @@
   <main>
     <div class="row intro">
       <p class="motto">Your secrets. <span>Your machine.</span></p>
-      <p>Fort is a local terminal editor for application secrets. The native build encrypts values in <code>.fort.json</code> for one named key pair. You keep the private key.</p>
+      <p>Fort is a local terminal editor for application secrets. Edit values offline, save them in an encrypted <code>.fort.json</code> file, and unlock it when you launch your services. You keep the private key.</p>
     </div>
 
     <section id="installation" class="row" aria-labelledby="install-title">
@@ -40,9 +40,9 @@
         </div>
       </div>
       <div>
-        <p class="note"><strong>Breaking change:</strong> v0.4.0-rc.4 uses native <code>.fort.json</code> encryption. If you’re upgrading from SOPS, keep your old files and keys and <a href="https://github.com/SppamLite/fort-hamilton#upgrading-to-native-encryption">recreate your environment</a> before upgrading. Renaming a SOPS file won’t convert it.</p>
+
         <h3>Debian 13 / amd64 <span>(testing channel)</span></h3>
-        <p><a href="https://github.com/SppamLite/fort-hamilton#debian-13-via-apt">Install with APT <svg aria-hidden="true"><use href="#external"/></svg></a> to receive release candidates from <a href="https://cloudsmith.com">Cloudsmith</a>. No account required.</p>
+        <p><a href="https://github.com/SppamLite/fort-hamilton#debian-13-via-apt">Install with APT <svg aria-hidden="true"><use href="#external"/></svg></a> from the public testing channel hosted by <a href="https://cloudsmith.com">Cloudsmith</a>. No account required.</p>
         <p class="note">If you use Debian’s <code>fort-validator</code>, choose the portable archive instead. Both packages install <code>/usr/bin/fort</code>.</p>
         <h3>Direct downloads for Linux / amd64 <span>(x86_64)</span></h3>
         <ul class="files" aria-label="Release downloads">
@@ -82,12 +82,12 @@ sudo apt install --no-remove "$deb"</code></pre>
     <section class="row" aria-labelledby="editor-title">
       <div class="rail">
         <h2 id="editor-title">Secrets editor</h2>
-        <p class="note">With the native build, run <code>fort</code> and choose Create secrets. Name the key pair and edit secrets offline without Podman. Back up the private key separately.</p>
+        <p class="note">Run <code>fort</code> and choose <strong>Create secrets</strong>. Name the key pair and edit secrets offline without Podman. Back up the private key separately.</p>
         <p class="note">Transfer only the encrypted document (for example, <code>bath-beach-sandbox.fort.json</code>) to your Compose project. Run <code>fort up</code> and unlock at the prompt.</p>
       </div>
       <figure>
         <a href="fort-editor.png"><img src="fort-editor.png" width="880" height="391" alt="Open full-size Fort editor screenshot: three example keys with hidden values, DB_PASSWORD selected, encrypted file saved."></a>
-        <figcaption class="note">Values stay hidden while you edit. Press Ctrl+S to save to <code>.fort.json</code>.</figcaption>
+        <figcaption class="note">Values stay hidden by default. Press <kbd>s</kbd> to save your encrypted document.</figcaption>
       </figure>
     </section>
 
@@ -103,7 +103,7 @@ sudo apt install --no-remove "$deb"</code></pre>
     </section>
   </main>
   <footer>
-    <a href="https://github.com/SppamLite/fort-hamilton/releases">All releases</a>
+    <a href="https://github.com/SppamLite/fort-hamilton/releases/tag/v0.4.0-rc.4">Release notes</a>
     <a href="https://github.com/SppamLite/fort-hamilton/issues">Report an issue</a>
   </footer>
 </body>

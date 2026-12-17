@@ -1,6 +1,6 @@
 # Fort encryption and independent recovery — version 1
 
-**Review status:** new, application-specific composition of standard primitives. Obtain independent security review before production use. There is no signature, trusted revision counter, migration reader, or alternative key provider. The native build opens only Fort’s encrypted format (`<name>.fort.json` or legacy `.fort.json`). Recreate earlier environments manually on a trusted machine; keep the old encrypted files and their original keys separately until recovery and application delivery are verified.
+**Review status:** application-specific composition of standard primitives. Obtain independent security review before production use. Fort reads its own encrypted document format (`<name>.fort.json`). There is no document signature, trusted revision counter, or alternative key provider.
 
 For everyday use see [initialization, editing and deployment](../README.md#the-tui) and [Compose limits](compose-secrets.md). For implementation see [keys](../internal/identity), [wire format](../internal/secrets/format.go), [authentication](../internal/secrets/auth.go), [envelope](../internal/secrets/envelope.go), and [storage](../internal/secrets/store_linux.go).
 
