@@ -8,7 +8,15 @@ import (
 	"unicode/utf8"
 )
 
+const (
+	maxEntries     = 4096
+	maxValue       = 1 << 20
+	maxEnvironment = 8 << 20
+)
+
 var keyName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
+
+func validVariable(key string) bool { return len(key) <= 255 && keyName.MatchString(key) }
 
 type Entry struct {
 	Key   string
@@ -22,16 +30,21 @@ func (e Entry) GoString() string { return e.String() }
 type Document []Entry
 
 func (d Document) Validate() error {
+	if len(d) > maxEntries {
+		return fmt.Errorf("environment exceeds %d entries", maxEntries)
+	}
+	total := 0
 	seen := make(map[string]struct{}, len(d))
 	for index, entry := range d {
 		row := index + 1
+		total += len(entry.Key) + len(entry.Value)
 		switch {
-		case !keyName.MatchString(entry.Key):
-			return fmt.Errorf("row %d: key must match %s", row, keyName)
-		case entry.Key == "sops":
-			return fmt.Errorf("row %d: key is reserved for SOPS metadata", row)
-		case strings.HasSuffix(entry.Key, "_unencrypted"):
-			return fmt.Errorf("row %d: SOPS would leave this key unencrypted", row)
+		case !validVariable(entry.Key):
+			return fmt.Errorf("row %d: key must match %s and fit in 255 bytes", row, keyName)
+		case len(entry.Value) > maxValue:
+			return fmt.Errorf("row %d: value exceeds 1 MiB", row)
+		case total > maxEnvironment:
+			return fmt.Errorf("environment exceeds 8 MiB at row %d", row)
 		case strings.ContainsRune(entry.Value, '\x00'):
 			return fmt.Errorf("row %d: value contains a NUL byte", row)
 		case !utf8.ValidString(entry.Value):

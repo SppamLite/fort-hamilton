@@ -49,12 +49,10 @@ func PrepareLaunch(local Project) (*LaunchPlan, error) {
 	//exhaustive:enforce
 	switch local.Encrypted.Status {
 	case FileRegular:
-	case FileAmbiguous:
-		return nil, errors.New("multiple SOPS files found; leave exactly one *.sops.json or sops.json in the current directory")
 	case FileMissing:
-		return nil, errors.New("launch needs one *.sops.json or sops.json in the current directory")
+		return nil, errors.New("launch needs .fort.json in the current directory")
 	case FileUnusable:
-		return nil, errors.New("the SOPS file must be regular, not a directory or symlink")
+		return nil, errors.New(".fort.json must be a regular file, not a directory or symlink")
 	}
 	if !filepath.IsAbs(local.Podman) {
 		return nil, errors.New("launch needs Podman on an absolute PATH entry")
@@ -103,7 +101,7 @@ func readCompose(path string) ([]byte, error) {
 // Name is the Compose project name and the scope of Fort-managed secrets.
 func (p *LaunchPlan) Name() string { return p.scope }
 
-// SecretCount is the number of opted-in Compose aliases, not the number of SOPS keys.
+// SecretCount is the number of opted-in Compose aliases, not the number of variables in .fort.json.
 func (p *LaunchPlan) SecretCount() int { return len(p.config.bindings) }
 
 // Run stages only the selected entries and starts the stack. A cleanup error
@@ -196,9 +194,11 @@ func (p *LaunchPlan) selectValues(doc secrets.Document) ([]string, error) {
 		value, ok := byKey[b.key]
 		switch {
 		case !ok:
-			return nil, fmt.Errorf("the encrypted file is missing selected key %q", b.key)
-		case len(value) == 0 || len(value) >= secretLimit:
-			return nil, fmt.Errorf("selected key %q must contain 1–511,999 bytes for Podman", b.key)
+			return nil, fmt.Errorf(".fort.json is missing selected variable %q", b.key)
+		case value == "":
+			return nil, fmt.Errorf("selected variable %q is empty; Podman secrets require a nonempty value", b.key)
+		case len(value) >= secretLimit:
+			return nil, fmt.Errorf("selected variable %q exceeds the Podman secret limit of 511,999 bytes", b.key)
 		}
 		values[i] = value
 	}

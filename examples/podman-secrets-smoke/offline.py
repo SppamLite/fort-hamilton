@@ -1,0 +1,119 @@
+"""Exercise the built CLI through a PTY; never invoke a container runtime."""
+
+import errno
+import hashlib
+import json
+import os
+from pathlib import Path
+import pty
+import select
+import shutil
+import subprocess
+import tempfile
+import termios
+import time
+
+
+ROOT = Path(__file__).resolve().parents[2]
+VALUE = " dummy '雪' = $HOME \"two\"\nlast line ".encode()
+MASK = "••••".encode()
+
+
+def paste(data):
+    return b"\x1b[200~" + data + b"\x1b[201~"
+
+
+def session(directory, env, args, steps, status=0):
+    master, slave = pty.openpty()
+    termios.tcsetwinsize(slave, (32, 110))
+    proc = subprocess.Popen([ROOT / "fort", *args], cwd=directory, env=env,
+                            stdin=slave, stdout=slave, stderr=slave)
+    os.close(slave)
+    output = bytearray()
+    step = offset = 0
+    deadline = time.monotonic() + 12
+    try:
+        while time.monotonic() < deadline:
+            if not select.select([master], [], [], 0.1)[0]:
+                continue
+            try:
+                chunk = os.read(master, 65536)
+            except OSError as exc:
+                if exc.errno == errno.EIO:
+                    break
+                raise
+            if not chunk:
+                break
+            output.extend(chunk)
+            if step < len(steps) and steps[step][0] in output[offset:]:
+                os.write(master, steps[step][1])
+                offset = len(output)
+                step += 1
+        # Do not print captured terminal contents, even on failure.
+        assert b"AGE-SECRET-KEY-" not in output and b"dummy" not in output
+        assert step == len(steps), f"{args}: stopped at step {step}"
+        assert proc.wait(timeout=2) == status, f"{args}: unexpected exit status"
+        return output
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+            proc.wait()
+        os.close(master)
+
+
+def main(root):
+    dev, server, tools = root / "sandbox", root / "server", root / "bin"
+    for path in (dev, server, tools):
+        path.mkdir()
+    # A closed PATH prevents an accidental call to a real Podman installation.
+    env = dict(PATH=str(tools), TERM="xterm-256color", HOME=str(root))
+    session(dev, env, ["init"], [(b"Key name", b"\r"), (b"Save private key to", b"\r"),
+                                  (b"y Confirm", b"y")])
+    key = (root / ".config/fort/keys/sandbox.private").read_bytes()
+    prompt = b"Enter the private key for sandbox:"
+    session(dev, env, [], [(b"Edit secrets", b"\r"), (prompt, paste(key)), (MASK, b"\r"),
+                           (b"No secrets yet", b"\x0e"), (b"Add secret", b"API_TOKEN\t" + paste(VALUE)),
+                           (MASK, b"\r"), (b"Unsaved changes", b"\x13"), (b".fort.json saved", b"\x03")])
+    # Only the encrypted document is transferred. Simulate a different HOME.
+    env["HOME"] = str(server)
+    path = server / ".fort.json"
+    shutil.copyfile(dev / path.name, path)
+    shutil.copyfile(ROOT / "examples/secret-api/compose.yaml", server / "compose.yaml")
+    fake = tools / "podman"
+    fake.write_text('''#!/usr/bin/python3
+import hashlib, os, sys
+from pathlib import Path
+assert all('dummy' not in v and 'AGE-SECRET-KEY-' not in v for v in [*sys.argv, *os.environ.values()])
+root = Path(__file__).parent
+(root / 'called').touch()
+assert sys.argv[1] == '--remote=false'
+op = sys.argv[2:4]
+if op == ['compose', 'version']: print('podman-compose version 1.6.0')
+elif op == ['info', '--format']: print('true')
+elif op == ['secret', 'create']: (root / 'digest').write_text(hashlib.sha256(sys.stdin.buffer.read()).hexdigest())
+elif op == ['compose', '--podman-path']:
+    assert b'dummy' not in sys.stdin.buffer.read()
+    (root / 'started').touch()
+elif op not in (['image', 'exists'], ['secret', 'ls']): sys.exit(1)
+''')
+    fake.chmod(0o700)
+    (tools / "podman-compose").symlink_to(fake)
+    good = path.read_bytes()
+    bad = json.loads(good)
+    bad["mac"] = ("A" if bad["mac"][0] != "A" else "B") + bad["mac"][1:]
+    path.write_text(json.dumps(bad))
+    steps = [(b"y Confirm", b"y"), (prompt, paste(key)), (MASK, b"\r")]
+    assert b"authenticate" in session(server, env, ["up"], steps, status=1)
+    assert not (tools / "called").exists()
+    path.write_bytes(good)
+    assert b"started" in session(server, env, ["up"], steps)
+    assert (tools / "started").exists()
+    assert (tools / "digest").read_text() == hashlib.sha256(VALUE).hexdigest()
+    assert set(server.iterdir()) == {path, server / "compose.yaml"}
+    assert path.read_bytes() == good and b"AGE-SECRET-KEY-" not in good
+    print("PASS: named setup, editor, transfer, rejected MAC, exact secret stdin, no server key file")
+
+
+if __name__ == "__main__":
+    with tempfile.TemporaryDirectory() as tmp:
+        main(Path(tmp))

@@ -29,9 +29,9 @@ const launchYAML = `services:
   helper:
     image: localhost/app:1
 secrets:
-  file-token: {x-fort-sops: FILE_TOKEN}
-  env-token: {x-fort-sops: ENV_TOKEN}
-  unused: {x-fort-sops: NOT_IN_SOPS}
+  file-token: {` + secretSelector + `: FILE_TOKEN}
+  env-token: {` + secretSelector + `: ENV_TOKEN}
+  unused: {` + secretSelector + `: NOT_IN_DOCUMENT}
   preexisting: {external: true}
 `
 
@@ -39,7 +39,7 @@ func launchFixture(t *testing.T) *LaunchPlan {
 	t.Helper()
 	dir, podman := t.TempDir(), stubPodmanPath(t)
 	writeTestFile(t, podman, "#!/bin/sh\nexit 88\n", 0o700)
-	writeTestFile(t, filepath.Join(dir, "sandbox.sops.json"), "fixture", 0o600)
+	writeTestFile(t, filepath.Join(dir, ".fort.json"), "fixture", 0o600)
 	writeTestFile(t, filepath.Join(dir, "compose.yaml"), launchYAML, 0o600)
 	p, err := Discover(dir)
 	if err != nil {
@@ -59,7 +59,8 @@ set -eu
 for arg do
   case "$arg" in *private-sample*) exit 90;; esac
 done
-test -z "${SOPS_AGE_KEY+x}${AMBIENT_SECRET+x}${FILE_TOKEN+x}${ENV_TOKEN+x}${DOCKER_HOST+x}${CONTAINER_HOST+x}${COMPOSE_FILE+x}${LD_PRELOAD+x}"
+if /usr/bin/env | /bin/grep -Fq private-sample; then exit 90; fi
+test -z "${PRIVATE_KEY+x}${AMBIENT_SECRET+x}${FILE_TOKEN+x}${ENV_TOKEN+x}${DOCKER_HOST+x}${CONTAINER_HOST+x}${COMPOSE_FILE+x}${LD_PRELOAD+x}"
 test "$1" = --remote=false
 shift
 case "$*" in
@@ -72,16 +73,17 @@ esac
 
 func launchDoc() secrets.Document {
 	return secrets.Document{
-		{Key: "FILE_TOKEN", Value: " first=private-sample-file\n second line \n"},
-		{Key: "ENV_TOKEN", Value: "private-sample-env"},
+		{Key: "FILE_TOKEN", Value: " first=private-sample-file\r\n'雪' \"${HOME}\" \\ \n\n"},
+		{Key: "ENV_TOKEN", Value: "\tprivate-sample-env=α=β '$PATH' \"$$\"\nsecond line "},
 		{Key: "IGNORED", Value: "private-sample-unused"},
+		{Key: "EMPTY", Value: ""},
 	}
 }
 
 func TestLaunchScopeUsesCanonicalComposePath(t *testing.T) {
 	original := launchFixture(t)
 	aliasDir := t.TempDir()
-	writeTestFile(t, filepath.Join(aliasDir, "sops.json"), "fixture", 0o600)
+	writeTestFile(t, filepath.Join(aliasDir, ".fort.json"), "fixture", 0o600)
 	if err := os.Symlink(filepath.Join(original.dir, "compose.yaml"), filepath.Join(aliasDir, "compose.yaml")); err != nil {
 		t.Fatal(err)
 	}
@@ -134,13 +136,14 @@ esac
 }
 
 func TestLaunchStreamsOnlySelectedSecretsAndPrunesOwnedOldIDs(t *testing.T) {
-	for _, name := range []string{"SOPS_AGE_KEY", "AMBIENT_SECRET", "DOCKER_HOST", "CONTAINER_HOST", "COMPOSE_FILE", "LD_PRELOAD", "PODMAN_COMPOSE_PROVIDER"} {
+	for _, name := range []string{"PRIVATE_KEY", "AMBIENT_SECRET", "DOCKER_HOST", "CONTAINER_HOST", "COMPOSE_FILE", "LD_PRELOAD", "PODMAN_COMPOSE_PROVIDER"} {
 		t.Setenv(name, "not forwarded")
 	}
 	plan := launchFixture(t)
 	doc := launchDoc()
-	writeTestFile(t, filepath.Join(plan.dir, "expected-file"), doc[0].Value, 0o600)
-	writeTestFile(t, filepath.Join(plan.dir, "expected-env"), doc[1].Value, 0o600)
+	if plan.SecretCount() != 2 {
+		t.Fatal("expected only the two referenced secrets")
+	}
 	const unusedGen = "aaaaaaaaaaaaaaaaaaaaaaaaaa"
 	const stoppedGen = "bbbbbbbbbbbbbbbbbbbbbbbbbb"
 	const unusedID = "1111111111111111111111111"
@@ -150,10 +153,11 @@ func TestLaunchStreamsOnlySelectedSecretsAndPrunesOwnedOldIDs(t *testing.T) {
 case "$1:$2" in
   secret:create)
     test "$3 $4 $5 $6" = '--label %s=%s --label %s=%s'
-    test "$#" -eq 8 && test "$8" = -
+    test "$#" -eq 8
+    test "$8" = -
     case "$7" in
-      %s) /bin/cmp -s - expected-file; echo file >> staged;;
-      %s) /bin/cmp -s - expected-env; echo env >> staged;;
+      %s) /bin/cat > staged-file; echo file >> staged;;
+      %s) /bin/cat > staged-env; echo env >> staged;;
       *) exit 91;;
     esac;;
   compose:--podman-path)
@@ -193,6 +197,9 @@ esac
 	if got := readLaunchTest(t, plan, "staged"); got != "file\nenv\n" {
 		t.Fatal("wrong staged secrets")
 	}
+	if readLaunchTest(t, plan, "staged-file") != doc[0].Value || readLaunchTest(t, plan, "staged-env") != doc[1].Value {
+		t.Fatal("secret create stdin did not match the selected values byte for byte")
+	}
 	if got := readLaunchTest(t, plan, "removed"); got != unusedID+"\n" {
 		t.Fatalf("removed unexpected IDs: %q", got)
 	}
@@ -200,7 +207,7 @@ esac
 		t.Fatalf("temporary delegate was not removed: %v", err)
 	}
 	got := readLaunchTest(t, plan, "received")
-	for _, unwanted := range []string{"private-sample", "x-fort-sops", "NOT_IN_SOPS", "always"} {
+	for _, unwanted := range []string{"private-sample", secretSelector, "NOT_IN_DOCUMENT", "always"} {
 		if strings.Contains(got, unwanted) {
 			t.Fatalf("rewritten Compose contains %q", unwanted)
 		}
@@ -213,18 +220,48 @@ esac
 }
 
 func TestLaunchRejectsBadSelectionBeforePodman(t *testing.T) {
-	for _, entry := range []secrets.Entry{
-		{Key: "OTHER", Value: "not used"},
-		{Key: "FILE_TOKEN", Value: ""},
-		{Key: "FILE_TOKEN", Value: strings.Repeat("x", secretLimit)},
+	for _, tc := range []struct {
+		name  string
+		entry secrets.Entry
+		want  string
+	}{
+		{"missing", secrets.Entry{Key: "OTHER", Value: "unused"}, `missing selected variable "ENV_TOKEN"`},
+		{"empty", secrets.Entry{Key: "ENV_TOKEN"}, `"ENV_TOKEN" is empty`},
+		{"too many bytes", secrets.Entry{Key: "ENV_TOKEN", Value: strings.Repeat("é", secretLimit/2)}, "511,999 bytes"},
+		{"duplicate", secrets.Entry{Key: "FILE_TOKEN", Value: "private-sample-duplicate"}, "not valid for launch"},
+		{"NUL", secrets.Entry{Key: "ENV_TOKEN", Value: "private-sample-\x00"}, "not valid for launch"},
 	} {
-		plan := launchFixture(t)
-		writeTestFile(t, plan.podman, "#!/bin/sh\nprintf ran > launched\n", 0o700)
-		if launched, err := plan.Run(t.Context(), secrets.Document{entry, {Key: "ENV_TOKEN", Value: "dummy"}}); launched || err == nil || !strings.Contains(err.Error(), "FILE_TOKEN") {
-			t.Fatalf("invalid selection was not reported: %v", err)
-		}
-		assertNoLaunchFile(t, plan, "launched")
+		t.Run(tc.name, func(t *testing.T) {
+			plan := launchFixture(t)
+			// Record even the version probe, which runs outside the project directory.
+			writeTestFile(t, plan.podman, "#!/bin/sh\n: > \"$0.called\"\nexit 99\n", 0o700)
+			doc := launchDoc()
+			doc[1] = tc.entry // The first selection is valid but must never be staged.
+			launched, err := plan.Run(t.Context(), doc)
+			if launched || err == nil || !strings.Contains(err.Error(), tc.want) || strings.Contains(err.Error(), "private-sample") {
+				t.Errorf("expected a safe launch failure containing %q", tc.want)
+			}
+			if _, err := os.Stat(plan.podman + ".called"); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("invalid selection reached Podman: %v", err)
+			}
+		})
 	}
+}
+
+func TestLaunchDiscardsSecretCreateDiagnostics(t *testing.T) {
+	plan := launchFixture(t)
+	writeLauncher(t, plan, `
+case "$1:$2" in
+  secret:create) /bin/cat >&2; exit 1;;
+  secret:ls) exit 0;;
+  *) : > unexpected; exit 93;;
+esac
+`)
+	launched, err := plan.Run(t.Context(), launchDoc())
+	if launched || err == nil || !strings.Contains(err.Error(), "could not stage") || strings.Contains(err.Error(), "private-sample") {
+		t.Fatal("expected a staging error without subprocess diagnostics")
+	}
+	assertNoLaunchFile(t, plan, "unexpected")
 }
 
 func TestLaunchHandlesStagingCancellation(t *testing.T) {
@@ -305,9 +342,23 @@ esac
 	})
 }
 
+func TestComposeSecretAPISelection(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("..", "..", "examples", "secret-api", "compose.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := rewriteCompose(data, "fort-sample-", "gen")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cfg.bindings) != 1 || cfg.bindings[0].key != "API_TOKEN" {
+		t.Fatal("expected the existing Compose example to select only API_TOKEN")
+	}
+}
+
 func TestComposeOptInValidation(t *testing.T) {
 	for _, tc := range []struct{ old, replacement, want string }{
-		{"x-fort-sops: FILE_TOKEN", "x-fort-sops: FILE_TOKEN, external: true", "only x-fort-sops"},
+		{secretSelector + ": FILE_TOKEN", secretSelector + ": FILE_TOKEN, external: true", "only a variable selector"},
 		{"target: app-token", "target: ${APP_TOKEN}", "literal filename"},
 		{"target: APP_TOKEN", "target: APP_TOKEN,other=value", "env variable"},
 		{"image: localhost/app:1", "image: ${IMAGE}", "literal pre-pulled image"},

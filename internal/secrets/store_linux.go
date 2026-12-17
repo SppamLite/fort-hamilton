@@ -14,25 +14,13 @@ import (
 	"fort-hamilton.sppamlitte.us/internal/identity"
 )
 
-const (
-	maxCiphertextSize = 16 << 20
-	tempPrefix        = ".fort-tmp-"
-)
+const tempPrefix = ".fort-tmp-"
 
 var (
 	ErrConflict   = errors.New("encrypted file changed; reopen it before saving")
 	ErrBusy       = errors.New("another save is in progress in the project directory; retry")
 	ErrNotRegular = errors.New("encrypted path must be a regular file, not a symlink")
-	ErrTooLarge   = errors.New("encrypted file exceeds the 16 MiB limit")
 )
-
-// Codec authenticates and encrypts documents in memory. Only its encrypted
-// output is passed to the filesystem layer.
-type Codec interface {
-	Encrypt(Document, []string) ([]byte, error)
-	Decrypt([]byte, *identity.Identity) (Document, error)
-	Reencrypt([]byte, Document, *identity.Identity) ([]byte, error)
-}
 
 // Revision identifies the file and ciphertext observed by Create, Open, or
 // Save. It contains no plaintext or private key. The zero value cannot be saved.
@@ -51,19 +39,38 @@ func (e *DurabilityError) Error() string {
 }
 func (e *DurabilityError) Unwrap() error { return e.Err }
 
-type FileStore struct{ codec Codec }
+type FileStore struct{}
 
-func NewFileStore(codec Codec) FileStore { return FileStore{codec: codec} }
+// Inspect returns validated but unauthenticated hints for the unlock prompt.
+func (FileStore) Inspect(path string) (identity.KeyInfo, error) {
+	t, err := openTarget(path)
+	if err != nil {
+		return identity.KeyInfo{}, err
+	}
+	defer t.close()
+	data, _, err := t.read()
+	if err != nil {
+		return identity.KeyInfo{}, err
+	}
+	e, err := parse(data)
+	if err != nil {
+		return identity.KeyInfo{}, err
+	}
+	return identity.KeyInfo{Name: e.Encryption.Name, PublicKey: e.Encryption.PublicKey}, nil
+}
 
 // Create installs a new file without overwriting any existing directory entry.
-func (s FileStore) Create(path string, doc Document, recipients []string) (Revision, error) {
+func (FileStore) Create(path string, doc Document, name string, key *identity.PrivateKey) (Revision, error) {
 	t, err := openTarget(path)
 	if err != nil {
 		return Revision{}, err
 	}
 	defer t.close()
-	data, err := s.codec.Encrypt(doc, recipients)
+	data, err := sealNew(doc, name, key)
 	if err != nil {
+		return Revision{}, err
+	}
+	if err := verify(data, key, name, doc); err != nil {
 		return Revision{}, err
 	}
 	if err := t.lock(); err != nil {
@@ -73,7 +80,7 @@ func (s FileStore) Create(path string, doc Document, recipients []string) (Revis
 }
 
 // Open returns an authenticated document and its opaque change token.
-func (s FileStore) Open(path string, id *identity.Identity) (Document, Revision, error) {
+func (FileStore) Open(path string, key *identity.PrivateKey) (Document, Revision, error) {
 	t, err := openTarget(path)
 	if err != nil {
 		return nil, Revision{}, err
@@ -83,15 +90,48 @@ func (s FileStore) Open(path string, id *identity.Identity) (Document, Revision,
 	if err != nil {
 		return nil, Revision{}, err
 	}
-	doc, err := s.codec.Decrypt(data, id)
+	o, err := unlock(data, key)
 	if err != nil {
 		return nil, Revision{}, err
 	}
+	doc := o.rows
+	o.rows = nil
+	o.clear()
 	return doc, rev, nil
 }
 
 // Save replaces the file only if it still matches the opened revision.
-func (s FileStore) Save(before Revision, doc Document, id *identity.Identity) (Revision, error) {
+func (FileStore) Save(before Revision, doc Document, key *identity.PrivateKey) (Revision, error) {
+	return replace(before, key, func(o *opened) ([]byte, error) {
+		return o.updated(doc, o.file.Encryption.Name, key)
+	})
+}
+
+func (FileStore) Rename(before Revision, key *identity.PrivateKey, name string) error {
+	_, err := replace(before, key, func(o *opened) ([]byte, error) { return o.updated(o.rows, name, key) })
+	return err
+}
+
+func (FileStore) Rotate(before Revision, oldKey, newKey *identity.PrivateKey, name string) error {
+	_, err := replace(before, oldKey, func(o *opened) ([]byte, error) {
+		data, err := sealNew(o.rows, name, newKey)
+		if err != nil {
+			return nil, err
+		}
+		return data, verify(data, newKey, name, o.rows)
+	})
+	return err
+}
+
+func (o *opened) updated(rows Document, name string, key *identity.PrivateKey) ([]byte, error) {
+	data, err := o.seal(rows, name)
+	if err != nil || data == nil {
+		return nil, err
+	}
+	return data, verify(data, key, name, rows)
+}
+
+func replace(before Revision, key *identity.PrivateKey, update func(*opened) ([]byte, error)) (Revision, error) {
 	if before.info == nil {
 		return Revision{}, errors.New("an opened revision is required to save")
 	}
@@ -110,9 +150,17 @@ func (s FileStore) Save(before Revision, doc Document, id *identity.Identity) (R
 	if err != nil {
 		return Revision{}, err
 	}
-	data, err := s.codec.Reencrypt(current, doc, id)
+	o, err := unlock(current, key)
 	if err != nil {
 		return Revision{}, err
+	}
+	defer o.clear()
+	data, err := update(o)
+	if err != nil {
+		return Revision{}, err
+	}
+	if data == nil {
+		return before, nil
 	}
 	return t.install(data, &before)
 }
@@ -128,6 +176,9 @@ func openTarget(path string) (target, error) {
 	if path == "" {
 		return target{}, errors.New("an encrypted file path is required")
 	}
+	if filepath.Clean(path) != path {
+		return target{}, errors.New("use a clean encrypted file path without redundant components")
+	}
 	abs, err := filepath.Abs(path)
 	if err != nil {
 		return target{}, err
@@ -136,7 +187,7 @@ func openTarget(path string) (target, error) {
 	if name == "" {
 		return target{}, ErrNotRegular
 	}
-	fd, err := unix.Open(dir, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
+	fd, err := identity.OpenDirectory(dir)
 	if err != nil {
 		return target{}, fmt.Errorf("open encrypted file directory: %w", err)
 	}
@@ -268,6 +319,9 @@ func writeTemp(file *os.File, data []byte) (_ os.FileInfo, err error) {
 	// removed the owner's own read or write access.
 	if err := file.Chmod(0o600); err != nil {
 		return nil, err
+	}
+	if info, err := file.Stat(); err != nil || info.Mode() != 0o600 {
+		return nil, errors.New("could not verify encrypted file permissions")
 	}
 	if _, err := file.Write(data); err != nil {
 		return nil, err

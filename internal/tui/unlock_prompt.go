@@ -1,133 +1,173 @@
 package tui
 
 import (
-	"context"
-	"io"
+	"errors"
 	"strings"
+	"unicode/utf8"
 
-	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 
 	"fort-hamilton.sppamlitte.us/internal/identity"
 )
 
-// PromptLaunchUnlock reads one unlock input in the alternate screen so an
-// explicitly revealed key does not become part of the normal scrollback.
-func PromptLaunchUnlock(ctx context.Context, in io.Reader, out io.Writer) (string, bool) {
-	m := newLaunchUnlockPrompt(80)
-	defer func() { m.input.Reset() }()
-	if _, err := tea.NewProgram(m, tea.WithContext(ctx), tea.WithInput(in), tea.WithOutput(out), tea.WithoutSignalHandler()).Run(); err != nil || ctx.Err() != nil {
-		return "", false
-	}
-	return m.result, m.result != ""
+// A single-line textinput normalizes newlines and retains immutable copies.
+// Keep the original lines in one bounded buffer and render only a mask.
+const maxUnlockBytes = 64 << 10
+
+type privateInput struct {
+	data          []byte
+	raw, overflow bool
 }
 
-// ReadLaunchIdentity handles input from the command and menu launch prompts.
-func ReadLaunchIdentity(input string) (*identity.Identity, error) {
+func (p *privateInput) reset() {
+	clear(p.data)
+	*p = privateInput{}
+}
+
+func (p *privateInput) append(s string, raw bool) {
+	p.raw = p.raw || raw
+	if p.overflow || len(s) > maxUnlockBytes-len(p.data) {
+		clear(p.data)
+		p.data, p.overflow = nil, true
+		return
+	}
+	if p.data == nil {
+		p.data = make([]byte, 0, maxUnlockBytes)
+	}
+	p.data = append(p.data, s...)
+}
+
+func (p *privateInput) read(dir string) (*identity.PrivateKey, error) {
+	defer p.reset()
+	if p.overflow {
+		return nil, errors.New("private key input is too long")
+	}
+	input := string(p.data)
 	if path, ok := strings.CutPrefix(input, "@"); ok {
-		return identity.ReadRecovery(path)
+		path = strings.TrimRight(path, "\r\n")
+		if strings.ContainsAny(path, "\r\n") || strings.Contains(path, "AGE-SECRET-KEY-") {
+			return nil, errors.New("use @ followed by a private key file path")
+		}
+		resolved, err := identity.ResolvePath(dir, path)
+		if err != nil {
+			return nil, err
+		}
+		return identity.ReadPrivate(resolved)
 	}
 	return identity.Parse(input)
 }
 
-type unlockEcho uint8
-
-const (
-	unlockAuto unlockEcho = iota
-	unlockShow
-	unlockHide
-)
-
-type launchUnlockPrompt struct {
-	input  textinput.Model
-	width  int
-	echo   unlockEcho
-	result string
-	done   bool
-}
-
-func newLaunchUnlockPrompt(width int) *launchUnlockPrompt {
-	return &launchUnlockPrompt{input: newInput("", true), width: width}
-}
-
-func (m *launchUnlockPrompt) Init() tea.Cmd {
-	m.resize(m.width)
-	return m.input.Focus()
-}
-
-func (m *launchUnlockPrompt) resize(width int) {
-	m.width = max(1, width)
-	m.input.SetWidth(max(1, m.width-3))
-}
-
-func (m *launchUnlockPrompt) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	cmd := m.update(msg)
-	if m.done {
-		return m, tea.Quit
+func (m *model) inspect(next screen) tea.Cmd {
+	info, err := m.store.Inspect(m.config.Project.Encrypted.Path)
+	if err == nil {
+		err = identity.ValidateName(info.Name)
 	}
-	return m, cmd
+	if err != nil {
+		return m.failAction(err)
+	}
+	m.keyInfo = info
+	m.screen = next
+	m.setNotice("", false)
+	return nil
 }
 
-func (m *launchUnlockPrompt) update(msg tea.Msg) tea.Cmd {
-	switch msg := msg.(type) {
-	case tea.WindowSizeMsg:
-		m.resize(msg.Width)
-		return nil
-	case tea.KeyPressMsg:
-		switch msg.String() {
-		case "enter":
-			if strings.TrimSpace(m.input.Value()) == "" {
-				return nil
-			}
-			m.result = m.input.Value()
-			m.finish()
-			return nil
-		case "esc", "ctrl+c", "ctrl+d":
-			m.finish()
-			return nil
-		case "ctrl+r":
-			m.echo = unlockHide
-			if m.input.EchoMode == textinput.EchoPassword {
-				m.echo = unlockShow
-			}
-			m.updateEcho()
+func (m *model) unlockKey(key tea.KeyPressMsg) tea.Cmd {
+	p := &m.private
+	switch key.String() {
+	case "esc", "ctrl+c", "ctrl+d":
+		p.reset()
+		if m.config.Command != Home {
+			return tea.Quit
+		}
+		m.screen = home
+		if m.action == launchContainers {
+			m.screen = confirmLaunch
+		}
+		m.setNotice("", false)
+	case "ctrl+o":
+		if len(p.data) == 0 && !p.overflow {
+			p.append("@", false)
+		}
+	case "ctrl+u":
+		p.reset()
+		m.setNotice("", false)
+	case "backspace", "ctrl+h":
+		if len(p.data) > 0 {
+			_, n := utf8.DecodeLastRune(p.data)
+			cut := len(p.data) - n
+			clear(p.data[cut:])
+			p.data = p.data[:cut]
+		}
+	case "ctrl+j":
+		p.append("\n", true)
+	case "tab":
+		p.append("\t", true)
+	case "enter", "ctrl+g":
+		if len(p.data) == 0 && !p.overflow {
 			return nil
 		}
+		// Without bracketed paste a CR inside a file is indistinguishable
+		// from Enter. Never submit a prefix, even across slow SSH reads.
+		if key.String() == "enter" && p.raw {
+			p.append("\n", true)
+			return nil
+		}
+		id, err := p.read(m.config.Project.Dir)
+		if err != nil {
+			m.retryUnlock(err)
+			return nil
+		}
+		if m.action == launchContainers {
+			return m.startLaunch(id)
+		}
+		if m.config.Command != Home {
+			return m.changeKey(id)
+		}
+		return m.open(id)
+	default:
+		if key.Text != "" {
+			p.append(key.Text, true)
+		}
 	}
-	var cmd tea.Cmd
-	m.input, cmd = m.input.Update(msg)
-	m.updateEcho()
-	return cmd
+	return nil
 }
 
-func (m *launchUnlockPrompt) updateEcho() {
-	value := m.input.Value()
-	path := strings.HasPrefix(value, "@") && !strings.Contains(value, "AGE-SECRET-KEY-")
-	m.input.EchoMode = textinput.EchoPassword
-	if m.echo == unlockShow || (m.echo == unlockAuto && path) {
-		m.input.EchoMode = textinput.EchoNormal
-	}
+func (m *model) retryUnlock(err error) {
+	m.screen = unlock
+	m.setNotice(err.Error(), true)
 }
 
-func (m *launchUnlockPrompt) finish() {
-	m.done = true
-	m.input.Reset()
-}
-
-func (m *launchUnlockPrompt) help() string {
-	if m.input.EchoMode == textinput.EchoNormal {
-		return "Ctrl+R Hide · Enter Unlock · Esc Cancel"
+func (m *model) unlockBody() (string, string, []string, []string) {
+	title := "Unlock secrets"
+	switch m.config.Command {
+	case Rotate:
+		title = "Rotate with the same key pair"
+	case ReplaceKey:
+		title = "Replace key pair"
+	case RenameKey:
+		title = "Rename key"
 	}
-	return "Ctrl+R Reveal · Enter Unlock · Esc Cancel"
-}
-
-func (m *launchUnlockPrompt) View() tea.View {
-	if m.done {
-		return altView("")
+	if m.action == launchContainers {
+		title = "Unlock to launch"
 	}
-	lines := []string{primary.Render("Age key or @recovery-file"), m.input.View()}
-	for _, line := range wrap(m.help(), m.width) {
-		lines = append(lines, muted.Render(line))
+	w := m.innerWidth()
+	rows := wrap("Enter the private key for "+m.keyInfo.Name+":", w)
+	rows = append(rows, primary.Render("› ")+text.Render(strings.Repeat("•", min(16, len(m.private.data)))))
+	if m.config.Command == RenameKey {
+		rows = append(rows, wrap("New key name: "+m.config.NewName, w)...)
 	}
-	return altView(fitLines(lines, m.width))
+	if m.private.overflow {
+		rows = append(rows, warn.Render("Too long. Ctrl+U to clear."))
+	}
+	submit := "Enter"
+	if m.private.raw {
+		submit = "Ctrl+G"
+	}
+	hint := "Paste key or use @path"
+	if len(m.private.data) != 0 && m.private.data[0] == '@' {
+		hint = "Private key path · Ctrl+U Clear"
+	} else if m.private.raw {
+		hint = "Enter New line · Ctrl+U Clear"
+	}
+	return title, ".fort.json", rows, []string{hint, submit + " Unlock · Esc Cancel"}
 }

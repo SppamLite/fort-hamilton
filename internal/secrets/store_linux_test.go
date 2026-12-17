@@ -4,6 +4,8 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 
 	"golang.org/x/sys/unix"
@@ -11,105 +13,124 @@ import (
 	"fort-hamilton.sppamlitte.us/internal/identity"
 )
 
-type testCodec struct {
-	data         string
-	beforeUpdate func()
-}
-
-func (c testCodec) Encrypt(Document, []string) ([]byte, error) { return []byte(c.data), nil }
-func (testCodec) Decrypt([]byte, *identity.Identity) (Document, error) {
-	return Document{{Key: "DEMO", Value: "dummy value"}}, nil
-}
-
-func (c testCodec) Reencrypt(_ []byte, _ Document, _ *identity.Identity) ([]byte, error) {
-	if c.beforeUpdate != nil {
-		c.beforeUpdate()
+func testKey(tb testing.TB) *identity.PrivateKey {
+	tb.Helper()
+	key, err := identity.Generate()
+	if err != nil {
+		tb.Fatal(err)
 	}
-	return []byte(c.data), nil
+	return key
 }
 
 func TestFileStoreCreateAndReplace(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "sops.json")
-	original := NewFileStore(testCodec{data: "ciphertext A"})
-	updated := NewFileStore(testCodec{data: "ciphertext B"})
-	created, err := original.Create(path, nil, nil)
+	path := filepath.Join(t.TempDir(), ".fort.json")
+	key, store := testKey(t), FileStore{}
+	rows := Document{{Key: "DEMO", Value: "dummy value"}}
+	created, err := store.Create(path, rows, "test", key)
 	if err != nil {
 		t.Fatal(err)
 	}
-	assertFile(t, path, "ciphertext A")
-	if _, err := updated.Create(path, nil, nil); !errors.Is(err, os.ErrExist) {
-		t.Fatalf("Create over an existing file: got %v, want os.ErrExist", err)
+	original := readFile(t, path)
+	if strings.Contains(original, "dummy value") || strings.Contains(original, key.ExportPrivate()) {
+		t.Fatal("secret on disk")
 	}
-	assertFile(t, path, "ciphertext A")
-
-	doc, before, err := original.Open(path, nil)
+	if _, err := store.Create(path, nil, "test", key); !errors.Is(err, os.ErrExist) {
+		t.Fatal("overwrote file")
+	}
+	doc, before, err := store.Open(path, key)
+	if err != nil || !slices.Equal(rows, doc) {
+		t.Fatal("bad round trip")
+	}
+	same, err := store.Save(before, rows, key)
+	if err != nil || !os.SameFile(before.info, same.info) {
+		t.Fatal("no-op replaced file")
+	}
+	if _, err := store.Save(before, nil, testKey(t)); !errors.Is(err, ErrWrongKey) {
+		t.Fatal("wrong key on save")
+	}
+	if _, err := store.Save(before, Document{{Key: "!"}}, key); err == nil {
+		t.Fatal("invalid save")
+	}
+	assertFile(t, path, original)
+	doc[0].Value = "changed"
+	after, err := store.Save(before, doc, key)
+	if err != nil || os.SameFile(before.info, after.info) {
+		t.Fatal("save did not replace file")
+	}
+	if _, err := store.Save(created, rows, key); !errors.Is(err, ErrConflict) {
+		t.Fatal("stale revision")
+	}
+	if err := store.Rename(after, key, "renamed"); err != nil {
+		t.Fatal(err)
+	}
+	info, err := store.Inspect(path)
+	if err != nil || info.Name != "renamed" || info.PublicKey != key.PublicKey() {
+		t.Fatal("bad name update")
+	}
+	_, rev, err := store.Open(path, key)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(doc) != 1 || doc[0].Value != "dummy value" {
-		t.Fatal("Open did not return the decoded document")
-	}
-	after, err := updated.Save(before, doc, nil)
-	if err != nil {
+	replacement := testKey(t)
+	if err := store.Rotate(rev, key, replacement, "next"); err != nil {
 		t.Fatal(err)
 	}
-	if os.SameFile(before.info, after.info) {
-		t.Fatal("Save updated the old inode rather than replacing it")
+	if got, _, err := store.Open(path, key); !errors.Is(err, ErrWrongKey) || got != nil {
+		t.Fatal("old key accepted")
 	}
-	assertFile(t, path, "ciphertext B")
-	if _, err := original.Save(created, doc, nil); !errors.Is(err, ErrConflict) {
-		t.Fatalf("Save with an old revision: got %v, want ErrConflict", err)
+	if got, _, err := store.Open(path, replacement); err != nil || !slices.Equal(doc, got) {
+		t.Fatal("bad replacement")
 	}
-	if _, err := original.Save(after, doc, nil); err != nil {
-		t.Fatalf("Save with the just-returned revision: %v", err)
-	}
-	assertFile(t, path, "ciphertext A")
 	assertNoTemps(t, path)
 }
 
-func TestFileStoreDetectsExternalChangeDuringSave(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "sops.json")
-	store := NewFileStore(testCodec{
-		data: "old ciphertext",
-		beforeUpdate: func() {
-			// Keep length, pathname, inode, mode and mtime the same. Only the
-			// bytes change, and the change occurs after the first check.
-			info, err := os.Stat(path)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if err := os.WriteFile(path, []byte("new ciphertext"), 0o600); err != nil {
-				t.Fatal(err)
-			}
-			if err := os.Chtimes(path, info.ModTime(), info.ModTime()); err != nil {
-				t.Fatal(err)
-			}
-		},
-	})
-	before, err := store.Create(path, nil, nil)
+func readFile(t *testing.T, path string) string {
+	t.Helper()
+	b, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := store.Save(before, nil, nil); !errors.Is(err, ErrConflict) {
-		t.Fatalf("Save over an external edit: got %v, want ErrConflict", err)
+	return string(b)
+}
+
+func TestFileStoreDetectsExternalChangeDuringSave(t *testing.T) {
+	path := filepath.Join(t.TempDir(), ".fort.json")
+	key, store := testKey(t), FileStore{}
+	before, err := store.Create(path, nil, "test", key)
+	if err != nil {
+		t.Fatal(err)
 	}
-	assertFile(t, path, "new ciphertext")
+	changed := strings.Replace(readFile(t, path), "test", "edit", 1)
+	_, err = replace(before, key, func(o *opened) ([]byte, error) {
+		if err := os.WriteFile(path, []byte(changed), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(path, before.info.ModTime(), before.info.ModTime()); err != nil {
+			t.Fatal(err)
+		}
+		return o.updated(nil, "new", key)
+	})
+	if !errors.Is(err, ErrConflict) {
+		t.Fatal("missed external edit")
+	}
+	assertFile(t, path, changed)
 	assertNoTemps(t, path)
 }
 
 func TestFileStoreRejectsSymlinksAndSpecialFiles(t *testing.T) {
 	dir := t.TempDir()
-	path := filepath.Join(dir, "sops.json")
+	path := filepath.Join(dir, ".fort.json")
 	referent := filepath.Join(dir, "other.json")
-	store := NewFileStore(testCodec{data: "ciphertext"})
-	before, err := store.Create(path, nil, nil)
+	store, key := FileStore{}, testKey(t)
+	before, err := store.Create(path, nil, "test", key)
 	if err != nil {
 		t.Fatal(err)
 	}
+	original := readFile(t, path)
 	if err := os.Rename(path, referent); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := store.Save(before, nil, nil); !errors.Is(err, ErrConflict) {
+	if _, err := store.Save(before, nil, key); !errors.Is(err, ErrConflict) {
 		t.Fatalf("Save over a deleted file: got %v, want ErrConflict", err)
 	}
 	if err := os.Symlink(referent, path); err != nil {
@@ -118,13 +139,22 @@ func TestFileStoreRejectsSymlinksAndSpecialFiles(t *testing.T) {
 	if _, _, err := store.Open(path, nil); !errors.Is(err, ErrNotRegular) {
 		t.Fatalf("Open with a symlink: got %v, want ErrNotRegular", err)
 	}
-	if _, err := store.Save(before, nil, nil); !errors.Is(err, ErrConflict) {
+	if _, err := store.Save(before, nil, key); !errors.Is(err, ErrConflict) {
 		t.Fatalf("Save over a symlink: got %v, want ErrConflict", err)
 	}
-	if _, err := store.Create(path, nil, nil); !errors.Is(err, os.ErrExist) {
+	if _, err := store.Create(path, nil, "test", key); !errors.Is(err, os.ErrExist) {
 		t.Fatalf("Create over a symlink: got %v, want os.ErrExist", err)
 	}
-	assertFile(t, referent, "ciphertext")
+	assertFile(t, referent, original)
+	alias := filepath.Join(t.TempDir(), "alias")
+	if err := os.Symlink(dir, alias); err != nil {
+		t.Fatal(err)
+	}
+	for _, unsafe := range []string{filepath.Join(alias, "other.json"), alias + "/../other.json"} {
+		if _, _, err := store.Open(unsafe, key); err == nil {
+			t.Fatal("followed a symlinked parent")
+		}
+	}
 
 	fifo := filepath.Join(dir, "pipe")
 	if err := unix.Mkfifo(fifo, 0o600); err != nil {
@@ -137,24 +167,21 @@ func TestFileStoreRejectsSymlinksAndSpecialFiles(t *testing.T) {
 }
 
 func TestFileStoreSerializesWriters(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "sops.json")
-	store := NewFileStore(testCodec{data: "ciphertext"})
-	rev, err := store.Create(path, nil, nil)
+	path := filepath.Join(t.TempDir(), ".fort.json")
+	store, key := FileStore{}, testKey(t)
+	rev, err := store.Create(path, nil, "test", key)
 	if err != nil {
 		t.Fatal(err)
 	}
-	writer := NewFileStore(testCodec{
-		data: "next ciphertext",
-		beforeUpdate: func() {
-			if _, err := store.Save(rev, nil, nil); !errors.Is(err, ErrBusy) {
-				t.Fatalf("Overlapping save: got %v, want ErrBusy", err)
-			}
-		},
+	_, err = replace(rev, key, func(o *opened) ([]byte, error) {
+		if _, err := store.Save(rev, nil, key); !errors.Is(err, ErrBusy) {
+			t.Fatal("missing writer lock")
+		}
+		return o.updated(nil, "updated", key)
 	})
-	if _, err := writer.Save(rev, nil, nil); err != nil {
+	if err != nil {
 		t.Fatal(err)
 	}
-	assertFile(t, path, "next ciphertext")
 	assertNoTemps(t, path)
 }
 

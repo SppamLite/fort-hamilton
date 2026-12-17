@@ -1,16 +1,16 @@
-"""Collect notices and MPL source from the same patched tree as the release build."""
+"""Collect license notices for the release binary's Go toolchain and dependencies."""
 
 import json
 import os
 import re
 import subprocess
 import sys
-import zipfile
+
 from collections import defaultdict
 from pathlib import Path
 
 
-SOPS = "github.com/getsops/sops/v3"
+MPL = re.compile(rb"Mozilla Public License|\bMPL-\d", re.I)
 LICENSE = re.compile(r"(?:licen[cs]e|copying)(?:[.-].+)?", re.I)
 NOTICE = re.compile(
     r"(?:notice|patents|authors|copyright|third-party-notices|opensourcesoftwarenotice)(?:\.(?:txt|md))?",
@@ -43,6 +43,13 @@ def packages():
         yield pkg
 
 
+def read_for_notices(file):
+    text = file.read_bytes()
+    if MPL.search(text):
+        sys.exit(f"MPL terms in {file}: review source distribution before packaging")
+    return text
+
+
 def main(binary):
     build = json.loads(go("version", "-m", "-json", binary))
     # Match the release target even when the host enables cgo by default.
@@ -50,7 +57,7 @@ def main(binary):
         if setting["Key"] in ("CGO_ENABLED", "GOOS", "GOARCH", "GOAMD64"):
             os.environ[setting["Key"]] = setting["Value"]
     goroot = Path(go("env", "GOROOT").strip())
-    stage = Path(os.environ["FORT_SOPS_STAGE"]) / "sops"
+
     modules = {}
     directories = defaultdict(set)
     sources = defaultdict(set)
@@ -61,6 +68,8 @@ def main(binary):
             module = pkg["Module"]
             if module.get("Main"):
                 continue
+            if module.get("Replace"):
+                sys.exit(f"Cannot verify release licenses for replaced module: {module['Path']}")
             name, version, root = module["Path"], module["Version"], Path(module["Dir"])
         modules[name] = (version, root)
         directory = Path(pkg["Dir"])
@@ -75,50 +84,28 @@ def main(binary):
     for name, version in expected.items():
         if name not in modules or modules[name][0] != version:
             sys.exit(f"License inventory does not match the binary: {name} {version}")
-    if modules[SOPS][1] != stage or stage / "audit/fort_cli_audit_only.go" not in sources[SOPS]:
-        sys.exit("Release notices require Fort's patched SOPS build")
-    # Also ship the CLI side of the patch and the source of the generated RPC code.
-    sources[SOPS].update([
-        stage / "cmd/sops/main.go", stage / "cmd/sops/audit.go", stage / "keyservice/keyservice.proto"
-    ])
+
+    notices = defaultdict(list)
+    for name, (version, root) in sorted(modules.items()):
+        files = sorted(f for d in directories[name] for f in d.iterdir()
+                       if f.is_file() and (LICENSE.fullmatch(f.name) or NOTICE.fullmatch(f.name)))
+        if not any(f.parent == root and LICENSE.fullmatch(f.name) and f.stat().st_size for f in files):
+            sys.exit(f"Missing license for {name} {version}")
+        for file in files:
+            notices[read_for_notices(file)].append(f"{name} {version} / {file.relative_to(root)}")
+        for file in sorted(sources[name]):
+            text = read_for_notices(file)
+            if file.suffix not in (".go", ".s", ".h"):
+                continue
+            for block in COMMENT.finditer(text):
+                if INLINE_GRANT.search(block[0]):
+                    notices[block[0]].append(f"{name} {version} / {file.relative_to(root)}")
 
     out = Path("dist/licenses")
     out.mkdir(exist_ok=True)
-    notices = defaultdict(list)
-    with zipfile.ZipFile(out / "MPL-SOURCES.zip", "w") as archive:
-        for name, (version, root) in sorted(modules.items()):
-            files = sorted(f for d in directories[name] for f in d.iterdir()
-                           if f.is_file() and (LICENSE.fullmatch(f.name) or NOTICE.fullmatch(f.name)))
-            if not any(f.parent == root and LICENSE.fullmatch(f.name) and f.stat().st_size for f in files):
-                sys.exit(f"Missing license for {name} {version}")
-            mpl = False
-            for file in files:
-                text = file.read_bytes()
-                notices[text].append(f"{name} {version} / {file.relative_to(root)}")
-                if LICENSE.fullmatch(file.name) and b"Mozilla Public License" in text:
-                    mpl = True
-            for file in sorted(sources[name]):
-                if file.suffix not in (".go", ".s", ".h"):
-                    continue
-                for block in COMMENT.finditer(file.read_bytes()):
-                    if INLINE_GRANT.search(block[0]):
-                        notices[block[0]].append(f"{name} {version} / {file.relative_to(root)}")
-            if mpl:
-                for file in sorted(sources[name] | set(files) | {root / "go.mod"}):
-                    path = f"{name}@{version}/{file.relative_to(root)}"
-                    # Fixed timestamps and relative names keep scratch paths out of releases.
-                    archive.writestr(zipfile.ZipInfo(path), file.read_bytes(), zipfile.ZIP_DEFLATED)
-
     notice_file = out / "THIRD-PARTY-NOTICES.txt"
     with notice_file.open("wb") as notice:
-        notice.write(
-            b"Fort Hamilton - third-party notices\n\n"
-            b"MPL-SOURCES.zip contains the MPL 2.0 source used by Fort, including its\n"
-            b"changes to SOPS audit initialization. Find it in the portable archive\n"
-            b"or in /usr/share/doc/fort-hamilton/ for native packages.\n"
-            b"MPL-covered files remain under MPL 2.0. See the included LICENSE files.\n"
-            b"Individual files with other license notices retain those terms.\n"
-        )
+        notice.write(b"Fort Hamilton - third-party notices\n")
         for text, origins in notices.items():
             notice.write(b"\n---\n" + "\n".join(origins).encode() + b"\n\n" + text + b"\n")
     (out / "copyright").write_bytes(Path("LICENSE").read_bytes() + b"\n" + notice_file.read_bytes())

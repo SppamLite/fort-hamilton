@@ -43,7 +43,7 @@ func writeInspectionPodman(t *testing.T, p *Inspection, body string) {
 set -eu
 test "$PATH" = "${0%/*}"
 test "$XDG_RUNTIME_DIR" = "$PATH/runtime"
-test -z "${SOPS_AGE_KEY+x}${AMBIENT_SECRET+x}${CONTAINER_HOST+x}${CONTAINER_CONNECTION+x}${DOCKER_HOST+x}${PODMAN_COMPOSE_PROVIDER+x}${COMPOSE_FILE+x}${LD_PRELOAD+x}"
+test -z "${PRIVATE_KEY+x}${AMBIENT_SECRET+x}${CONTAINER_HOST+x}${CONTAINER_CONNECTION+x}${DOCKER_HOST+x}${PODMAN_COMPOSE_PROVIDER+x}${COMPOSE_FILE+x}${LD_PRELOAD+x}"
 test "$1" = --remote=false
 shift
 if [ "$1" = info ]; then
@@ -79,7 +79,7 @@ func TestInspectionUsesLaunchScopeThroughComposeSymlink(t *testing.T) {
 }
 
 func TestInspectionContainers(t *testing.T) {
-	for _, key := range []string{"SOPS_AGE_KEY", "AMBIENT_SECRET", "CONTAINER_HOST", "CONTAINER_CONNECTION", "DOCKER_HOST", "PODMAN_COMPOSE_PROVIDER", "COMPOSE_FILE", "LD_PRELOAD"} {
+	for _, key := range []string{"PRIVATE_KEY", "AMBIENT_SECRET", "CONTAINER_HOST", "CONTAINER_CONNECTION", "DOCKER_HOST", "PODMAN_COMPOSE_PROVIDER", "COMPOSE_FILE", "LD_PRELOAD"} {
 		t.Setenv(key, "not forwarded")
 	}
 	p := inspectionFixture(t)

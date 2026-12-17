@@ -3,6 +3,7 @@ package app
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -19,113 +20,71 @@ var (
 )
 
 type Store interface {
-	Create(string, secrets.Document, []string) (secrets.Revision, error)
-	Open(string, *identity.Identity) (secrets.Document, secrets.Revision, error)
-	Save(secrets.Revision, secrets.Document, *identity.Identity) (secrets.Revision, error)
+	Inspect(string) (identity.KeyInfo, error)
+	Create(string, secrets.Document, string, *identity.PrivateKey) (secrets.Revision, error)
+	Open(string, *identity.PrivateKey) (secrets.Document, secrets.Revision, error)
+	Save(secrets.Revision, secrets.Document, *identity.PrivateKey) (secrets.Revision, error)
 }
 
-type editorState uint8
-
-const (
-	locked editorState = iota
-	drafting
-	unlocked
-)
-
-// Editor holds one in-memory editing session. The caller serializes its use.
-type Editor struct {
-	store      Store
-	state      editorState
-	path       string
-	identity   *identity.Identity
-	recipients []string
-	revision   secrets.Revision
-	rows       secrets.Document
-	saved      secrets.Document
-}
-
-// NewEditor starts a draft. No file is written until the first Save.
-func NewEditor(store Store, path string, recipients []string) (*Editor, error) {
+// Initialize persists the private key first. Never undo a successful private
+// key export: the document may already be visible after a directory sync error.
+func Initialize(store Store, path, keyPath, name string) error {
+	if err := identity.ValidateName(name); err != nil {
+		return err
+	}
 	if path == "" {
-		return nil, errors.New("an encrypted file path is required")
-	}
-	abs, err := filepath.Abs(path)
-	if err != nil {
-		return nil, err
-	}
-	canonical, err := identity.ParseRecipients(recipients)
-	if err != nil {
-		return nil, err
-	}
-	return &Editor{store: store, state: drafting, path: abs, recipients: canonical}, nil
-}
-
-// NewEditorWithRecovery generates an identity, explicitly exports its private
-// key, then returns a draft that holds only the corresponding public recipient.
-func NewEditorWithRecovery(store Store, path, recoveryPath string) (*Editor, error) {
-	if path == "" || recoveryPath == "" {
-		return nil, errors.New("an encrypted file path and a recovery key path are required")
-	}
-	path, err := filepath.Abs(path)
-	if err != nil {
-		return nil, errors.New("could not resolve the encrypted file path")
-	}
-	recoveryPath, err = filepath.Abs(recoveryPath)
-	if err != nil {
-		return nil, errors.New("could not resolve the recovery key path")
-	}
-	if sameDestination(path, recoveryPath) {
-		return nil, errors.New("choose a recovery key path different from the encrypted file")
+		return errors.New("an encrypted file path is required")
 	}
 	if _, err := os.Lstat(path); err == nil {
-		return nil, os.ErrExist
+		return os.ErrExist
 	} else if !errors.Is(err, os.ErrNotExist) {
-		return nil, errors.New("could not check the encrypted file path")
+		return errors.New("could not check the encrypted file path")
 	}
-	if parent, err := os.Stat(filepath.Dir(path)); err != nil || !parent.IsDir() {
-		return nil, errors.New("choose an encrypted file path in an existing directory")
+	dir := filepath.Dir(path)
+	if info, err := os.Stat(dir); err != nil || !info.IsDir() {
+		return errors.New("project directory is unavailable")
 	}
-	id, err := identity.Generate()
+	resolved, err := identity.ResolvePath(dir, keyPath)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	if err := id.WriteRecovery(recoveryPath); errors.Is(err, os.ErrExist) {
-		return nil, errors.New("the recovery key file already exists; choose a different path")
-	} else if err != nil {
-		return nil, err
+	key, err := identity.Generate()
+	if err != nil {
+		return err
 	}
-	return NewEditor(store, path, []string{id.Recipient()})
+	if err := key.WritePrivate(resolved, name); err != nil {
+		return err
+	}
+	if _, err := store.Create(path, nil, name, key); err != nil {
+		return fmt.Errorf("private key saved to %q; keep it and check .fort.json before retrying with a new destination: %w", resolved, err)
+	}
+	return nil
 }
 
-// Paths can refer to the same destination through symlinked parents.
-func sameDestination(a, b string) bool {
-	if a == b {
-		return true
-	}
-	if filepath.Base(a) != filepath.Base(b) {
-		return false
-	}
-	first, errA := os.Stat(filepath.Dir(a))
-	second, errB := os.Stat(filepath.Dir(b))
-	return errA == nil && errB == nil && os.SameFile(first, second)
+// Editor holds one authenticated session. The caller serializes its use.
+type Editor struct {
+	store       Store
+	key         *identity.PrivateKey
+	revision    secrets.Revision
+	rows, saved secrets.Document
 }
 
 // OpenEditor authenticates the file before exposing any editable rows.
-func OpenEditor(store Store, path string, id *identity.Identity) (*Editor, error) {
+func OpenEditor(store Store, path string, id *identity.PrivateKey) (*Editor, error) {
 	doc, revision, err := store.Open(path, id)
 	if err != nil {
 		return nil, err
 	}
 	return &Editor{
-		store: store, state: unlocked, identity: id, revision: revision,
+		store: store, key: id, revision: revision,
 		rows: doc, saved: slices.Clone(doc),
 	}, nil
 }
 
-func (e *Editor) Locked() bool { return e.state == locked }
+func (e *Editor) Locked() bool { return e.key == nil }
 
 func (e *Editor) Dirty() bool {
-	return e.state == drafting || (e.state == unlocked && !slices.Equal(e.rows, e.saved))
+	return !e.Locked() && !slices.Equal(e.rows, e.saved)
 }
 
 // Find returns row indices for a case-insensitive key search. It never
@@ -197,22 +156,9 @@ func (e *Editor) Save() error {
 	if !e.Dirty() {
 		return nil
 	}
-	var rev secrets.Revision
-	var err error
-	if e.state == drafting {
-		_, err = e.store.Create(e.path, e.rows, e.recipients)
-	} else {
-		rev, err = e.store.Save(e.revision, e.rows, e.identity)
-	}
+	rev, err := e.store.Save(e.revision, e.rows, e.key)
 	var installed *secrets.DurabilityError
-	if err != nil && !errors.As(err, &installed) {
-		return err
-	}
-	if e.state == drafting {
-		// Creation needs only recipients. Further edits require a private
-		// identity and a fresh authenticated open.
-		e.lock()
-	} else {
+	if err == nil || errors.As(err, &installed) {
 		e.revision = rev
 		clear(e.saved)
 		e.saved = slices.Clone(e.rows)
