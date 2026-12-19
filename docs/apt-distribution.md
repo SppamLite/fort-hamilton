@@ -4,7 +4,7 @@
 
 ## Cloudsmith repository
 
-[Cloudsmith](https://cloudsmith.com) provides free open-source hosting for `sppamlitte/fort-hamilton`. GitHub Pages serves the homepage and a small [APT bootstrap file](fort-hamilton.sources), not packages or indexes. GitHub Releases hosts the original downloads and `SHA256SUMS`. [Manual promotion](releases.md#promote-a-debian-package-to-cloudsmith) uploads the same local `.deb` to Cloudsmith. Neither a tag nor a GitHub release triggers promotion.
+[Cloudsmith](https://cloudsmith.com) provides free open-source hosting for `sppamlitte/fort-hamilton`. GitHub Pages serves the homepage, the [optional shell installer](install.sh) and the [APT source file](fort-hamilton.sources), not packages or indexes. GitHub Releases hosts the original downloads and `SHA256SUMS`. [Manual promotion](releases.md#promote-a-debian-package-to-cloudsmith) uploads the same local `.deb` to Cloudsmith. Neither a tag nor a GitHub release triggers promotion.
 
 Use one public repository for Debian 13 `amd64`: `https://dl.cloudsmith.io/public/sppamlitte/fort-hamilton/deb/debian`. The suite stays `trixie` and the component stays `main`. Stable is an upload policy, not the APT suite: promote only final `vX.Y.Z` tags. Keep future release candidates on GitHub.
 
@@ -15,7 +15,9 @@ Cloudsmith [signs repository metadata](https://docs.cloudsmith.com/supply-chain-
 
 The [Debian install guide](debian-install.md#install-today) pins the SHA-256 of the entire `.sources` file, not just the key above. For a first install, obtain that digest from trusted instructions rather than treating a checksum served with the file as independent verification.
 
-If the Cloudsmith key changes, stop. Confirm the new fingerprint against the authenticated Cloudsmith dashboard before updating the embedded key and install-guide pin together. APT does not fetch a new key when the Pages file changes. Plan an authenticated update for existing clients before rotating the key or moving providers. Do not upload private keys or give CI personal Cloudsmith credentials. Retain [linked attribution](https://docs.cloudsmith.com/resources/open-source-hosting-policy).
+The [automatic installer](debian-install.md#automatic-installation) checks the same pin, but users must trust Pages to supply the script itself. The [manual path](debian-install.md#manual-installation) lets users verify the bootstrap against an independent copy of the guide without executing code from Pages. Both paths rely on APT to verify Cloudsmith’s signed metadata.
+
+If the Cloudsmith key changes, stop. Confirm the new fingerprint against the authenticated Cloudsmith dashboard before updating the embedded key and the pins in `install.sh`, `debian-install.md` and `index.html` together. APT does not fetch a new key when the Pages file changes. Plan an authenticated update for existing clients before rotating the key or moving providers. Do not upload private keys or give CI personal Cloudsmith credentials. Retain [linked attribution](https://docs.cloudsmith.com/resources/open-source-hosting-policy).
 
 ### Manual setup without GitHub Pages
 
@@ -41,7 +43,7 @@ The original `fort-hamilton-testing.sources` and the new `fort-hamilton.sources`
 
 1. [Promote the first final package](releases.md#promote-a-debian-package-to-cloudsmith) to `sppamlitte/fort-hamilton` without replacing the RC. Its Debian version must sort above `0.4.0~rc.4`. APT has no general rule to exclude future RCs, so never upload another one.
 2. Verify the final version is the APT candidate on a clean client and a client with the previous RC installed. Test installation and upgrade, comparing the package and executable hashes with the local build. The older RC need not be deleted to upgrade.
-3. Only after verification, update the featured release and remove the pending notices in the README, guide and homepage. [Deploy Pages](releases.md#publish-the-installation-homepage) and verify the canonical `.sources` URL and digest.
+3. Test the reviewed installer in a disposable Debian 13 terminal, including a second run with the existing source. Only after verification, update the featured release, remove the pending notices and preview labels in the README, guide and homepage, and show the automatic command by default. [Deploy Pages](releases.md#publish-the-installation-homepage) and verify both published files against the reviewed copies.
 
 ### Historical testing publication
 

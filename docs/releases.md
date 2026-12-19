@@ -133,15 +133,15 @@ After the [key ceremony](apt-key-ceremony.md) and separate signing approval, com
 
 ## Publish the installation homepage
 
-The [Publish homepage workflow](../.github/workflows/pages.yml) runs manually on `master` in `SppamLite/fort-hamilton`. It publishes the homepage with its APT instructions, its assets and `fort-hamilton.sources`. Pushes, tags, and release builds do not deploy the site. Cloudsmith serves and signs the APT repository; the Pages file only configures it. No private signing keys or personal tokens are needed.
+The [Publish homepage workflow](../.github/workflows/pages.yml) runs manually on `master` in `SppamLite/fort-hamilton`. It publishes the homepage, its assets, `install.sh` and `fort-hamilton.sources`. Pushes, tags, and release builds do not deploy the site. Cloudsmith serves and signs the APT repository. Treat changes to the installer as executable code delivered directly to users. No private signing keys or personal tokens are needed.
 
 **Pages replaces the whole site.** Keep this workflow while Cloudsmith hosts the packages. If migrating the repository itself to Pages, replace this workflow; every subsequent deployment would need to include the repository.
 
-1. Review [index.html](index.html) in a browser. When featuring a new release, update its status, tag, asset links, filenames, sizes, and verification commands together. To inspect the exact files locally, run `mkdir -p dist && bash scripts/stage-homepage.sh dist/homepage --with-cloudsmith` from the repository root. The script requires a new output directory.
+1. Review [index.html](index.html) in a browser and inspect [install.sh](install.sh). Run `make apt-check-installer` with local rootless Podman. When featuring a new release, update its status, tag, asset links, filenames, sizes, and verification commands together. To inspect the exact files locally, run `mkdir -p dist && bash scripts/stage-homepage.sh dist/homepage --with-cloudsmith` from the repository root. The script requires a new output directory.
 2. Under **Settings → Pages → Build and deployment**, choose **GitHub Actions** as the source. Do not select the `docs/` folder or generate another workflow.
 3. Under **Settings → Environments**, create or edit `github-pages`. Restrict deployments to the `master` branch under **Selected branches and tags**. Add a required reviewer if you want a separate approval step.
 4. Once the workflow is on `master`, open **Actions → Publish homepage → Run workflow**, select `master`, and run it. Approve the deployment if prompted.
-5. Open the deployment URL. Check the homepage links and verify the live `fort-hamilton.sources` using the [Debian install instructions](debian-install.md#install-today). With the default domain, the project URL is `https://sppamlite.github.io/fort-hamilton/`.
+5. Open `https://sppamlite.github.io/fort-hamilton/`. Check the copy button and manual steps. Download `install.sh` and `fort-hamilton.sources` without executing them and compare both byte for byte with the reviewed files in `docs/`. Check the [first stable release gates](apt-distribution.md#first-stable-release) before advertising the command.
 
 ## Rehearse Pages delivery
 
@@ -241,7 +241,7 @@ Wait for synchronization, then continue with the Debian client checks in step 3 
 
 [Build and check](../.github/workflows/build-release.yml) runs tests, lint, module verification, a stub launch and unsigned snapshot package comparisons on relevant pull requests, pushes to `master` and manual runs. Tag pushes don’t trigger it. It has read-only repository access and never signs, attests, uploads release assets or promotes packages.
 
-[Check Pages and APT](../.github/workflows/check-distribution.yml) tests release comparisons offline and stages the homepage, including checking the bootstrap pins. It neither deploys nor runs the full [APT rehearsal](#rehearse-an-apt-release). Publishing the homepage remains [manual](#publish-the-installation-homepage).
+[Check Pages and APT](../.github/workflows/check-distribution.yml) tests release comparisons offline and stages the homepage, checking the installer syntax and the bootstrap pins in the script, guide and homepage. `make apt-check-installer` uses the pinned Debian 13 image (Docker in CI, Podman locally) with networking disabled after the image pull. It exercises the piped installer with a local fixture repository, real APT and simulated `sudo`. This checks installation, reruns, upgrades and refusal cases, not the live Pages endpoint or Cloudsmith signatures. It neither deploys nor runs the full [APT rehearsal](#rehearse-an-apt-release). Publishing the homepage remains [manual](#publish-the-installation-homepage).
 
 ## Verify the downloads
 

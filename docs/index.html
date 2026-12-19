@@ -43,18 +43,27 @@
 
         <h3>Debian 13 / amd64</h3>
         <p>The first stable release on <a href="https://cloudsmith.com">Cloudsmith</a> is pending. Wait for a final version before installing with APT. To try the release candidate, use the downloads below.</p>
+        <details id="automatic-install">
+          <summary>Automatic installation · preview</summary>
+          <p>Once stable is available, copy and paste this command into a terminal as your normal user. It runs a downloaded script, adds the signed repository and installs Fort through APT. Normal system upgrades keep Fort up to date.</p>
+          <div class="command">
+            <pre><code id="install-command">curl -fsSL https://sppamlite.github.io/fort-hamilton/install.sh | sh</code></pre>
+            <button type="button" id="copy-command" hidden aria-live="polite">Copy</button>
+          </div>
+          <p class="note"><a href="install.sh">Inspect the installer</a> · Requires <code>curl</code>, <code>sudo</code> and <code>ca-certificates</code>.</p>
+        </details>
         <details id="debian-install">
-          <summary>Install with APT</summary>
-          <p>With <code>sudo</code> and <code>ca-certificates</code> installed, run one command at a time. Stop on any error. Check the SHA-256 against the <a href="https://github.com/SppamLite/fort-hamilton/blob/master/docs/debian-install.md#install-today">Debian guide</a>. If you already configured this repository, skip the first command.</p>
+          <summary>Manual installation · step by step</summary>
+          <p>No <code>curl</code> or downloaded script needed. With <code>sudo</code> and <code>ca-certificates</code> installed, run one command at a time. Stop on any error. Check the SHA-256 against a trusted copy of the <a href="https://github.com/SppamLite/fort-hamilton/blob/master/docs/debian-install.md#manual-installation">Debian guide</a>. If you already configured this repository, skip the first command.</p>
           <pre><code>/usr/lib/apt/apt-helper download-file \
   https://sppamlite.github.io/fort-hamilton/fort-hamilton.sources \
   "$HOME/fort-hamilton.sources" \
   SHA256:12cd86bde43094a1ebd8f684c46c14c2210d45a12640dd022f2b9fccffeb41be &amp;&amp;
 sudo install -m644 "$HOME/fort-hamilton.sources" /etc/apt/sources.list.d/fort-hamilton.sources</code></pre>
           <pre><code>sudo apt update --error-on=any</code></pre>
-          <p>Check <code>apt policy fort-hamilton</code>. Stop if the candidate contains <code>~rc</code> or there is no candidate.</p>
+          <p>Run <code>apt policy fort-hamilton</code>. Continue only if the candidate is a final <code>X.Y.Z</code> version from <code>dl.cloudsmith.io</code> under <code>trixie/main</code>.</p>
           <pre><code>sudo apt install --no-remove fort-hamilton</code></pre>
-          <p>Check <code>/usr/bin/fort --version</code> against the release tag.</p>
+          <p>Check <code>/usr/bin/fort --version</code> against the release tag, then launch <code>fort</code>.</p>
         </details>
         <p class="note">If you use Debian’s <code>fort-validator</code>, choose the portable archive instead. Both packages install <code>/usr/bin/fort</code>.</p>
         <h3>Direct downloads for Linux / amd64 <span>(x86_64)</span></h3>
@@ -112,5 +121,20 @@ awk -v file="$deb" '$2 == file' SHA256SUMS | sha256sum --strict -c - &amp;&amp;
     <a href="https://github.com/SppamLite/fort-hamilton/releases/tag/v0.4.0-rc.4">Release notes</a>
     <a href="https://github.com/SppamLite/fort-hamilton/issues">Report an issue</a>
   </footer>
+  <script>
+    const copy = document.getElementById('copy-command');
+    if (navigator.clipboard?.writeText) {
+      copy.hidden = false;
+      copy.addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText(document.getElementById('install-command').textContent);
+          copy.textContent = 'Copied';
+        } catch {
+          copy.textContent = 'Select and copy manually';
+        }
+        setTimeout(() => { copy.textContent = 'Copy'; }, 3000);
+      });
+    }
+  </script>
 </body>
 </html>

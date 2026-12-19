@@ -17,7 +17,20 @@ The first stable release is pending. To try [v0.4.0-rc.4](https://github.com/Spp
 
 ### Debian 13 via APT
 
-The [Debian install guide](docs/debian-install.md#install-today) covers stable installs and upgrades on Debian 13 (`trixie`) `amd64`. [Cloudsmith](https://cloudsmith.com) hosts one public repository. If you installed the original release candidate via APT, keep your existing source. Future release candidates will be available on GitHub only.
+Choose automatic or [manual installation](docs/debian-install.md#manual-installation). Both use the same signed [Cloudsmith](https://cloudsmith.com) repository and normal APT upgrades. If you installed the original release candidate via APT, keep your existing source.
+
+<details>
+<summary>Automatic installation (preview — wait for the first stable release)</summary>
+
+Run as your normal user in a terminal with `curl`, `sudo` and `ca-certificates` installed:
+
+```sh
+curl -fsSL https://sppamlite.github.io/fort-hamilton/install.sh | sh
+```
+
+This executes a downloaded script. [Inspect the installer](docs/install.sh) or [follow the steps without running a remote script](docs/debian-install.md#manual-installation). After installation, launch `fort`.
+
+</details>
 
 ### Linux release download
 
@@ -261,6 +274,7 @@ If you need `golangci-lint`, run `make install-lint` to install the version that
 | `make promote-apt VERSION=vX.Y.Z` | [Verifies and previews a stable Cloudsmith upload](docs/releases.md#upload-with-the-cloudsmith-cli); publishing requires separate confirmation |
 | `make apt-repo` | Builds an [unsigned local APT repository](docs/releases.md#test-a-local-apt-repository) in `dist/apt/` from an existing Fort `.deb` |
 | `make apt-check` | Tests installation and rejection of invalid APT downloads in disposable Debian containers |
+| `make apt-check-installer` | Tests the automatic installer against local packages in an isolated Debian 13 container |
 | `make apt-check-release VERSION=…` | [Rehearses the APT fallback](docs/releases.md#rehearse-an-apt-release) using the original `dist/` build and immutable GitHub release |
 | `make lint` | Checks source and test files against `.golangci.yml` |
 | `make fmt` | Formats code with `gofumpt` and `goimports` |

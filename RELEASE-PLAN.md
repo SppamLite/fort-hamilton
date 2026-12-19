@@ -6,7 +6,7 @@
 
 Fort is primarily for the maintainer, with the same workflow available to anyone who wants it. One local build on Linux `amd64` should be both the version tested locally and the bytes installed on the Debian stable server.
 
-The install experience should stay at three commands:
+Offer [automatic installation](docs/debian-install.md#automatic-installation) alongside the same three manual steps:
 
 ```sh
 # 1. Download and verify the Pages .sources file (its SHA-256 is published in the install guide)
@@ -24,7 +24,7 @@ That experience already works with the [existing Cloudsmith repository](docs/apt
 - **Keep the existing build tooling.** `.goreleaser.yaml`, `make release-build`, `scripts/check-snapshot.sh`, `scripts/release-notices.py` and `scripts/check-packages.sh` stay as they are. Preserve static linking, the exact version, license/notice checks, filenames and the Debian `fort-validator` conflict. A container builder, pinned builder image and offline two-stage build are not needed for a personal tool; the existing `CGO_ENABLED=0`, `-mod=readonly`, `GOWORK=off` build plus the pinned GoReleaser digest in the `Makefile` are enough.
 - **No new signing infrastructure.** Do not add a maintainer Cosign key, a `build-info.json`, a manifest approval digest or a six-asset contract. For direct downloads, the immutable GitHub release and `SHA256SUMS` are the verification. For APT, the trust anchors are the Cloudsmith-signed repository metadata and the SHA-256 of the `.sources` file pinned in the install guide.
 - **GitHub Releases keep hosting the original files.** Publish the three downloads plus `SHA256SUMS`. Release immutability stays enabled. Historical releases keep their existing cosign/provenance assets untouched; new releases simply do not create them.
-- **GitHub Pages is the installation entry point.** It serves the homepage, the install guide and the `.sources` file. Cloudsmith continues to serve and sign the APT repository. A project-owned hostname for the package repository itself is optional and can wait.
+- **GitHub Pages is the installation entry point.** It serves the homepage, `install.sh` and the `.sources` file, and links to the manual guide. Cloudsmith continues to serve and sign the APT repository. A project-owned hostname for the package repository itself is optional and can wait.
 - **CI has no production role.** GitHub Actions keeps running tests, lint, module verification and unsigned package comparison. It does not sign, attest, publish releases or promote packages.
 
 ## Maintainer flow
@@ -61,13 +61,13 @@ Do this before any local release, because a tag push can still invoke the old pr
 - Update `scripts/check-apt-release.sh` and related promotion checks so they no longer require the removed GitHub attestation, Cosign signature or `provenance.json`. Compare the local `dist/` build, the release download and the Cloudsmith package by SHA-256 instead. Keep the local APT and Pages rehearsals for the fallback, but drop only the proof-format assumptions.
 - Do not rebuild packages to create a release. Do not execute downloaded binaries on the upload machine; the local build is the one you already tested.
 
-## Step 3 — Make the three-command install the default
+## Step 3 — Offer automatic and manual APT installation
 
 Use one Cloudsmith repository for stable releases:
 
 - Keep `sppamlitte/fort-hamilton`, suite `trixie`, component `main`, architecture `amd64`. Promote only final tags. Future release candidates stay on GitHub; there is no separate testing feed.
 - Rename the Pages bootstrap to `docs/fort-hamilton.sources` without changing the URL inside it, signing key or digest. Existing clients keep their configured source and must not add a duplicate.
-- Verify the first final version is preferred over `0.4.0~rc.4` on a clean client and during upgrade before advertising stable installs. Lead `docs/debian-install.md` with the verified `.sources` download, `sudo apt update --error-on=any` and `sudo apt install --no-remove fort-hamilton`.
+- Verify the first final version is preferred over `0.4.0~rc.4` on a clean client and during upgrade before advertising stable installs. Keep the verified manual `.sources` download and APT steps alongside the optional installer.
 - Keep the Cloudsmith promotion manual and separate from the GitHub draft publication. A tag or release does not automatically reach APT.
 - On a clean Debian 13 `amd64` client, after first install and after upgrades, compare `/usr/bin/fort --version` with the release tag and compare the installed package/executable with the local build. Cloudsmith serves the uploaded `.deb`, so its SHA-256 should match the local and GitHub copies.
 
@@ -86,5 +86,5 @@ Use one Cloudsmith repository for stable releases:
 - A clean checkout of the tag produces the archive, `.deb`, RPM and `SHA256SUMS`; `check-packages.sh "$VERSION"` passes; `SHA256SUMS` passes; the executable reports the expected version.
 - The GitHub draft contains exactly those four files; after publication the release is immutable and its digests match `dist/`.
 - The exact `.deb` uploaded to Cloudsmith has the same SHA-256 as `dist/` and the GitHub release asset.
-- On a clean Debian 13 `amd64` client, the Pages `.sources` flow completes with the three commands, `apt policy fort-hamilton` shows the intended channel/version, and `/usr/bin/fort --version` matches the release. An upgrade from the previous version works.
+- On separate clean Debian 13 `amd64` clients, the automatic and manual installs both complete, `apt policy fort-hamilton` shows the intended channel/version, and `/usr/bin/fort --version` matches the release. An upgrade from the previous version works.
 - The published install and verification instructions match the new flow; historical release instructions still make sense or are marked historical.

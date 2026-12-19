@@ -12,7 +12,7 @@ VERSION ?= development
 CHANNEL ?= testing
 export GOWORK := off
 
-.PHONY: build release-snapshot release-build promote-apt apt-repo apt-check apt-check-keys apt-check-release apt-promote-check apt-pages-check apt-prepare test test-example test-compose-argv test-fort-up vet verify install-lint lint fmt check vuln clean
+.PHONY: build release-snapshot release-build promote-apt apt-repo apt-check apt-check-installer apt-check-keys apt-check-release apt-promote-check apt-pages-check apt-prepare test test-example test-compose-argv test-fort-up vet verify install-lint lint fmt check vuln clean
 
 build:
 	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 "$(GO)" build -mod=readonly -trimpath -ldflags "-X main.version=$(VERSION)" -o fort ./cmd/fort
@@ -46,6 +46,9 @@ apt-repo:
 
 apt-check:
 	bash scripts/check-apt-repo.sh "$(APT_IMAGE)"
+
+apt-check-installer:
+	bash scripts/test-apt-installer.sh "$(APT_IMAGE)"
 
 apt-check-keys:
 	bash scripts/check-apt-keys.sh

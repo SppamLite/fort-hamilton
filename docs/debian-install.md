@@ -2,13 +2,31 @@
 
 ## Install today
 
-Use Debian 13 (`trixie`) on `amd64` with `sudo` and `ca-certificates`. [Cloudsmith](https://cloudsmith.com) hosts and signs one APT repository. GitHub Pages serves the setup file. No account, `curl` or `gpg` is required.
+Use Debian 13 (`trixie`) on `amd64` with `sudo` and `ca-certificates`. Choose **one** installation method. Both use the same [Cloudsmith](https://cloudsmith.com) repository and receive updates through APT. Neither requires an account or `gpg`.
 
 **First stable release pending.** The repository was initially used for `0.4.0~rc.4`. Wait for a final version before using the commands below for a stable install. Future release candidates are [direct downloads](#install-a-single-download-without-a-repository) only.
 
 If you use Debian’s `fort-validator`, choose the [portable archive](../README.md#linux-release-download) instead. Both Debian packages install `/usr/bin/fort`.
 
-**Already configured?** If you have `fort-hamilton-testing.sources` or the manual Cloudsmith entry, skip step 1. The URL and signing key are unchanged. Don’t add a second entry. Run one command at a time and stop on any error.
+## Automatic installation
+
+After the first stable release, copy and paste this command into an interactive terminal as your normal user. It requires `curl`. Don’t pipe it into `sudo sh`.
+
+```sh
+curl -fsSL https://sppamlite.github.io/fort-hamilton/install.sh | sh
+```
+
+This executes code served by GitHub Pages. [Inspect the installer](install.sh) before running it. The script checks the `.sources` file against its embedded SHA-256, but that check cannot authenticate the script itself. To use a pin from a separately trusted copy of this guide instead, choose [manual installation](#manual-installation).
+
+The installer checks your system, reuses an unchanged current or historical Fort source, and uses `sudo` only to add the source if needed, refresh APT and install the exact stable candidate. It stops if the version isn’t `X.Y.Z` or that version doesn’t come exclusively from the expected Cloudsmith repository. When it reports success, run `fort`.
+
+If APT fails after the source was added, the source stays configured. Fix the reported error and rerun the installer. For an existing manual Cloudsmith entry, skip to [step 2](#2-refresh-apt-and-check-the-candidate). If a file was edited or you have duplicate entries, review them before proceeding. Never configure the same repository twice.
+
+## Manual installation
+
+No `curl` or downloaded shell script is required. Run one command at a time and stop on any error.
+
+**Already configured?** If you have `fort-hamilton.sources`, `fort-hamilton-testing.sources` or the manual Cloudsmith entry, skip step 1. The URL and signing key are unchanged.
 
 ### 1. Add the repository once
 
@@ -30,7 +48,7 @@ If the checksum fails, stop and investigate. If Pages is unavailable, use the [m
 sudo apt update --error-on=any
 ```
 
-During the transition, check `apt policy fort-hamilton` before installing. Expect the final version from `dl.cloudsmith.io` under `trixie/main`. Stop if the candidate contains `~rc` or there is no candidate.
+Check `apt policy fort-hamilton` before installing. Expect a final `X.Y.Z` candidate from `https://dl.cloudsmith.io/public/sppamlitte/fort-hamilton/deb/debian` under `trixie/main`. Stop if the candidate is missing, comes from elsewhere or contains `~rc`.
 
 ### 3. Install Fort
 
@@ -43,6 +61,10 @@ sudo apt install --no-remove fort-hamilton
 Run `apt policy fort-hamilton` and `/usr/bin/fort --version`. Debian version `X.Y.Z` should report `fort (vX.Y.Z)`. Launch the editor with `fort`. You only need Podman to [launch services with `fort up`](../README.md#launch-with-fort-up).
 
 APT offers future final releases during normal upgrades. To upgrade explicitly, repeat steps 2 and 3 and check the installed version again. Debian sorts `0.4.0~rc.4` before `0.4.0`, so upgrading from the original candidate to that final version needs no uninstall.
+
+## Uninstall
+
+Run `sudo apt remove fort-hamilton`. To stop receiving repository updates, remove only the source you added. For the automatic installer on a fresh system, that’s `sudo rm /etc/apt/sources.list.d/fort-hamilton.sources`. For older or manual setups, check the filename first. Then run `sudo apt update --error-on=any`.
 
 ## Install a single download without a repository
 

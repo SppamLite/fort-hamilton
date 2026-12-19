@@ -57,6 +57,12 @@ li a:active, summary:active { background: var(--signal); }
 .note code { color: var(--ink); }
 .rail .note { max-width: 23ch; margin-bottom: 0; }
 details { border-block: 1px solid; }
+details + details { border-top: 0; }
+.command { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; background: var(--wash); padding: .75rem; }
+.command pre { flex: 1 1 50ch; min-width: 0; margin: 0; padding: 0; user-select: all; }
+.command button { font: inherit; font-size: .875rem; color: var(--ink); background: var(--paper); border: 1px solid; cursor: pointer; padding: .4rem .65rem; }
+.command button:hover { background: var(--signal); }
+.command + .note { margin: 0; }
 summary, .guides a { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
 summary { cursor: pointer; list-style: none; }
 summary::-webkit-details-marker { display: none; }

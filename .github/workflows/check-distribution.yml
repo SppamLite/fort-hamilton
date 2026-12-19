@@ -9,6 +9,7 @@ on:
       - 'docs/fort.css'
       - 'docs/fort-editor.png'
       - 'docs/fort-hamilton.sources'
+      - 'docs/install.sh'
       - 'docs/debian-install.md'
       - 'Makefile'
       - 'scripts/stage-homepage.sh'
@@ -34,3 +35,5 @@ jobs:
           done
           bash scripts/test-apt-release.sh
           bash scripts/stage-homepage.sh "$RUNNER_TEMP/site" --with-cloudsmith
+      - name: Test the installer in an isolated Debian 13 client
+        run: make apt-check-installer CONTAINER_ENGINE=docker
