@@ -20,7 +20,7 @@ Fort edits application secrets locally in a terminal. It encrypts values in `<na
 
 ## Capabilities and Constraints
 
-Feature the current release candidate. Guide users from installation to creating an encrypted `<name>.fort.json` file and launching services. Prioritize the Debian package and provide the portable archive and RPM. Link to the Cloudsmith testing channel for Debian 13 amd64. Keep direct GitHub downloads available without adding a repository. Keep release verification ahead of installation. Do not publish the local rehearsal's credentials or URLs.
+Feature the current release candidate. Guide users from installation to creating an encrypted `<name>.fort.json` file and launching services. Prioritize the Debian package and provide the portable archive and RPM. Use one Cloudsmith repository for stable releases on Debian 13 amd64. Offer release candidates as direct GitHub downloads. Keep direct GitHub downloads available without adding a repository. Keep release verification ahead of installation. Do not publish the local rehearsal's credentials or URLs.
 
 ## Brand Commitments
 

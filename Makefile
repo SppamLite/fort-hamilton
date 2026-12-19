@@ -12,7 +12,7 @@ VERSION ?= development
 CHANNEL ?= testing
 export GOWORK := off
 
-.PHONY: build release-snapshot release-build apt-repo apt-check apt-check-keys apt-check-release apt-promote-check apt-pages-check apt-prepare test test-example test-compose-argv test-fort-up vet verify install-lint lint fmt check vuln clean
+.PHONY: build release-snapshot release-build promote-apt apt-repo apt-check apt-check-keys apt-check-release apt-promote-check apt-pages-check apt-prepare test test-example test-compose-argv test-fort-up vet verify install-lint lint fmt check vuln clean
 
 build:
 	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 "$(GO)" build -mod=readonly -trimpath -ldflags "-X main.version=$(VERSION)" -o fort ./cmd/fort
@@ -32,6 +32,14 @@ release-snapshot release-build: $(GORELEASER)
 	$(GORELEASER) check
 	GO="$(GO)" $(GORELEASER) release --clean --skip=publish $(if $(filter release-snapshot,$@),--snapshot)
 	cd dist && sha256sum --strict -c SHA256SUMS
+
+promote-apt: export VERSION := $(VERSION)
+promote-apt:
+ifeq ($(origin CONFIRM),command line)
+	bash scripts/promote-apt-release.sh --confirm "$$CONFIRM"
+else
+	bash scripts/promote-apt-release.sh
+endif
 
 apt-repo:
 	bash scripts/build-apt-repo.sh "$(APT_IMAGE)" dist/apt

@@ -1,4 +1,4 @@
-name: Build and release
+name: Build and check
 
 on:
   pull_request:
@@ -14,8 +14,6 @@ on:
       - 'scripts/stage-homepage.sh'
   push:
     branches: [master]
-    # GitHub does not apply path filters to tag pushes.
-    tags: ['v[0-9]*']
     paths-ignore: *non_app_paths
   workflow_dispatch:
 
@@ -37,7 +35,6 @@ jobs:
         with:
           go-version-file: go.mod
       - name: Restore pinned golangci-lint
-        if: github.ref_type != 'tag'
         id: tools
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -76,139 +73,5 @@ jobs:
       - name: Build and compare GoReleaser packages
         shell: bash
         run: |
-          if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF_TYPE" == tag ]]; then
-            if [[ ! "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[[:alnum:]]+([.-][[:alnum:]]+)*)?$ ]]; then
-              echo 'Expected a tag such as v0.1.0 or v0.1.0-rc.1.' >&2
-              exit 1
-            fi
-            GORELEASER_CURRENT_TAG="$GITHUB_REF_NAME" make release-build
-            bash scripts/check-packages.sh "$GITHUB_REF_NAME"
-          else
-            make release-snapshot
-            bash scripts/check-packages.sh
-          fi
-      - name: Upload manual snapshot or release packages
-        if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref_type == 'tag')
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: fort-linux-amd64
-          retention-days: ${{ github.event_name == 'workflow_dispatch' && 3 || 0 }}
-          path: |
-            dist/*.tar.gz
-            dist/*.deb
-            dist/*.rpm
-          if-no-files-found: error
-          compression-level: 0
-
-  # Only tag pushes can request a signing identity. Never run the built binary here.
-  sign:
-    if: github.event_name == 'push' && github.ref_type == 'tag' && github.repository == 'SppamLite/fort-hamilton'
-    needs: [check, build]
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: read
-      id-token: write
-      attestations: write
-    steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          name: fort-linux-amd64
-          path: release
-      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
-        with:
-          cosign-release: v3.1.6
-      - name: Sign and verify the package checksums with GitHub Actions OIDC
-        working-directory: release
-        run: |
-          # Hash the actual handoff, not a manifest supplied by the build job.
-          sha256sum fort-linux-amd64.tar.gz fort-hamilton_*_amd64.deb fort-hamilton-*.x86_64.rpm > SHA256SUMS
-          cosign sign-blob --yes --bundle SHA256SUMS.sigstore.json SHA256SUMS
-          cosign verify-blob --bundle SHA256SUMS.sigstore.json \
-            --certificate-identity "$GITHUB_SERVER_URL/$GITHUB_WORKFLOW_REF" \
-            --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-            SHA256SUMS
-      - name: Attest all three downloads in one build record
-        id: provenance
-        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
-        with:
-          subject-checksums: release/SHA256SUMS
-          create-storage-record: false
-      - name: Verify each attested file, workflow, tag, and commit
-        working-directory: release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          BUNDLE: ${{ steps.provenance.outputs.bundle-path }}
-        run: |
-          cp "$BUNDLE" provenance.json
-          while read -r _ asset; do
-            gh attestation verify "$asset" --bundle provenance.json \
-              --repo "$GITHUB_REPOSITORY" --deny-self-hosted-runners \
-              --cert-identity "$GITHUB_SERVER_URL/$GITHUB_WORKFLOW_REF" \
-              --source-ref "$GITHUB_REF" --source-digest "$GITHUB_SHA"
-          done < SHA256SUMS
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: fort-release-proof
-          path: |
-            release/SHA256SUMS
-            release/SHA256SUMS.sigstore.json
-            release/provenance.json
-          if-no-files-found: error
-
-  release:
-    needs: sign
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: write
-      attestations: read
-    concurrency:
-      group: release-${{ github.ref }}
-    steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          name: fort-linux-amd64
-          path: release
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          name: fort-release-proof
-          path: release
-      - name: Publish GitHub Release
-        working-directory: release
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          downloads=(fort-linux-amd64.tar.gz fort-hamilton_*_amd64.deb fort-hamilton-*.x86_64.rpm)
-          sha256sum "${downloads[@]}" | cmp - SHA256SUMS
-          if [[ "$(gh api "repos/$GH_REPO/commits/$GITHUB_REF" --jq .sha)" != "$GITHUB_SHA" ]]; then
-            echo 'The release tag no longer points to the tested commit.' >&2
-            exit 1
-          fi
-          flags=(--verify-tag --generate-notes)
-          if [[ "$GITHUB_REF_NAME" == *-* ]]; then
-            flags+=(--prerelease)
-          fi
-          gh release create "$GITHUB_REF_NAME" "${flags[@]}" \
-            "${downloads[@]}" SHA256SUMS SHA256SUMS.sigstore.json provenance.json
-      - name: Check release immutability and all three published downloads
-        working-directory: release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          if [[ "$(gh api "repos/$GH_REPO/releases/tags/$GITHUB_REF_NAME" --jq .immutable)" != true ]]; then
-            echo 'Release published without immutability. Enable immutable releases before the next tag.' >&2
-            exit 1
-          fi
-          # GitHub may need time to index its release attestation.
-          for delay in 0 5 10 20 30; do
-            sleep "$delay"
-            if gh release verify "$GITHUB_REF_NAME"; then
-              while read -r _ asset; do
-                gh release verify-asset "$GITHUB_REF_NAME" "$asset"
-              done < SHA256SUMS
-              exit 0
-            fi
-          done
-          exit 1
+          make release-snapshot
+          bash scripts/check-packages.sh

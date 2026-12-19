@@ -1,8 +1,8 @@
 # Releasing Fort
 
-The routine path is to [publish a GitHub Release](#prepare-and-publish), [promote its original Debian package to Cloudsmith](#promote-a-debian-package-to-cloudsmith), and [update the homepage](#publish-the-installation-homepage) as needed. The local APT signing and Pages delivery rehearsals are only for the self-hosted fallback.
+[Publish a GitHub Release](#prepare-and-publish) for each tag. For final releases only, [promote the original Debian package to Cloudsmith](#promote-a-debian-package-to-cloudsmith). [Update the homepage](#publish-the-installation-homepage) as needed. The local APT signing and Pages delivery rehearsals are only for the self-hosted fallback.
 
-The [GitHub Actions workflow](../.github/workflows/build-release.yml) publishes a release when you push a version tag. A tag such as `v0.1.0-rc.1` marks a version for testing before general release. If you run the workflow manually, it does not publish a release.
+**Build once on Linux `amd64`.** The tested local files are the release. [CI](#what-ci-checks) checks unsigned snapshots only. Merge the workflow cutover before pushing a tag: older revisions can still run the former publishing workflow.
 
 ## Build a local snapshot
 
@@ -34,7 +34,7 @@ Both native packages install `/usr/bin/fort`. On Debian, `fort-validator` owns t
 
 Retain the license and notices when redistributing Fort. The current release has no MPL dependencies and does not require a separate source archive.
 
-Before tagging, run `make release-snapshot` and `bash scripts/check-packages.sh`. Review `dist/licenses/THIRD-PARTY-NOTICES.txt` against dependency changes. Check for embedded code, nonstandard license names, additional source obligations and changes to the package license expression. File discovery is not a substitute for this review.
+Before publishing, review `dist/licenses/THIRD-PARTY-NOTICES.txt` from the tagged build against dependency changes. Check for embedded code, nonstandard license names, additional source obligations and changes to the package license expression. File discovery is not a substitute for this review.
 
 ## Test a tagged build without publishing
 
@@ -45,7 +45,7 @@ make release-build &&
   bash scripts/check-packages.sh "$(git describe --tags --exact-match)"
 ```
 
-GoReleaser creates the release filenames and versions without signing or publishing. The script compares the executable, licenses and notices in each download against the local build outputs. Do not upload these local files.
+GoReleaser creates the release filenames and versions without signing or publishing. The script compares the executable, licenses and notices in each download against the local build outputs. Keep that `dist/` intact for publication, verification and APT promotion. Don’t run another build between these steps.
 
 ## Test a local APT repository
 
@@ -78,18 +78,18 @@ The test installs `fort-hamilton` by name, compares `/usr/bin/fort` with the pac
 
 Use `make apt-promote-check` to rehearse promotion of an existing GitHub release. `make apt-check-release` runs the same check. Neither command builds a package, changes `dist/`, commits files, or publishes anything.
 
-In addition to the [local APT test tools](#test-a-local-apt-repository), use `gpgv`, `awk`, `gzip`, `cmp`, Git, a current authenticated GitHub CLI, and Cosign 3. If `cosign` is not on `PATH`, set `COSIGN` to the executable path.
+In addition to the [local APT test tools](#test-a-local-apt-repository), use `gpgv`, `awk`, `gzip`, `cmp`, Git and a current authenticated GitHub CLI. Keep the original `.deb` and `SHA256SUMS` in `dist/`. Don’t set `APT_DEB` or rebuild a historical release to supply these files.
 
-Choose a trusted local tag and confirm its commit before running the test. Use `vX.Y.Z` or `vX.Y.Z-rc.N`. Do not set `APT_DEB`.
+Use the reviewed tag. The fallback’s `testing` channel is a local simulation, not a Cloudsmith destination:
 
 ```sh
-git rev-parse --verify 'refs/tags/v0.4.0-rc.4^{commit}'
-make apt-promote-check VERSION=v0.4.0-rc.4 CHANNEL=testing
+git rev-parse --verify "refs/tags/$tag^{commit}"
+make apt-promote-check VERSION="$tag" CHANNEL=testing
 ```
 
 `CHANNEL` defaults to `testing`. Use `CHANNEL=stable` only for final releases. The test rejects release candidates for `stable` before any download. The GitHub prerelease flag must match the tag.
 
-1. The test downloads the `.deb` and proofs from the immutable release. It checks the release attestation, Cosign signature on `SHA256SUMS`, package checksum, and build provenance. The provenance must match the release workflow, tag, and local commit.
+1. The test checks the immutable GitHub release and tag commit against the local tag. It downloads only the `.deb` and `SHA256SUMS`, compares the checksum files byte for byte and verifies both packages against the same SHA-256.
 2. Review the printed channel, tag, commit, package, version, architecture, filename, and SHA-256 digest. The rehearsal prepares the same unsigned metadata as the [review step](#prepare-unsigned-testing-metadata), verifies that the publication verifier rejects it without signatures, and continues automatically with a disposable signing subkey. It does not request production approval.
 3. The test simulates a [90-day release](apt-distribution.md#proposed-signing-policy) issued 60 days ago. It verifies the original signatures and renews only the dates and signatures. The indexes and package bytes stay unchanged.
 4. The test removes the private keys and package pool. It verifies the [metadata handoff](apt-distribution.md#signed-metadata-in-git) and downloads the package again. The new download must match both the signed index and the original bytes.
@@ -102,7 +102,7 @@ To test delivery over local HTTP, run the [Pages rehearsal](#rehearse-pages-deli
 If a release rehearsal fails during or after download, it prints the path to a private `fort-apt.*` directory. Treat the files as untrusted. Do not install or publish them. The directory can contain release downloads, `integrity.log`, and copies of the pool and Pages packages. The scripts remove the separate signing directory and test containers. A successful run removes the diagnostic directory too.
 
 1. Save the terminal error and the diagnostic directory before temporary storage clears. Do not share credentials or raw terminal logs.
-2. Read `integrity.log` in order. Compare the download, signed checksum, builder, index, second download, and client digests. Only compare package digests with other package digests.
+2. Read `integrity.log` in order. Compare the local build, GitHub download, builder, index, second download and client digests. Only compare package digests with other package digests.
 3. For each client, compare the extracted executable digest with the installed executable digest. `cmp` reports the first byte that differs.
 4. If the log contains cleanup hashes, compare them with the earlier values. A later match does not cancel a failure.
 5. After the investigation, remove the diagnostic directory.
@@ -113,13 +113,13 @@ The deliberate substitution test changes the first byte of a separate package co
 
 This is a local review step for the self-hosted fallback, **not approval to sign or publish**. Cloudsmith generates its own indexes; skip this step for hosted packages. Use a trusted checkout and the [promotion tools](#rehearse-an-apt-release) under the normal development account, without a signing key. Review the immutable release and its source commit independently. Supply the full 40-character commit, not the annotated tag object ID. Do not automatically derive the expected value from the checkout.
 
-For example, after reviewing `v0.4.0-rc.4`:
+With `reviewed_commit` set to that independent value:
 
 ```sh
-make apt-prepare VERSION=v0.4.0-rc.4 CHANNEL=testing APT_COMMIT=02779e9c91da82faaf4401bcc58e36f1503335cb
+make apt-prepare VERSION="$tag" CHANNEL=testing APT_COMMIT="$reviewed_commit"
 ```
 
-The target rejects another channel, a missing or mismatched commit, `APT_DEB`, and an existing `dist/apt-review` path. It checks the immutable release, release attestation, Cosign signature, exact checksum and build provenance as in the rehearsal. Rootless Podman builds the indexes. The [preparation script](../scripts/prepare-apt-metadata.sh) checks the 90-day metadata against the package and verified digest before exposing only these unsigned files under `dist/apt-review/dists/trixie/`:
+The target rejects another channel, a missing or mismatched commit, `APT_DEB`, and an existing `dist/apt-review` path. It performs the same tag, immutable release and local build comparisons as the rehearsal. Rootless Podman builds the indexes. The [preparation script](../scripts/prepare-apt-metadata.sh) checks the 90-day metadata against the package and verified digest before exposing only these unsigned files under `dist/apt-review/dists/trixie/`:
 
 - `Release`
 - `main/binary-amd64/Packages`
@@ -133,7 +133,7 @@ After the [key ceremony](apt-key-ceremony.md) and separate signing approval, com
 
 ## Publish the installation homepage
 
-The [Publish homepage workflow](../.github/workflows/pages.yml) runs manually on `master` in `SppamLite/fort-hamilton`. It publishes the homepage, its assets, and `fort-hamilton-testing.sources`. Pushes, tags, and release builds do not deploy the site. Cloudsmith serves and signs the APT repository; the Pages file only configures it. No private signing keys or personal tokens are needed.
+The [Publish homepage workflow](../.github/workflows/pages.yml) runs manually on `master` in `SppamLite/fort-hamilton`. It publishes the homepage with its APT instructions, its assets and `fort-hamilton.sources`. Pushes, tags, and release builds do not deploy the site. Cloudsmith serves and signs the APT repository; the Pages file only configures it. No private signing keys or personal tokens are needed.
 
 **Pages replaces the whole site.** Keep this workflow while Cloudsmith hosts the packages. If migrating the repository itself to Pages, replace this workflow; every subsequent deployment would need to include the repository.
 
@@ -141,7 +141,7 @@ The [Publish homepage workflow](../.github/workflows/pages.yml) runs manually on
 2. Under **Settings → Pages → Build and deployment**, choose **GitHub Actions** as the source. Do not select the `docs/` folder or generate another workflow.
 3. Under **Settings → Environments**, create or edit `github-pages`. Restrict deployments to the `master` branch under **Selected branches and tags**. Add a required reviewer if you want a separate approval step.
 4. Once the workflow is on `master`, open **Actions → Publish homepage → Run workflow**, select `master`, and run it. Approve the deployment if prompted.
-5. Open the deployment URL. Check the homepage links and verify the live `fort-hamilton-testing.sources` using the [Debian install instructions](debian-install.md#install-today). With the default domain, the project URL is `https://sppamlite.github.io/fort-hamilton/`.
+5. Open the deployment URL. Check the homepage links and verify the live `fort-hamilton.sources` using the [Debian install instructions](debian-install.md#install-today). With the default domain, the project URL is `https://sppamlite.github.io/fort-hamilton/`.
 
 ## Rehearse Pages delivery
 
@@ -150,7 +150,7 @@ The local rehearsal uses the same [homepage staging script](../scripts/stage-hom
 For the full delivery test, use `diff` and the [promotion tools and trusted tag](#rehearse-an-apt-release) above. Podman pulls the pinned BusyBox image if it is missing.
 
 ```sh
-make apt-pages-check VERSION=v0.4.0-rc.4 CHANNEL=testing
+make apt-pages-check VERSION="$tag" CHANNEL=testing
 ```
 
 This runs the promotion and offline APT checks plus an HTTP installation. The test stages the [public files](apt-distribution.md#local-pages-rehearsal) after removing the private key. A read-only BusyBox server and a fresh Debian 13 client share an isolated loopback network. The client has no mount of the repository. Neither container has external network access. The test publishes no host port.
@@ -174,46 +174,76 @@ bash scripts/stage-apt-pages.sh "$out" "$sources" "$sources_sha256" \
 
 ## Repository settings
 
-A repository administrator must [enable release immutability](https://docs.github.com/en/code-security/how-tos/secure-your-supply-chain/establish-provenance-and-integrity/prevent-release-changes) under **Settings → General → Releases**. This setting locks the tag and assets of future releases only. The workflow checks the result **after publication**. It cannot enable the setting or undo publication.
-
-Restrict creation, updates, and deletion of `v*` tags to trusted maintainers. Review changes to the release workflow before tagging. GitHub grants the signing job a short-lived identity for the tagged workflow. Cosign records the signing event in the public Sigstore transparency log. No private signing key goes into repository secrets.
+Keep [release immutability](https://docs.github.com/en/code-security/how-tos/secure-your-supply-chain/establish-provenance-and-integrity/prevent-release-changes) enabled under **Settings → General → Releases**. It locks the tag and assets at publication, not while drafting. Restrict `v*` tags to trusted maintainers. CI needs no publishing credentials.
 
 ## Prepare and publish
 
-1. Merge the workflow and release changes into `master`.
-2. Make sure **Build and release** passes on the commit you plan to release. If path filters skipped it, run the workflow manually on that revision before tagging.
-3. Review [licenses and source](#licenses-and-source) for all release artifacts. [Cloudsmith promotion](#promote-a-debian-package-to-cloudsmith) requires separate approval and is not part of the tag workflow.
-4. Run the [Podman launch smoke test](../examples/podman-secrets-smoke/) on a Linux `amd64` host that runs Podman without root. CI does not run this test.
-5. Obtain explicit approval for the tag and full tested commit. From the repository root, create an annotated tag on that commit. Push only that tag. For example:
+Start with a clean checkout of the approved commit on `master` and a passing **Build and check** run for that commit. If path filters skipped it, dispatch it manually first. Check `git status --short` and `git rev-parse HEAD`. Use the [tagged build tools](#test-a-tagged-build-without-publishing) and an authenticated GitHub CLI. Move anything you need out of `dist/` before the build. Stop on any failure.
 
-   ```sh
-   git tag -a v0.1.0-rc.1 -m 'Fort v0.1.0-rc.1'
-   git push origin refs/tags/v0.1.0-rc.1
-   ```
+In Bash, set `tag` to the approved `vX.Y.Z` or `vX.Y.Z-rc.N` and build once:
 
-6. On [GitHub Releases](https://github.com/SppamLite/fort-hamilton/releases), make sure that the release shows `Immutable` and all six files listed below.
-7. Follow the [Linux release download instructions](../README.md#linux-release-download) to test the published files.
+```bash
+git tag -a "$tag" -m "Fort $tag"
+make release-build
+bash scripts/check-packages.sh "$tag"
+sha256sum dist/fort_linux_amd64_v1/fort dist/fort-hamilton_*_amd64.deb
+```
+
+Record the executable and package hashes for the Debian client. Review [licenses and notices](#licenses-and-source). If the launcher changed, follow the [rootless Podman prerequisites](../examples/podman-secrets-smoke/#live-runtime-prerequisites) and run the driver against the tagged executable before pushing. Start with no `./fort` in this checkout; `make test-fort-up` would build a different binary.
+
+```bash
+(ln -sT dist/fort_linux_amd64_v1/fort ./fort || exit 1
+ trap 'rm -f ./fort' EXIT
+ python3 examples/podman-secrets-smoke/fort-up.py)
+```
+
+Push just the reviewed tag, then create a **draft** with the four files below:
+
+```bash
+flags=()
+if [[ $tag == *-rc.* ]]; then flags+=(--prerelease); fi
+git push origin "refs/tags/$tag" &&
+  gh release create "$tag" --draft --verify-tag --generate-notes "${flags[@]}" \
+    dist/fort-linux-amd64.tar.gz dist/fort-hamilton_*_amd64.deb \
+    dist/fort-hamilton-*.x86_64.rpm dist/SHA256SUMS
+```
+
+Review the draft tag, target commit, prerelease flag, notes and exactly four assets on [GitHub Releases](https://github.com/SppamLite/fort-hamilton/releases). Compare their displayed digests with `sha256sum dist/fort-linux-amd64.tar.gz dist/*.deb dist/*.rpm dist/SHA256SUMS`. Only then publish in the GitHub UI. Confirm the release shows **Immutable** and [verify the downloads](#verify-the-downloads) before considering APT.
 
 ## Promote a Debian package to Cloudsmith
 
-This manual step publishes to the [public testing channel](apt-distribution.md#cloudsmith-testing-repository). It does not require a Pages deployment or a local signing key. See the [current testing publication](apt-distribution.md#current-testing-publication) for a verification record.
+**Final tags only.** Release candidates stay on GitHub. The [existing Cloudsmith repository](apt-distribution.md#cloudsmith-repository) is the only APT destination. Promotion requires separate approval. Follow the [first stable release checklist](apt-distribution.md#first-stable-release) for the transition from the initial RC. Subsequent package-only changes need no Pages deployment.
 
-1. Confirm the immutable release tag resolves to the approved source commit. Download the original `amd64` `.deb`, `SHA256SUMS`, `SHA256SUMS.sigstore.json` and `provenance.json` into an empty directory. Never promote a snapshot, a rebuilt package or a release missing [licenses, notices or required source](#licenses-and-source).
-2. Verify the [signed checksum](#verify-the-signed-checksum) and run `gh release verify-asset` for the package. Verify `provenance.json` with `gh attestation verify --bundle` against the GitHub-hosted release workflow, exact tag and approved source commit. Inspect the package name, version, architecture and contents. Stop on any mismatch.
-3. **Obtain separate upload approval** for the filename, version, architecture, SHA-256 and destination. In the authenticated [Cloudsmith repository](https://cloudsmith.io/~sppamlitte/repos/fort-hamilton/), compare **Public Keys** with the [recorded fingerprint](apt-distribution.md#cloudsmith-testing-repository).
-4. Choose **Upload → Debian**. Select only the verified `.deb`, distribution `debian/trixie`, component `main`. Leave the optional source and changes files empty and **Replace Packages w/ Same Version** unchecked. Wait for synchronization.
-5. Follow the [Debian install guide](debian-install.md#install-today) on clean Debian 13 `amd64` over HTTPS without credentials or `fort-validator`. A successful `apt update` validates the signed indexes with the pinned key. Check `apt policy fort-hamilton`, then use `apt-get download fort-hamilton` and compare the downloaded `.deb` with the approved SHA-256 before installing. Check `/usr/bin/fort --version` after installation.
-6. For subsequent releases, test an APT upgrade on a separate Debian client. Check the candidate, installed version, and a representative launch.
+1. From the original checkout, run `make promote-apt VERSION="$tag"` to [preview with the CLI](#upload-with-the-cloudsmith-cli), or `VERSION="$tag" bash scripts/check-apt-release.sh --verify-only` for dashboard uploads. Check the commit, filename and SHA-256 against the approved build. Both paths compare the local `.deb` and `SHA256SUMS` with the immutable GitHub release without executing the download.
+2. In the authenticated Cloudsmith dashboard, confirm `sppamlitte/fort-hamilton` and the [**Public Keys** fingerprint](apt-distribution.md#cloudsmith-repository). Upload once, using either the [local CLI](#upload-with-the-cloudsmith-cli) or **Upload → Debian** in the dashboard. For the dashboard, select the original `dist/fort-hamilton_*_amd64.deb`, distribution `debian/trixie`, component `main`. Leave source and changes files empty and **Replace Packages w/ Same Version** unchecked. Wait for synchronization.
+3. On clean Debian 13 `amd64`, follow the [install guide](debian-install.md#install-today) through `apt update`. Before the renamed file is live on Pages, use the verified `docs/fort-hamilton.sources` from the reviewed checkout instead. Check `apt policy fort-hamilton` for the expected Cloudsmith URL and final version. In an empty directory, run `apt-get download fort-hamilton` and `sha256sum ./*.deb`. Compare with the recorded package hash. To check all three copies together, transfer that file to the workstation and run `VERSION="$tag" bash scripts/check-apt-release.sh --verify-only "$cloudsmith_deb"` with its path.
+4. Install with `sudo apt install --no-remove fort-hamilton`. Check `apt policy fort-hamilton`, `/usr/bin/fort --version` and `sha256sum /usr/bin/fort` against the approved version, tag and local executable hash. Repeat the candidate, download and installed-file checks on an upgrade from the previous version.
 
-## What the workflow builds and publishes
+### Upload with the Cloudsmith CLI
 
-On pull requests and pushes to `master`, [Build and release](../.github/workflows/build-release.yml) runs the Go checks and compares all three unsigned snapshot packages without uploading them. It skips changes confined to the root README and design documents, `.impeccable/`, `docs/`, and the Pages and APT scripts and workflows. Changes to the Makefile, build workflow, or application still run the full checks, even alongside documentation edits.
+Run the [promotion helper](../scripts/promote-apt-release.sh) manually from the original checkout. Use authenticated GitHub and Cloudsmith CLIs (Cloudsmith options checked with 1.32.3). If `cloudsmith` is not on `PATH`, export `CLOUDSMITH` with the full executable path. Keep credentials out of command arguments, Git and CI.
 
-[Check Pages and APT](../.github/workflows/check-distribution.yml) checks Bash syntax and stages the homepage when distribution scripts, homepage assets, or Pages workflows change. It neither deploys nor runs the full [APT rehearsal](#rehearse-an-apt-release). Publishing the homepage remains [manual](#publish-the-installation-homepage).
+**Preview only:** replace `vX.Y.Z` with the approved final tag. Check the reported SHA-256, `whoami` account, package path and destination. The default runs `cloudsmith push deb --dry-run`, which may contact Cloudsmith but does not upload the package.
 
-To download an unsigned snapshot, run **Actions → Build and release → Run workflow**. The `fort-linux-amd64` artifact is available for three days. A manual run never signs or publishes, even when you select a tag.
+```sh
+make promote-apt VERSION=vX.Y.Z
+```
 
-Only pushes to `master` save the compiled linter. Pull requests can reuse an exact match. Tag pushes bypass path filters and install the pinned linter afresh. Only version tag pushes to `SppamLite/fort-hamilton` can sign and publish. The release artifacts use the repository's default retention. The signing job waits for the tests and package comparisons, then calculates the checksums from the files it receives. It verifies the Cosign signature and the build record for each download before publication.
+**Publish only after review:** repeat that exact tag as `CONFIRM` on the Make command line. An inherited `CONFIRM` does not authorize an upload. The helper repeats verification, then uploads only the original `dist/fort-hamilton_X.Y.Z_amd64.deb` to `sppamlitte/fort-hamilton/debian/trixie` with `--component main --no-republish`. It never builds a package. Publication is disabled in CI.
+
+```sh
+make promote-apt VERSION=vX.Y.Z CONFIRM=vX.Y.Z
+```
+
+Wait for synchronization, then continue with the Debian client checks in step 3 above. If Cloudsmith reports a duplicate or synchronization fails, inspect the existing upload before retrying. Never switch to `--republish`.
+
+## What CI checks
+
+[Build and check](../.github/workflows/build-release.yml) runs tests, lint, module verification, a stub launch and unsigned snapshot package comparisons on relevant pull requests, pushes to `master` and manual runs. Tag pushes don’t trigger it. It has read-only repository access and never signs, attests, uploads release assets or promotes packages.
+
+[Check Pages and APT](../.github/workflows/check-distribution.yml) tests release comparisons offline and stages the homepage, including checking the bootstrap pins. It neither deploys nor runs the full [APT rehearsal](#rehearse-an-apt-release). Publishing the homepage remains [manual](#publish-the-installation-homepage).
+
+## Verify the downloads
 
 | File | Contents |
 | --- | --- |
@@ -221,33 +251,18 @@ Only pushes to `master` save the compiled linter. Pull requests can reuse an exa
 | `fort-hamilton_*_amd64.deb` | Debian package for `amd64` |
 | `fort-hamilton-*.x86_64.rpm` | RPM package for `x86_64` |
 | `SHA256SUMS` | SHA-256 digests of all three downloads |
-| `SHA256SUMS.sigstore.json` | Cosign signature and certificate for `SHA256SUMS` |
-| `provenance.json` | GitHub build attestation, a signed record that links all three downloads to their workflow and source commit |
 
-The GitHub CLI uploads all six assets to a draft before it publishes the release. GitHub creates a separate release attestation for immutable releases. The workflow verifies all three downloads against that record.
-
-The signature covers the checksum file, not the package manager metadata in a repository. Neither package contains a native package signature. Verify the download before you install it.
-
-## Verify the signed checksum
-
-Use [Cosign 3](https://docs.sigstore.dev/cosign/system_config/installation/) to verify one download without a GitHub login. Download the archive or one package into an empty directory. Get `SHA256SUMS` and `SHA256SUMS.sigstore.json` from the same release. In Bash, enter the tag and the exact filename:
+For one file, follow the [Linux release download instructions](../README.md#linux-release-download). For a published release, download into a fresh directory and compare with the **local** checksum file before checking all three downloads:
 
 ```bash
-unset verified
-read -r -p 'Fort release tag (including v): ' tag
-read -r -p 'Downloaded filename: ' file
-workflow=https://github.com/SppamLite/fort-hamilton/.github/workflows/build-release.yml
-[[ $tag == v[0-9]* && -f ./$file ]] &&
-  cosign verify-blob --bundle SHA256SUMS.sigstore.json \
-    --certificate-identity "$workflow@refs/tags/$tag" \
-    --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-    SHA256SUMS &&
-  awk -v file="$file" '$2 == file' SHA256SUMS | sha256sum --strict -c - &&
-  verified=$file
+downloads=$(mktemp -d) &&
+  gh release download "$tag" --dir "$downloads" &&
+  cmp dist/SHA256SUMS "$downloads/SHA256SUMS" &&
+  (cd "$downloads" && sha256sum --strict -c SHA256SUMS)
 ```
 
-Expect `Verified OK` and your exact filename followed by `: OK`. If either step fails, stop. Otherwise, follow the [installation instructions](../README.md#install-the-verified-file) in the same Bash session.
+Expect three `OK` results. Never run downloaded binaries on the upload machine. Checksums verify bytes against the release, not who built them. Historical releases may also contain a Cosign bundle and `provenance.json`; leave those assets untouched. New releases do not produce them.
 
 ## If publishing fails
 
-If the workflow fails, first find out whether GitHub published the release. Inspect any incomplete draft before retrying. If the last step fails after publication, investigate the repository setting and run `gh release verify-asset` again. Do not replace published assets. To correct a bad release, fix the cause and publish a new tag.
+Stop promotion. Inspect any incomplete draft before retrying with the same tested files. If the published release is mutable or a digest differs, investigate before proceeding. Never replace published assets. To correct a bad release, fix the cause and publish a new tag.

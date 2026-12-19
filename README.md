@@ -13,33 +13,29 @@ On a trusted development machine, [create and edit the environment](#create-an-e
 
 Fort supports Linux on `amd64` (`x86_64`) only. Fort does not support ARM.
 
-Start with [v0.4.0-rc.4](https://github.com/SppamLite/fort-hamilton/releases/tag/v0.4.0-rc.4), the initial release candidate. Install with APT on Debian 13 or use a verified direct download.
+The first stable release is pending. To try [v0.4.0-rc.4](https://github.com/SppamLite/fort-hamilton/releases/tag/v0.4.0-rc.4), use a [verified direct download](#linux-release-download).
 
 ### Debian 13 via APT
 
-Follow the [Debian install guide](docs/debian-install.md#install-today) to add the verified APT source and install `fort-hamilton` on Debian 13 (`trixie`) `amd64`. [Cloudsmith](https://cloudsmith.com) provides free open-source hosting for the public testing feed. No account is required.
+The [Debian install guide](docs/debian-install.md#install-today) covers stable installs and upgrades on Debian 13 (`trixie`) `amd64`. [Cloudsmith](https://cloudsmith.com) hosts one public repository. If you installed the original release candidate via APT, keep your existing source. Future release candidates will be available on GitHub only.
 
 ### Linux release download
 
-Open the [immutable GitHub release](https://github.com/SppamLite/fort-hamilton/releases/tag/v0.4.0-rc.4) and download one file into an empty directory. Use `fort-linux-amd64.tar.gz` for an installation without root, the `.deb` for Debian, or the `.rpm` for Fedora.
+Open the [immutable GitHub release](https://github.com/SppamLite/fort-hamilton/releases/tag/v0.4.0-rc.4) and download `SHA256SUMS` and one package or archive from that same release into an empty directory. Use `fort-linux-amd64.tar.gz` for an installation without root, the `.deb` for Debian, or the `.rpm` for Fedora.
 
 Both packages install `/usr/bin/fort`. If you use Debian’s `fort-validator`, choose the archive instead because both Debian packages install the same path.
 
-Use a current [GitHub CLI](https://cli.github.com/) with `gh auth login`. In the download directory, run these commands in Bash. Enter the exact tag you chose. The commands verify the release and the build workflow before installation:
+In the download directory, use Bash to check the exact filename against `SHA256SUMS`. No GitHub account is required.
 
 ```bash
 unset verified
-repo=SppamLite/fort-hamilton
-read -r -p 'Fort release tag (including v): ' tag
 read -r -p 'Downloaded filename: ' file
-[[ $tag == v[0-9]* && -f ./$file ]] &&
-  gh release verify-asset "$tag" "./$file" --repo "$repo" &&
-  gh attestation verify "./$file" --repo "$repo" --deny-self-hosted-runners \
-    --signer-workflow "$repo/.github/workflows/build-release.yml" --source-ref "refs/tags/$tag" &&
+[[ -f ./$file && $file != */* ]] &&
+  awk -v file="$file" '$2 == file' SHA256SUMS | sha256sum --strict -c - &&
   verified=$file
 ```
 
-If verification fails, stop. Do not rely on an unsigned checksum. To verify a single download without a GitHub account, use [Cosign](docs/releases.md#verify-the-signed-checksum).
+Expect your filename followed by `: OK`. Otherwise, stop. The checksum checks the download against the immutable release, not the identity of the builder.
 
 #### Install the verified file
 
@@ -48,7 +44,7 @@ After verification, install only the file you verified. In the same Bash session
 ```bash
 case "${verified:-}" in
   fort-linux-amd64.tar.gz) tar -xzf "$verified" fort && install -Dm755 fort "$HOME/.local/bin/fort" ;;
-  fort-hamilton_*_amd64.deb) sudo apt install "./$verified" ;;
+  fort-hamilton_*_amd64.deb) sudo apt install --no-remove "./$verified" ;;
   fort-hamilton-*.x86_64.rpm) sudo dnf install "./$verified" ;;
   *) echo 'No verified Fort download. Nothing installed.' >&2 ;;
 esac
@@ -262,9 +258,10 @@ If you need `golangci-lint`, run `make install-lint` to install the version that
 | `make check` | Runs the Fort and Secret API tests, checks the code, and verifies the Go modules |
 | `make release-snapshot` | Replaces `dist/` with [local Linux packages and checksums](docs/releases.md#build-a-local-snapshot) without publishing them |
 | `make release-build` | Replaces `dist/` with [packages for a clean version tag](docs/releases.md#test-a-tagged-build-without-publishing) without publishing them |
+| `make promote-apt VERSION=vX.Y.Z` | [Verifies and previews a stable Cloudsmith upload](docs/releases.md#upload-with-the-cloudsmith-cli); publishing requires separate confirmation |
 | `make apt-repo` | Builds an [unsigned local APT repository](docs/releases.md#test-a-local-apt-repository) in `dist/apt/` from an existing Fort `.deb` |
 | `make apt-check` | Tests installation and rejection of invalid APT downloads in disposable Debian containers |
-| `make apt-check-release VERSION=v0.4.0-rc.4` | [Reassembles a test APT repository](docs/releases.md#rehearse-an-apt-release) from signed metadata and a verified GitHub release |
+| `make apt-check-release VERSION=…` | [Rehearses the APT fallback](docs/releases.md#rehearse-an-apt-release) using the original `dist/` build and immutable GitHub release |
 | `make lint` | Checks source and test files against `.golangci.yml` |
 | `make fmt` | Formats code with `gofumpt` and `goimports` |
 | `make build && python3 examples/podman-secrets-smoke/offline.py` | Exercises setup, editing, transfer and launch through pseudoterminals with a stub runtime (Python 3.11+) |
@@ -280,7 +277,7 @@ Read these documents for more detail on Compose secrets, releases, architecture,
 
 - [Compose secrets guide](docs/compose-secrets.md): Opt-in syntax, runtime secret ownership, and cleanup.
 - [Open work](docs/roadmap.md): Tasks that are not yet implemented.
-- [Release process](docs/releases.md): How version tags build and publish downloads.
+- [Release process](docs/releases.md): How to build locally, publish a GitHub draft and promote the same package to APT.
 - [APT distribution](docs/apt-distribution.md): Cloudsmith signing key, verification record and self-hosted fallback.
 - [Product decisions](docs/product-brief.md): Design choices and tradeoffs.
 

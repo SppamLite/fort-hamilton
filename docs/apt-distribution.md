@@ -2,11 +2,11 @@
 
 [Install Fort on Debian 13 via APT](debian-install.md#install-today) or use a [verified GitHub download](../README.md#linux-release-download) without adding a repository.
 
-## Cloudsmith testing repository
+## Cloudsmith repository
 
-[Cloudsmith](https://cloudsmith.com) provides free open-source hosting for `sppamlitte/fort-hamilton`. GitHub Pages serves the homepage and a small [APT bootstrap file](fort-hamilton-testing.sources), not packages or indexes. GitHub Releases remains the source of the original packages and proofs, including the portable archive. Publishing a tag does not promote it to Cloudsmith.
+[Cloudsmith](https://cloudsmith.com) provides free open-source hosting for `sppamlitte/fort-hamilton`. GitHub Pages serves the homepage and a small [APT bootstrap file](fort-hamilton.sources), not packages or indexes. GitHub Releases hosts the original downloads and `SHA256SUMS`. [Manual promotion](releases.md#promote-a-debian-package-to-cloudsmith) uploads the same local `.deb` to Cloudsmith. Neither a tag nor a GitHub release triggers promotion.
 
-The public **testing** channel serves Debian 13 `amd64` at `https://dl.cloudsmith.io/public/sppamlitte/fort-hamilton/deb/debian`. The suite is `trixie`, not `testing`, and the component is `main`. This repository accepts release candidates. Keep any future stable channel separate.
+Use one public repository for Debian 13 `amd64`: `https://dl.cloudsmith.io/public/sppamlitte/fort-hamilton/deb/debian`. The suite stays `trixie` and the component stays `main`. Stable is an upload policy, not the APT suite: promote only final `vX.Y.Z` tags. Keep future release candidates on GitHub.
 
 Cloudsmith [signs repository metadata](https://docs.cloudsmith.com/supply-chain-security/signing-keys) with its own key. APT verifies that signature, not the GitHub build identity. We checked the fingerprint of the [public key](https://dl.cloudsmith.io/public/sppamlitte/fort-hamilton/gpg.key) against **Public Keys** in the authenticated Cloudsmith dashboard.
 
@@ -35,9 +35,17 @@ printf '%s\n' 'deb [arch=amd64 signed-by=/etc/apt/keyrings/fort-hamilton.asc] ht
 
 Continue with [refreshing APT and checking the candidate](debian-install.md#2-refresh-apt-and-check-the-candidate). Use only one source entry for this repository.
 
-## Current testing publication
+## First stable release
 
-The initial release candidate, [`v0.4.0-rc.4`](https://github.com/SppamLite/fort-hamilton/releases/tag/v0.4.0-rc.4), is available as `0.4.0~rc.4`. The Cloudsmith `.deb` matches the immutable GitHub asset (SHA-256 `fcb992e9addee4267bab91d6541e1c1a59b4946d4a938c62b5a45deb8256f98f`). A clean install from the live feed passed on Debian 13 `amd64` using the Pages `.sources` file.
+The original `fort-hamilton-testing.sources` and the new `fort-hamilton.sources` contain identical bytes. Existing installations need no changes. Do not create a second Cloudsmith repository, change the key or configure both files.
+
+1. [Promote the first final package](releases.md#promote-a-debian-package-to-cloudsmith) to `sppamlitte/fort-hamilton` without replacing the RC. Its Debian version must sort above `0.4.0~rc.4`. APT has no general rule to exclude future RCs, so never upload another one.
+2. Verify the final version is the APT candidate on a clean client and a client with the previous RC installed. Test installation and upgrade, comparing the package and executable hashes with the local build. The older RC need not be deleted to upgrade.
+3. Only after verification, update the featured release and remove the pending notices in the README, guide and homepage. [Deploy Pages](releases.md#publish-the-installation-homepage) and verify the canonical `.sources` URL and digest.
+
+### Historical testing publication
+
+The initial release candidate, [`v0.4.0-rc.4`](https://github.com/SppamLite/fort-hamilton/releases/tag/v0.4.0-rc.4), was published as `0.4.0~rc.4`. The Cloudsmith `.deb` matches the immutable GitHub asset (SHA-256 `fcb992e9addee4267bab91d6541e1c1a59b4946d4a938c62b5a45deb8256f98f`). A clean install from the live feed passed on Debian 13 `amd64` using the Pages `.sources` file.
 
 **Still open:** Cloudsmith’s signed metadata does not include `Valid-Until`. Confirm its refresh cadence before setting a client-side maximum age. The fallback’s 90-day policy does not apply here. See the [roadmap](roadmap.md#package-distribution).
 
@@ -50,7 +58,7 @@ If moving to Pages, give each channel its own URL and `.sources` file. Both chan
 
 - [ ] Complete the [offline rehearsal](apt-key-ceremony.md) with disposable keys and independent recovery media. The automated `make apt-check-keys` test is not a substitute. Record the sole maintainer's custody plan, both restore results, and the independent trust channel before approving permanent keys.
 - [ ] After approval, verify the permanent backup and workstation signer. Record the trusted public keyring, signing fingerprint, and SHA-256 of the final HTTPS `.sources` file outside the candidate changes. Do not reuse the loopback bootstrap file.
-- [ ] Review the selected immutable release, tag commit, proofs, and Debian package. Run the [Pages rehearsal](releases.md#rehearse-pages-delivery). [Prepare unsigned metadata](releases.md#prepare-unsigned-testing-metadata), then separately approve the exact `Release` digest before signing locally. Never promote a rehearsal signature.
+- [ ] Review the selected immutable release, tag commit, checksums, and Debian package. Run the [Pages rehearsal](releases.md#rehearse-pages-delivery). [Prepare unsigned metadata](releases.md#prepare-unsigned-testing-metadata), then separately approve the exact `Release` digest before signing locally. Never promote a rehearsal signature.
 - [ ] Retire the [Cloudsmith-backed Pages deployment](releases.md#publish-the-installation-homepage) before publishing APT. Review a replacement workflow that uses trusted verification code and independent pins, stages the complete site without private keys, and deploys only on approval. Confirm that a homepage edit preserves the repository.
 - [ ] Assign a renewal owner and schedule the day-60 reminder. Before announcing the channel, verify the live HTTPS bootstrap digest and test installation on a clean Debian 13 `amd64` client.
 
@@ -58,7 +66,7 @@ If moving to Pages, give each channel its own URL and `.sources` file. Both chan
 
 Promotion means selecting an existing release for a channel. Publishing a GitHub release does not automatically promote it.
 
-1. On the maintainer workstation, download the `.deb` and its proofs from the immutable release. Verify the release attestation, Cosign signature, and package checksum. Match the build provenance to the expected workflow, tag, and commit.
+1. On the maintainer workstation, compare the immutable release tag with the reviewed commit. Check the downloaded `.deb` and `SHA256SUMS` against the original local build as in the [promotion rehearsal](releases.md#rehearse-an-apt-release).
 2. Generate the package indexes from those exact bytes. Review the package name, version, architecture, and channel before signing. Sign `Release` locally to produce `InRelease` and `Release.gpg`.
 3. The Pages workflow must verify the signatures against a previously trusted public key. It must match the indexes and packages to the signed hashes. Stop deployment on any mismatch or expired metadata.
 4. Deploy the complete site together. A homepage edit must preserve the signed repository files without regenerating or signing them. Keep package binaries out of Git history.
