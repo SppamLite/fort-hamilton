@@ -148,8 +148,8 @@ Before deployment:
 
 1. Review [index.html](index.html) in a browser. If the page features a new release, update its status, tag, asset links, filenames, sizes and verification commands together.
 2. Inspect [install.sh](install.sh) as executable code that users run directly from Pages.
-3. Run `make apt-check-installer` with local rootless Podman.
-4. To inspect the exact files locally, run `mkdir -p dist && bash scripts/stage-homepage.sh dist/homepage --with-cloudsmith` from the repository root. The output directory `dist/homepage` must not exist.
+3. With the [source build tools](../README.md#build-from-source) and local rootless Podman, run `make apt-check-installer`.
+4. To inspect the exact files locally, run `mkdir -p dist && make stage-homepage SITE=dist/homepage` from the repository root. Set `SITE` to a new directory under an existing parent. Staging refuses to overwrite an existing path.
 
 To deploy the reviewed site:
 
@@ -207,6 +207,6 @@ When you redistribute Fort, retain the license and notices. The current release 
 
 [Build and check](../.github/workflows/build-release.yml) runs on relevant pull requests, pushes to `master` and manual requests. It runs tests, lint, module verification, a launch with a stub runtime and comparisons of unsigned snapshot packages. Tag pushes do not trigger it. It has read-only repository access and never signs, attests, uploads release assets or promotes packages.
 
-[Check Pages and APT](../.github/workflows/check-distribution.yml) runs on relevant pull requests and pushes to `master`. It tests release comparisons and the Cloudsmith helper offline. It stages the homepage, tests shell syntax and compares the `.sources` digest with the pins in the installer, guide and homepage.
+[Check Pages and APT](../.github/workflows/check-distribution.yml) runs on relevant pull requests and pushes to `master`. It tests release comparisons and the Cloudsmith helper offline. It tests the [Go staging code](../internal/dev/homepage) and runs `make stage-homepage`. Staging tests the installer syntax with `sh -n` and compares the `.sources` digest with the pins in the installer, guide and homepage.
 
 `make apt-check-installer` uses the pinned Debian 13 image with Docker in CI and Podman locally. After the image pull, the container runs without a network. It tests the piped installer with a local test repository, real APT and simulated `sudo`. It covers installation, reruns, upgrades and refusal cases. It does not test live Pages or Cloudsmith signatures. [Homepage deployment](#publish-the-installation-homepage) stays manual.

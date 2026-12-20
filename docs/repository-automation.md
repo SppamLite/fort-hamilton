@@ -1,11 +1,10 @@
 # Repository automation plan
 
-Phase 1 is complete. The Go migration has not started. For current release instructions, follow [Releasing Fort](releases.md).
+Phases 1 and 2 are complete. Package checks are next. For current release instructions, follow [Releasing Fort](releases.md).
 
 ## Decisions
 
 GitHub Releases hosts the original binaries, packages and checksums. GitHub Pages serves the homepage, [installer](install.sh) and APT source file. Keep [Cloudsmith](apt-distribution.md) for Debian installations and updates. Users can still download packages directly if Cloudsmith is unavailable.
-
 
 Keep Make as the contributor interface and GoReleaser as the package builder. Use ordinary Go for release rules, structured data and tasks that coordinate several programs. Contributors can use the same compiler, tests and linter as Fort. Prefer clear, tested functions over shorter shell pipelines. No new task framework or scripting language is needed.
 
@@ -21,9 +20,9 @@ Before and after changes to distribution, run `bash scripts/test-apt-release.sh`
 
 ## 2. Introduce Go tooling with homepage staging
 
-Start with `cmd/dev` and `internal/dev/homepage` in the root Go module. Keep them independent of `cmd/fort`. Test file selection, symlink rejection, checksum pins, installer syntax, output directory creation and file permissions with temporary directories.
+`make stage-homepage SITE=...` runs [cmd/dev](../cmd/dev) in the root Go module. The [homepage package](../internal/dev/homepage) stages all five public files. Its tests use temporary directories to cover file selection, symlinks, checksum pins, installer syntax, output creation and permissions. Distribution CI tests changes to this code. Pages deployment stays manual. Both workflows use the Go version from `go.mod`.
 
-Keep Make recipes short. Pass explicit arguments to `exec.CommandContext` where an external tool is necessary. Limit any exception to the subprocess rule in `.golangci.yml` to the package that runs development commands. Update both Pages and distribution CI to use the Go version from `go.mod` and run on changes to the new code.
+Keep development commands independent of `cmd/fort`. Keep Make recipes short. Pass explicit arguments to `exec.CommandContext` where an external tool is necessary. Limit any exception to the subprocess rule in `.golangci.yml` to the package that runs the command.
 
 ## 3. Move package checks to Go
 

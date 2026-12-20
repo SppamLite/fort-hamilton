@@ -43,9 +43,10 @@ linters:
           files:
             - "!$test"
             - "!**/internal/project/**"
+            - "!**/internal/dev/homepage/*.go"
           deny:
             - pkg: os/exec$
-              desc: keep subprocess handling inside internal/project until a runtime boundary exists
+              desc: keep subprocess handling in internal/project and the homepage installer syntax check
         editor-runtime-boundary:
           files:
             - "**/internal/app/**"

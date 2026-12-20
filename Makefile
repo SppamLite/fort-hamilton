@@ -9,7 +9,7 @@ APT_IMAGE := docker.io/library/debian@sha256:ab3b3c8c5159eebfca4376430132d53c4d4
 VERSION ?= development
 export GOWORK := off
 
-.PHONY: build release-snapshot release-build promote-apt apt-check-installer test test-example test-compose-argv test-fort-up vet verify install-lint lint fmt check vuln clean
+.PHONY: build release-snapshot release-build promote-apt stage-homepage apt-check-installer test test-example test-compose-argv test-fort-up vet verify install-lint lint fmt check vuln clean
 
 build:
 	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 "$(GO)" build -mod=readonly -trimpath -ldflags "-X main.version=$(VERSION)" -o fort ./cmd/fort
@@ -37,6 +37,9 @@ ifeq ($(origin CONFIRM),command line)
 else
 	bash scripts/promote-apt-release.sh
 endif
+
+stage-homepage:
+	"$(GO)" run -mod=readonly ./cmd/dev stage-homepage "$$SITE"
 
 apt-check-installer:
 	bash scripts/test-apt-installer.sh "$(APT_IMAGE)"

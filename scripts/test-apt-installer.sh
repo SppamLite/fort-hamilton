@@ -4,7 +4,7 @@ set -euo pipefail
 image=${1:?missing Debian image}
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
-bash scripts/stage-homepage.sh "$work/site" --with-cloudsmith
+make --no-print-directory stage-homepage SITE="$work/site"
 
 # Only the staged public files enter the disposable client. No host APT access.
 "${CONTAINER_ENGINE:-podman}" run --rm -i --network=none -v "$work/site:/site:ro,Z" "$image" bash -euo pipefail <<'CLIENT'
