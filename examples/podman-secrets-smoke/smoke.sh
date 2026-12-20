@@ -28,7 +28,7 @@ run_podman() {
 [ "$(run_podman info --format '{{.Host.Security.Rootless}}')" = true ] ||
     fail 'Run the fixture as a non-root user with rootless Podman.'
 run_podman image exists docker.io/library/busybox:1.38.0 ||
-    fail 'Pre-pull docker.io/library/busybox:1.38.0 into this user’s local Podman image store first.'
+    fail 'Pull docker.io/library/busybox:1.38.0 into your local Podman image store first.'
 
 scratch=$(mktemp -d /tmp/fort-native-smoke.XXXXXXXXXX)
 suffix=$(printf '%s' "${scratch##*.}" | tr '[:upper:]' '[:lower:]')
@@ -68,8 +68,8 @@ trap 'exit 1' HUP INT TERM
 cd "$scratch"
 # Work on copies so the SELinux mount relabel does not affect the checkout.
 cp "$example/check.sh" ./check.sh
-sed "s/fort-native-smoke/$project/g" "$example/compose.yaml" > compose.yaml
-cat > podman <<'RECORDER'
+sed "s/fort-native-smoke/$project/g" "$example/compose.yaml" >compose.yaml
+cat >podman <<'RECORDER'
 #!/bin/sh
 set -eu
 previous=

@@ -6,7 +6,10 @@ version=$2
 description=$(LC_ALL=C file -b "$binary")
 case "$description" in
     *ELF*x86-64*'statically linked'*) ;;
-    *) echo "Expected a static Linux amd64 executable, got: $description" >&2; exit 1 ;;
+    *)
+        echo "Expected a static Linux amd64 executable, got: $description" >&2
+        exit 1
+        ;;
 esac
 "$binary" --help >/dev/null
 actual=$("$binary" --version)

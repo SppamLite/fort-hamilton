@@ -17,9 +17,9 @@ on:
       - 'cmd/dev/**'
       - 'internal/dev/homepage/**'
       - 'internal/dev/release/**'
-      - 'scripts/check-apt-release.sh'
-      - 'scripts/test-apt-release.sh'
-      - 'scripts/test-apt-installer.sh'
+      - 'scripts/*.sh'
+      - 'examples/*/*.sh'
+      - 'examples/compose-smoke/dummy-values.txt'
   push:
     branches: [master]
     paths: *distribution_paths
@@ -40,6 +40,8 @@ jobs:
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
         with:
           go-version-file: go.mod
+      - name: Lint shell scripts and check formatting
+        run: make check-shell
       - name: Test homepage staging and release safeguards
         run: go test -mod=readonly ./cmd/dev ./internal/dev/homepage ./internal/dev/release
       - name: Check distribution scripts and stage the homepage

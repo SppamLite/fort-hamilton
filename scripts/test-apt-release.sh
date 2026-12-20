@@ -13,12 +13,12 @@ unset CHANNEL APT_DEB CLOUDSMITH_DEB CONFIRM MAKEFLAGS GNUMAKEFLAGS MAKEOVERRIDE
 export VERSION=v1.2.3 asset=fort-hamilton_1.2.3_amd64.deb
 export commit=0123456789abcdef0123456789abcdef01234567
 
-cat > git <<'STUB'
+cat >git <<'STUB'
 #!/usr/bin/env bash
 [[ $* == "rev-parse --quiet --verify refs/tags/$VERSION^{commit}" ]] || exit 1
 echo "$commit"
 STUB
-cat > gh <<'STUB'
+cat >gh <<'STUB'
 #!/usr/bin/env bash
 case "$1 $2" in
     "api repos/SppamLite/fort-hamilton/releases/tags/$VERSION")
@@ -34,7 +34,7 @@ case "$1 $2" in
     *) exit 1 ;;
 esac
 STUB
-cat > cloudsmith <<'STUB'
+cat >cloudsmith <<'STUB'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >> calls
 if [[ $1 == whoami && -n ${fail_auth:-} ]]; then exit 1; fi
@@ -45,7 +45,7 @@ STUB
 chmod +x git gh cloudsmith
 export PATH="$work:$PATH" CLOUDSMITH="$work/cloudsmith"
 export draft_field='"draft":false,'
-: > calls
+: >calls
 verify() { bash "$script" --verify-only "$@"; }
 reject() {
     if verify cloudsmith.deb >log 2>&1 || ! grep -Fq "$1" log; then
@@ -56,8 +56,8 @@ reject() {
 }
 
 fixture() {
-    printf 'local package\n' > "dist/$asset"
-    (cd dist && sha256sum "$asset" > SHA256SUMS)
+    printf 'local package\n' >"dist/$asset"
+    (cd dist && sha256sum "$asset" >SHA256SUMS)
     cp "dist/$asset" dist/SHA256SUMS github/
     cp "dist/$asset" cloudsmith.deb
 }
@@ -78,21 +78,24 @@ remote_tag=v1.2.4 reject 'expected an immutable release'
 prerelease=true reject 'expected an immutable release'
 remote_commit=wrong reject 'does not match local commit'
 make --no-print-directory -f "$root/Makefile" verify-apt VERSION="$VERSION" CLOUDSMITH_DEB=cloudsmith.deb
-if compgen -G 'tmp/fort-apt.*' >/dev/null; then echo 'Successful checks left downloads behind.' >&2; exit 1; fi
-echo changed >> cloudsmith.deb
+if compgen -G 'tmp/fort-apt.*' >/dev/null; then
+    echo 'Successful checks left downloads behind.' >&2
+    exit 1
+fi
+echo changed >>cloudsmith.deb
 reject 'Cloudsmith package SHA256 mismatch'
 grep -Fq 'Cloudsmith SHA256:' tmp/fort-apt.*/integrity.log
 fixture
-echo changed >> "github/$asset"
+echo changed >>"github/$asset"
 reject 'GitHub package SHA256 mismatch'
 fixture
-echo changed >> github/SHA256SUMS
+echo changed >>github/SHA256SUMS
 reject 'GitHub and local SHA256SUMS differ'
 fixture
-echo changed >> "dist/$asset"
+echo changed >>"dist/$asset"
 reject 'expected the exact checksum'
 fixture
-cat github/SHA256SUMS >> dist/SHA256SUMS
+cat github/SHA256SUMS >>dist/SHA256SUMS
 reject 'expected the exact checksum'
 rm dist/SHA256SUMS
 reject 'expected the original'
@@ -102,7 +105,7 @@ fixture
 test ! -s calls
 unset CI GITHUB_ACTIONS CONFIRM
 promote() {
-    : > calls
+    : >calls
     make --no-print-directory -f "$root/Makefile" promote-apt VERSION="$VERSION" "$@" >log 2>&1 || {
         cat log >&2
         return 1
@@ -142,6 +145,6 @@ fixture
 if replace_deb=1 promote CONFIRM="$VERSION" 2>/dev/null; then exit 1; fi
 printf 'whoami\n' | diff - calls
 fixture
-echo changed >> "github/$asset"
+echo changed >>"github/$asset"
 reject_promotion 'GitHub package SHA256 mismatch' CONFIRM="$VERSION"
 echo 'Cloudsmith preview, confirmation and rejection checks passed offline.'

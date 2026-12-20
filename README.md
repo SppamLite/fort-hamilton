@@ -198,11 +198,12 @@ Use the same Podman account and keep `compose.yaml` at its launch path. Fort doe
 
 If you need the version of `golangci-lint` that CI uses, run `make install-lint` from the repository root. Add `GOBIN` (or `$(go env GOPATH)/bin` if unset) to `PATH`, or set `GOLANGCI_LINT` to the executable path.
 
-Run `make check` from the repository root. It tests Fort and Secret API, runs the linter and compares the Go modules with their recorded hashes.
+Run `make check` from the repository root. It tests Fort, the development commands and Secret API, runs the Go linter and compares the Go modules with their recorded hashes.
 
 | Task | Command or guide |
 | --- | --- |
-| Format or lint the code | `make fmt` or `make lint` |
+| Format or lint Go code | `make fmt` or `make lint` |
+| Check shell scripts or format development and example scripts | `make check-shell` or `make fmt-shell` |
 | Scan dependencies with `govulncheck` on `PATH` | `make vuln` |
 | Test setup and launch [without Podman](examples/podman-secrets-smoke/#test-without-podman-or-containers) | `make build && python3 examples/podman-secrets-smoke/offline.py` (Python 3.11+) |
 | Test for [secrets in Compose arguments](examples/compose-smoke/) | `make test-compose-argv` (expect a failure with `podman-compose` 1.6.0) |
@@ -210,6 +211,14 @@ Run `make check` from the repository root. It tests Fort and Secret API, runs th
 | Build packages locally, publish a release or test the installer | [Release guide](docs/releases.md) |
 | Review the package source and signing keys | [APT distribution](docs/apt-distribution.md) |
 | Review project decisions and planned work | [Roadmap](docs/roadmap.md) |
+
+### Build and release tasks
+
+Keep [Make recipes](Makefile) short. Put command arguments in [cmd/dev](cmd/dev) and testable rules in [internal/dev](internal/dev), separate from `cmd/fort`. Pass arguments to `exec.CommandContext` individually. For release tests, use temporary directories and local fixtures instead of real credentials, tags or `dist/` files. For distribution changes, follow the [release guide](docs/releases.md#what-ci-checks).
+
+On Linux `amd64`, `make check-shell` downloads pinned versions of ShellCheck and shfmt into `.tools/` on first use and compares their SHA-256 hashes with the values in `Makefile`. You need `curl`, `tar`, `gzip` and `sha256sum`.
+
+`make fmt-shell` formats `scripts/*.sh` and `examples/*/*.sh`. Run `make check-shell` afterward. It also lints [the public installer](docs/install.sh). Do not format the installer with shfmt. Homepage staging and installer tests require the `repo=`, `url=` and `pin=` assignments to start in the first column.
 
 ## License
 
