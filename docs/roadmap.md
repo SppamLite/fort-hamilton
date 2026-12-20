@@ -20,9 +20,9 @@ Before each release, review the [packaged licenses and notices](releases.md#lice
 
 ## Package distribution
 
-The [initial Cloudsmith publication](apt-distribution.md#historical-testing-publication) of `v0.4.0-rc.4` passed a clean APT install on Debian 13 `amd64`.
+The [first stable Cloudsmith release](apt-distribution.md#first-stable-release), `v0.7.0`, passed a clean Debian 13 `amd64` install and an upgrade from `0.4.0~rc.4`.
 
-- [Transition the existing repository to stable](apt-distribution.md#first-stable-release). Publish only final releases to APT, verify a clean install and an upgrade from the RC against the local build, then publish the updated Pages bootstrap and guide.
+- [Publish the updated homepage](releases.md#publish-the-installation-homepage) and test the public one-line installer in a fresh Debian 13 terminal.
 - Confirm Cloudsmith’s metadata refresh schedule and decide how to detect stale indexes without `Valid-Until`. Verify that the open-source plan retains the required features after the trial before archiving the self-hosted signing rehearsals.
 - Evaluate Fedora 45 `x86_64` and verify the installed executable after Cloudsmith signs the RPM.
 

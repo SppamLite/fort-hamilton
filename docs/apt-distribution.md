@@ -41,9 +41,12 @@ Continue with [refreshing APT and checking the candidate](debian-install.md#2-re
 
 The original `fort-hamilton-testing.sources` and the new `fort-hamilton.sources` contain identical bytes. Existing installations need no changes. Do not create a second Cloudsmith repository, change the key or configure both files.
 
-1. [Promote the first final package](releases.md#promote-a-debian-package-to-cloudsmith) to `sppamlitte/fort-hamilton` without replacing the RC. Its Debian version must sort above `0.4.0~rc.4`. APT has no general rule to exclude future RCs, so never upload another one.
-2. Verify the final version is the APT candidate on a clean client and a client with the previous RC installed. Test installation and upgrade, comparing the package and executable hashes with the local build. The older RC need not be deleted to upgrade.
-3. Test the reviewed installer in a disposable Debian 13 terminal, including a second run with the existing source. Only after verification, update the featured release, remove the pending notices and preview labels in the README, guide and homepage, and show the automatic command by default. [Deploy Pages](releases.md#publish-the-installation-homepage) and verify both published files against the reviewed copies.
+[v0.7.0](https://github.com/SppamLite/fort-hamilton/releases/tag/v0.7.0) was promoted to the existing repository without replacing the RC. Debian 13 `amd64` selected `0.7.0` on both a clean client and an upgrade from `0.4.0~rc.4`. The automatic installer also passed with the tagged `.sources` file and reused the existing source on a second run.
+
+- `fort-hamilton_0.7.0_amd64.deb` SHA-256 (local build, immutable GitHub release and Cloudsmith): `b034873dfcca4ecdc6518e3db041217abacf1aad63c79413e3734133e78648c5`
+- `/usr/bin/fort` SHA-256 (local build and installed executable): `b9701c9d24cc8124e418f99f01bbcfda21243550d41fbeb497f0ce3c408435d2`
+
+For [future promotions](releases.md#promote-a-debian-package-to-cloudsmith), continue to test clean installs and upgrades. APT has no general rule to exclude RCs, so never upload another one.
 
 ### Historical testing publication
 

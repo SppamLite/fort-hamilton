@@ -13,28 +13,22 @@ On a trusted development machine, [create and edit the environment](#create-an-e
 
 Fort supports Linux on `amd64` (`x86_64`) only. Fort does not support ARM.
 
-The first stable release is pending. To try [v0.4.0-rc.4](https://github.com/SppamLite/fort-hamilton/releases/tag/v0.4.0-rc.4), use a [verified direct download](#linux-release-download).
 
 ### Debian 13 via APT
 
-Choose automatic or [manual installation](docs/debian-install.md#manual-installation). Both use the same signed [Cloudsmith](https://cloudsmith.com) repository and normal APT upgrades. If you installed the original release candidate via APT, keep your existing source.
-
-<details>
-<summary>Automatic installation (preview — wait for the first stable release)</summary>
-
-Run as your normal user in a terminal with `curl`, `sudo` and `ca-certificates` installed:
+To install Fort and receive updates through APT, run this command as your normal user in a terminal with `curl`, `sudo` and `ca-certificates` installed:
 
 ```sh
 curl -fsSL https://sppamlite.github.io/fort-hamilton/install.sh | sh
 ```
 
-This executes a downloaded script. [Inspect the installer](docs/install.sh) or [follow the steps without running a remote script](docs/debian-install.md#manual-installation). After installation, launch `fort`.
+This runs a downloaded script. [Inspect the installer](docs/install.sh) or [install manually](docs/debian-install.md#manual-installation) without `curl`. Both methods use the same signed [Cloudsmith](https://cloudsmith.com) repository. If you installed the original release candidate via APT, [keep your existing source and upgrade](docs/debian-install.md#verify-and-upgrade).
 
-</details>
+Launch the editor with `fort`.
 
 ### Linux release download
 
-Open the [immutable GitHub release](https://github.com/SppamLite/fort-hamilton/releases/tag/v0.4.0-rc.4) and download `SHA256SUMS` and one package or archive from that same release into an empty directory. Use `fort-linux-amd64.tar.gz` for an installation without root, the `.deb` for Debian, or the `.rpm` for Fedora.
+Open the [immutable v0.7.0 release](https://github.com/SppamLite/fort-hamilton/releases/tag/v0.7.0) and download `SHA256SUMS` and one package or archive from that same release into an empty directory. Use `fort-linux-amd64.tar.gz` for an installation without root, the `.deb` for Debian, or the `.rpm` for Fedora.
 
 Both packages install `/usr/bin/fort`. If you use Debian’s `fort-validator`, choose the archive instead because both Debian packages install the same path.
 

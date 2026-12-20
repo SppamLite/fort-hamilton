@@ -65,7 +65,7 @@ make apt-check
 To use a different package, pass its path to either target. For example:
 
 ```sh
-make apt-check APT_DEB=./fort-hamilton_0.4.0.rc.4_amd64.deb
+make apt-check APT_DEB=./fort-hamilton_0.7.0_amd64.deb
 ```
 
 `make apt-repo` copies the package into `dist/apt/` and builds unsigned indexes for `trixie/main`. The metadata expires after seven days. Move an existing `dist/apt/` aside before running this target again. Do not publish the output or disable APT signature checks to install from it.
@@ -141,7 +141,7 @@ The [Publish homepage workflow](../.github/workflows/pages.yml) runs manually on
 2. Under **Settings → Pages → Build and deployment**, choose **GitHub Actions** as the source. Do not select the `docs/` folder or generate another workflow.
 3. Under **Settings → Environments**, create or edit `github-pages`. Restrict deployments to the `master` branch under **Selected branches and tags**. Add a required reviewer if you want a separate approval step.
 4. Once the workflow is on `master`, open **Actions → Publish homepage → Run workflow**, select `master`, and run it. Approve the deployment if prompted.
-5. Open `https://sppamlite.github.io/fort-hamilton/`. Check the copy button and manual steps. Download `install.sh` and `fort-hamilton.sources` without executing them and compare both byte for byte with the reviewed files in `docs/`. Check the [first stable release gates](apt-distribution.md#first-stable-release) before advertising the command.
+5. Open `https://sppamlite.github.io/fort-hamilton/`. Check the copy button and manual steps. Download `install.sh` and `fort-hamilton.sources` without executing them and compare both byte for byte with the reviewed files in `docs/`. Test the published one-line command in a fresh Debian 13 terminal. Verify the installed version and executable hash, then repeat the command and confirm that it reuses the source.
 
 ## Rehearse Pages delivery
 
@@ -212,7 +212,7 @@ Review the draft tag, target commit, prerelease flag, notes and exactly four ass
 
 ## Promote a Debian package to Cloudsmith
 
-**Final tags only.** Release candidates stay on GitHub. The [existing Cloudsmith repository](apt-distribution.md#cloudsmith-repository) is the only APT destination. Promotion requires separate approval. Follow the [first stable release checklist](apt-distribution.md#first-stable-release) for the transition from the initial RC. Subsequent package-only changes need no Pages deployment.
+**Final tags only.** Release candidates stay on GitHub. The [existing Cloudsmith repository](apt-distribution.md#cloudsmith-repository) is the only APT destination. Promotion requires separate approval. The [first stable release](apt-distribution.md#first-stable-release) records the verified upgrade from the initial RC. Subsequent package-only changes need no Pages deployment.
 
 1. From the original checkout, run `make promote-apt VERSION="$tag"` to [preview with the CLI](#upload-with-the-cloudsmith-cli), or `VERSION="$tag" bash scripts/check-apt-release.sh --verify-only` for dashboard uploads. Check the commit, filename and SHA-256 against the approved build. Both paths compare the local `.deb` and `SHA256SUMS` with the immutable GitHub release without executing the download.
 2. In the authenticated Cloudsmith dashboard, confirm `sppamlitte/fort-hamilton` and the [**Public Keys** fingerprint](apt-distribution.md#cloudsmith-repository). Upload once, using either the [local CLI](#upload-with-the-cloudsmith-cli) or **Upload → Debian** in the dashboard. For the dashboard, select the original `dist/fort-hamilton_*_amd64.deb`, distribution `debian/trixie`, component `main`. Leave source and changes files empty and **Replace Packages w/ Same Version** unchecked. Wait for synchronization.

@@ -4,13 +4,13 @@
 
 Use Debian 13 (`trixie`) on `amd64` with `sudo` and `ca-certificates`. Choose **one** installation method. Both use the same [Cloudsmith](https://cloudsmith.com) repository and receive updates through APT. Neither requires an account or `gpg`.
 
-**First stable release pending.** The repository was initially used for `0.4.0~rc.4`. Wait for a final version before using the commands below for a stable install. Future release candidates are [direct downloads](#install-a-single-download-without-a-repository) only.
+**Already installed the original release candidate via APT?** Keep your existing source and [upgrade to stable](#verify-and-upgrade). Future release candidates are [direct downloads](#install-a-single-download-without-a-repository) only.
 
 If you use Debian’s `fort-validator`, choose the [portable archive](../README.md#linux-release-download) instead. Both Debian packages install `/usr/bin/fort`.
 
 ## Automatic installation
 
-After the first stable release, copy and paste this command into an interactive terminal as your normal user. It requires `curl`. Don’t pipe it into `sudo sh`.
+Copy and paste this command into an interactive terminal as your normal user. It requires `curl`. Don’t pipe it into `sudo sh`.
 
 ```sh
 curl -fsSL https://sppamlite.github.io/fort-hamilton/install.sh | sh
@@ -60,7 +60,7 @@ sudo apt install --no-remove fort-hamilton
 
 Run `apt policy fort-hamilton` and `/usr/bin/fort --version`. Debian version `X.Y.Z` should report `fort (vX.Y.Z)`. Launch the editor with `fort`. You only need Podman to [launch services with `fort up`](../README.md#launch-with-fort-up).
 
-APT offers future final releases during normal upgrades. To upgrade explicitly, repeat steps 2 and 3 and check the installed version again. Debian sorts `0.4.0~rc.4` before `0.4.0`, so upgrading from the original candidate to that final version needs no uninstall.
+APT offers stable releases during normal upgrades. To upgrade explicitly, [refresh APT](#2-refresh-apt-and-check-the-candidate), [install Fort](#3-install-fort) and check the installed version again. Upgrading from `0.4.0~rc.4` to `0.7.0` needs no uninstall or repository change.
 
 ## Uninstall
 
@@ -68,10 +68,10 @@ Run `sudo apt remove fort-hamilton`. To stop receiving repository updates, remov
 
 ## Install a single download without a repository
 
-Download the `.deb` and `SHA256SUMS` from the same [immutable GitHub release](https://github.com/SppamLite/fort-hamilton/releases) into an empty directory. For example, for `v0.4.0-rc.4`:
+Download the `.deb` and `SHA256SUMS` from the [immutable v0.7.0 release](https://github.com/SppamLite/fort-hamilton/releases/tag/v0.7.0) into an empty directory. In that directory, run:
 
 ```sh
-deb=fort-hamilton_0.4.0.rc.4_amd64.deb
+deb=fort-hamilton_0.7.0_amd64.deb
 awk -v file="$deb" '$2 == file' SHA256SUMS | sha256sum --strict -c - &&
   sudo apt install --no-remove "./$deb"
 ```

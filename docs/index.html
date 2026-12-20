@@ -35,17 +35,17 @@
       <div class="rail">
         <h2 id="install-title">Installation</h2>
         <div class="release">
-          <a href="https://github.com/SppamLite/fort-hamilton/releases/tag/v0.4.0-rc.4">v0.4.0-rc.4 <svg aria-hidden="true"><use href="#external"/></svg></a>
-          <span class="status">Release candidate</span>
+          <a href="https://github.com/SppamLite/fort-hamilton/releases/tag/v0.7.0">v0.7.0 <svg aria-hidden="true"><use href="#external"/></svg></a>
+          <span class="status">Stable release</span>
         </div>
       </div>
       <div>
 
         <h3>Debian 13 / amd64</h3>
-        <p>The first stable release on <a href="https://cloudsmith.com">Cloudsmith</a> is pending. Wait for a final version before installing with APT. To try the release candidate, use the downloads below.</p>
-        <details id="automatic-install">
-          <summary>Automatic installation · preview</summary>
-          <p>Once stable is available, copy and paste this command into a terminal as your normal user. It runs a downloaded script, adds the signed repository and installs Fort through APT. Normal system upgrades keep Fort up to date.</p>
+        <p>Both methods use the same signed <a href="https://cloudsmith.com">Cloudsmith</a> repository. APT keeps Fort up to date.</p>
+        <details id="automatic-install" open>
+          <summary>Automatic installation</summary>
+          <p>Copy and paste this command into a terminal as your normal user. It runs a downloaded script to configure APT and install Fort. Then launch <code>fort</code>.</p>
           <div class="command">
             <pre><code id="install-command">curl -fsSL https://sppamlite.github.io/fort-hamilton/install.sh | sh</code></pre>
             <button type="button" id="copy-command" hidden aria-live="polite">Copy</button>
@@ -68,28 +68,28 @@ sudo install -m644 "$HOME/fort-hamilton.sources" /etc/apt/sources.list.d/fort-ha
         <p class="note">If you use Debian’s <code>fort-validator</code>, choose the portable archive instead. Both packages install <code>/usr/bin/fort</code>.</p>
         <h3>Direct downloads for Linux / amd64 <span>(x86_64)</span></h3>
         <ul class="files" aria-label="Release downloads">
-          <li><a href="https://github.com/SppamLite/fort-hamilton/releases/download/v0.4.0-rc.4/fort-hamilton_0.4.0.rc.4_amd64.deb">
-            <strong>Debian</strong><code>fort-hamilton_0.4.0.rc.4_amd64.deb</code><span>amd64</span><svg aria-label="Download" role="img"><use href="#download"/></svg>
+          <li><a href="https://github.com/SppamLite/fort-hamilton/releases/download/v0.7.0/fort-hamilton_0.7.0_amd64.deb">
+            <strong>Debian</strong><code>fort-hamilton_0.7.0_amd64.deb</code><span>amd64</span><svg aria-label="Download" role="img"><use href="#download"/></svg>
           </a></li>
-          <li><a href="https://github.com/SppamLite/fort-hamilton/releases/download/v0.4.0-rc.4/fort-linux-amd64.tar.gz">
+          <li><a href="https://github.com/SppamLite/fort-hamilton/releases/download/v0.7.0/fort-linux-amd64.tar.gz">
             <strong>Portable</strong><code>fort-linux-amd64.tar.gz</code><span>amd64</span><svg aria-label="Download" role="img"><use href="#download"/></svg>
           </a></li>
-          <li><a href="https://github.com/SppamLite/fort-hamilton/releases/download/v0.4.0-rc.4/fort-hamilton-0.4.0.rc.4-1.x86_64.rpm">
-            <strong>Fedora</strong><code>fort-hamilton-0.4.0.rc.4-1.x86_64.rpm</code><span>x86_64</span><svg aria-label="Download" role="img"><use href="#download"/></svg>
+          <li><a href="https://github.com/SppamLite/fort-hamilton/releases/download/v0.7.0/fort-hamilton-0.7.0-1.x86_64.rpm">
+            <strong>Fedora</strong><code>fort-hamilton-0.7.0-1.x86_64.rpm</code><span>x86_64</span><svg aria-label="Download" role="img"><use href="#download"/></svg>
           </a></li>
         </ul>
         <p class="note">Use the portable archive to install without root. Direct downloads don’t add a package repository.</p>
         <details>
           <summary>Verify and install the Debian download</summary>
-          <p>Download the Debian file above and <a href="https://github.com/SppamLite/fort-hamilton/releases/download/v0.4.0-rc.4/SHA256SUMS">SHA256SUMS</a> from the same immutable release into an empty directory. In that directory, run:</p>
-          <pre><code>deb=fort-hamilton_0.4.0.rc.4_amd64.deb
+          <p>Download the Debian file above and <a href="https://github.com/SppamLite/fort-hamilton/releases/download/v0.7.0/SHA256SUMS">SHA256SUMS</a> from the same immutable release into an empty directory. In that directory, run:</p>
+          <pre><code>deb=fort-hamilton_0.7.0_amd64.deb
 awk -v file="$deb" '$2 == file' SHA256SUMS | sha256sum --strict -c - &amp;&amp;
   sudo apt install --no-remove "./$deb"</code></pre>
           <p>Expect the filename followed by <code>: OK</code> before installation. If verification fails, stop. After installation, check <code>/usr/bin/fort --version</code>.</p>
         </details>
         <div class="alternatives">
           <a href="https://github.com/SppamLite/fort-hamilton#linux-release-download">Archive and RPM instructions</a>
-          <a href="https://github.com/SppamLite/fort-hamilton/releases/download/v0.4.0-rc.4/SHA256SUMS">SHA256SUMS</a>
+          <a href="https://github.com/SppamLite/fort-hamilton/releases/download/v0.7.0/SHA256SUMS">SHA256SUMS</a>
         </div>
       </div>
     </section>
@@ -118,7 +118,7 @@ awk -v file="$deb" '$2 == file' SHA256SUMS | sha256sum --strict -c - &amp;&amp;
     </section>
   </main>
   <footer>
-    <a href="https://github.com/SppamLite/fort-hamilton/releases/tag/v0.4.0-rc.4">Release notes</a>
+    <a href="https://github.com/SppamLite/fort-hamilton/releases/tag/v0.7.0">Release notes</a>
     <a href="https://github.com/SppamLite/fort-hamilton/issues">Report an issue</a>
   </footer>
   <script>
