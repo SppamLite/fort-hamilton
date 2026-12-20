@@ -9,7 +9,7 @@ APT_IMAGE := docker.io/library/debian@sha256:ab3b3c8c5159eebfca4376430132d53c4d4
 VERSION ?= development
 export GOWORK := off
 
-.PHONY: build release-snapshot release-build promote-apt stage-homepage apt-check-installer test test-example test-compose-argv test-fort-up vet verify install-lint lint fmt check vuln clean
+.PHONY: build release-snapshot release-build check-packages promote-apt stage-homepage apt-check-installer test test-example test-compose-argv test-fort-up vet verify install-lint lint fmt check vuln clean
 
 build:
 	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 "$(GO)" build -mod=readonly -trimpath -ldflags "-X main.version=$(VERSION)" -o fort ./cmd/fort
@@ -29,6 +29,9 @@ release-snapshot release-build: $(GORELEASER)
 	$(GORELEASER) check
 	GO="$(GO)" $(GORELEASER) release --clean --skip=publish $(if $(filter release-snapshot,$@),--snapshot)
 	cd dist && sha256sum --strict -c SHA256SUMS
+
+check-packages:
+	"$(GO)" run -mod=readonly ./cmd/dev check-packages $${TAG+"$$TAG"}
 
 promote-apt: export VERSION := $(VERSION)
 promote-apt:

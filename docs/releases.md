@@ -14,7 +14,7 @@ Keep [release immutability](https://docs.github.com/en/code-security/how-tos/sec
 
 ## Build tools
 
-For all builds, use Linux `amd64` with the [source build tools](../README.md#build-from-source), Python 3.9 or newer (standard library only), `curl`, `tar`, `gzip`, `sha256sum` and `file`. For tagged builds, also use Bash, `ar`, `cmp`, `rpm2cpio` and `cpio`. For publication, authenticate the GitHub CLI.
+For all builds, use Linux `amd64` with the [source build tools](../README.md#build-from-source), Python 3.9 or newer (standard library only), `curl`, `tar`, `gzip`, `sha256sum` and `file`. For `make check-packages`, install `ar` and `rpm2archive`. On Ubuntu 24.04, the packages are `binutils` and `rpm2cpio`. For publication, also use Bash and `cmp` and authenticate the GitHub CLI.
 
 ## Prepare and publish
 
@@ -27,7 +27,7 @@ Stop on any failure. In Bash, set `tag` to the approved `vX.Y.Z` or `vX.Y.Z-rc.N
 ```bash
 git tag -a "$tag" -m "Fort $tag"
 make release-build
-bash scripts/check-packages.sh "$tag"
+make check-packages TAG="$tag"
 sha256sum dist/fort_linux_amd64_v1/fort dist/fort-hamilton_*_amd64.deb
 ```
 
@@ -172,7 +172,7 @@ make release-snapshot
 
 On the first run, Make downloads GoReleaser OSS from GitHub. It compares the archive with the SHA-256 in the [Makefile](../Makefile) before it extracts the tool into `.tools/`. Both release targets use the same Go toolchain as `make build`, with `CGO_ENABLED=0`, `-mod=readonly` and `GOWORK=off`. Before packaging, [the build script](../scripts/check-snapshot.sh) tests the executable format, static linking, `--help` and the exact `--version` output.
 
-Look in `dist/` for a portable `.tar.gz` archive, a Debian `.deb` package, an RPM package and `SHA256SUMS`. The snapshot version includes `snapshot` and the short Git commit ID. Make compares all three files with their checksums. Do not distribute these unsigned snapshots.
+Look in `dist/` for a portable `.tar.gz` archive, a Debian `.deb` package, an RPM package and `SHA256SUMS`. The snapshot version includes `snapshot` and the short Git commit ID. Make compares all three files with their checksums. To compare the contents with the original build, run `make check-packages` without a tag. Do not distribute these unsigned snapshots.
 
 Both native packages install `/usr/bin/fort`. On Debian, `fort-validator` owns the same path, so the Debian package declares a conflict. Do not remove `fort-validator` to test Fort. Use the portable archive instead.
 
@@ -181,11 +181,12 @@ Both native packages install `/usr/bin/fort`. On Debian, `fort-validator` owns t
 Use the [tagged build tools](#build-tools). Start from a clean checkout of the exact version tag with the full Git history. Move any files you need out of `dist/` first.
 
 ```bash
-make release-build &&
-  bash scripts/check-packages.sh "$(git describe --tags --exact-match)"
+tag=$(git describe --tags --exact-match) &&
+  make release-build &&
+  make check-packages TAG="$tag"
 ```
 
-GoReleaser creates the release filenames and versions without signing or publishing. [The package test](../scripts/check-packages.sh) compares the executable, licenses and notices in each download with the local build outputs. If you use this build for a release, keep `dist/` intact. Do not rebuild or tag it again.
+GoReleaser creates the release filenames and versions without signing or publishing. [The package test](../internal/dev/packages) compares the executable, licenses and notices in each package with the local build outputs. With `TAG`, it also requires `fort-linux-amd64.tar.gz` and compares the original executable’s `--version` output with the tag. If you use this build for a release, keep `dist/` intact. Do not rebuild or tag it again.
 
 ## Licenses and source
 

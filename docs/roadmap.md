@@ -41,7 +41,7 @@ The [first stable Cloudsmith release](apt-distribution.md#first-stable-release),
 
 - [Publish the updated homepage](releases.md#publish-the-installation-homepage). Test the public installer in a fresh Debian 13 terminal.
 - Find out how often Cloudsmith refreshes its metadata. Decide how to detect stale indexes without `Valid-Until`.
-- Follow the [repository automation plan](repository-automation.md) to move package checks, release verification and promotion to Go.
+- Follow the [repository automation plan](repository-automation.md) to move release verification and promotion to Go.
 - Evaluate Fedora 45 `x86_64`. After Cloudsmith signs the RPM, test the installed executable.
 
 ## Mouse support in the TUI

@@ -1,6 +1,6 @@
 # Repository automation plan
 
-Phases 1 and 2 are complete. Package checks are next. For current release instructions, follow [Releasing Fort](releases.md).
+Phases 1 through 3 are complete. Release verification and promotion are next. For current release instructions, follow [Releasing Fort](releases.md).
 
 ## Decisions
 
@@ -26,7 +26,9 @@ Keep development commands independent of `cmd/fort`. Keep Make recipes short. Pa
 
 ## 3. Move package checks to Go
 
-Compare the executable and license files in the archive, Debian package and RPM with the original build. Test missing, duplicate and incorrect files. Keep `make test` and `make check` as the normal way to run Go tests and lint the tooling.
+`make check-packages` compares the executable, licenses and notices in the archive, Debian package and RPM with the original build. For a [tagged build](releases.md#test-a-tagged-build-without-publishing), pass `TAG` to also test the archive name and executable version. The command reads `dist/` without rebuilding or publishing anything.
+
+The [package tests](../internal/dev/packages) use local fixtures for missing, duplicate and incorrect files. Run them with `make test` or `make check`. The build job in CI also runs the command on a real snapshot.
 
 ## 4. Move release verification and promotion to Go
 
