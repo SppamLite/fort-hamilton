@@ -41,7 +41,7 @@ The [first stable Cloudsmith release](apt-distribution.md#first-stable-release),
 
 - [Publish the updated homepage](releases.md#publish-the-installation-homepage). Test the public installer in a fresh Debian 13 terminal.
 - Find out how often Cloudsmith refreshes its metadata. Decide how to detect stale indexes without `Valid-Until`.
-- Before archiving the self-hosted signing rehearsals, make sure that the open-source plan retains the required features after the trial.
+- Follow the [repository automation plan](repository-automation.md) to retire the inactive self-hosted APT fallback before moving release scripts to Go. First confirm that Cloudsmith retains the required features after the trial.
 - Evaluate Fedora 45 `x86_64`. After Cloudsmith signs the RPM, test the installed executable.
 
 ## Mouse support in the TUI
