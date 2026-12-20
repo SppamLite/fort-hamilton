@@ -9,7 +9,7 @@ APT_IMAGE := docker.io/library/debian@sha256:ab3b3c8c5159eebfca4376430132d53c4d4
 VERSION ?= development
 export GOWORK := off
 
-.PHONY: build release-snapshot release-build check-packages promote-apt stage-homepage apt-check-installer test test-example test-compose-argv test-fort-up vet verify install-lint lint fmt check vuln clean
+.PHONY: build release-snapshot release-build check-packages verify-apt promote-apt stage-homepage apt-check-installer test test-example test-compose-argv test-fort-up vet verify install-lint lint fmt check vuln clean
 
 build:
 	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 "$(GO)" build -mod=readonly -trimpath -ldflags "-X main.version=$(VERSION)" -o fort ./cmd/fort
@@ -33,12 +33,15 @@ release-snapshot release-build: $(GORELEASER)
 check-packages:
 	"$(GO)" run -mod=readonly ./cmd/dev check-packages $${TAG+"$$TAG"}
 
-promote-apt: export VERSION := $(VERSION)
+verify-apt promote-apt: export VERSION := $(VERSION)
+verify-apt:
+	"$(GO)" run -mod=readonly ./cmd/dev verify-apt $${CLOUDSMITH_DEB+"$$CLOUDSMITH_DEB"}
+
 promote-apt:
 ifeq ($(origin CONFIRM),command line)
-	bash scripts/promote-apt-release.sh --confirm "$$CONFIRM"
+	"$(GO)" run -mod=readonly ./cmd/dev promote-apt --confirm "$$CONFIRM"
 else
-	bash scripts/promote-apt-release.sh
+	"$(GO)" run -mod=readonly ./cmd/dev promote-apt
 endif
 
 stage-homepage:

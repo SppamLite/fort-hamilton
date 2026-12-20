@@ -1,6 +1,6 @@
 # Repository automation plan
 
-Phases 1 through 3 are complete. Release verification and promotion are next. For current release instructions, follow [Releasing Fort](releases.md).
+Phases 1 through 4 are complete. The remaining script review is next. For current release instructions, follow [Releasing Fort](releases.md).
 
 ## Decisions
 
@@ -32,7 +32,9 @@ The [package tests](../internal/dev/packages) use local fixtures for missing, du
 
 ## 4. Move release verification and promotion to Go
 
-Separate release decisions from calls to Git, GitHub and Cloudsmith. Test the decisions with local data. Keep the offline command tests until the replacement covers the same cases, including these safeguards:
+`make verify-apt VERSION=vX.Y.Z` compares the original build with GitHub. Set `CLOUDSMITH_DEB` to compare an optional third copy. The original [verification-only command](../scripts/check-apt-release.sh) calls the same Go code. Only `make promote-apt` invokes Cloudsmith.
+
+The [Go release package](../internal/dev/release) separates the rules from external commands. Go tests cover release metadata and checksums with local data. The [offline command tests](../scripts/test-apt-release.sh) exercise the Make interface and command arguments. Keep these safeguards:
 
 - Accept only immutable, published GitHub releases with the expected tag, commit, release status and Debian package. Reject missing required metadata.
 - Compare the original build, GitHub downloads and checksums. Never rebuild for promotion. Recheck the local package after authentication and before upload.

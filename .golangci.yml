@@ -45,9 +45,10 @@ linters:
             - "!**/internal/project/**"
             - "!**/internal/dev/homepage/*.go"
             - "!**/internal/dev/packages/*.go"
+            - "!**/internal/dev/release/commands.go"
           deny:
             - pkg: os/exec$
-              desc: keep subprocess handling in internal/project and the homepage and package checks
+              desc: keep subprocess handling in internal/project and the designated development commands
         editor-runtime-boundary:
           files:
             - "**/internal/app/**"

@@ -90,15 +90,15 @@ Promote final `vX.Y.Z` tags only. Release candidates stay on GitHub. Neither a t
 
 Use the original checkout, the local tag and a current authenticated GitHub CLI. Leave `APT_DEB` unset. Omit `CHANNEL` or set it to `stable`. In the authenticated Cloudsmith dashboard, make sure that the repository is `sppamlitte/fort-hamilton` and that Public Keys shows the [recorded fingerprint](apt-distribution.md#cloudsmith-repository).
 
-Choose either the [CLI](#upload-with-the-cloudsmith-cli) or the [dashboard](#upload-with-the-dashboard-instead), not both. Both use [the release comparison script](../scripts/check-apt-release.sh). It requires matching local and GitHub tag commits, an immutable published release, the correct prerelease flag and exactly one expected `.deb`.
+Choose either the [CLI](#upload-with-the-cloudsmith-cli) or the [dashboard](#upload-with-the-dashboard-instead), not both. Both use the [Go release verifier](../internal/dev/release). It compares the release tag and the local and GitHub tag commits. It requires a publication date, explicit flags for an immutable final release, exactly one expected `.deb` and one `SHA256SUMS` file. Missing release metadata stops verification.
 
-The script downloads only the `.deb` and `SHA256SUMS`. The checksum files must match byte for byte, and both packages must match the same SHA-256. Before you upload, compare the reported commit, filename and digest with the approved build.
+The verifier downloads only the `.deb` and `SHA256SUMS`. The checksum files must match byte for byte, and both packages must match the same SHA-256. Before you upload, compare the reported commit, filename and digest with the approved build.
 
 If a failed comparison leaves a `fort-apt.*` directory, use `integrity.log` to compare the package digests. Do not install or upload files from that directory. Remove it after the investigation.
 
 ### Upload with the Cloudsmith CLI
 
-Run the [promotion helper](../scripts/promote-apt-release.sh) locally with an authenticated Cloudsmith CLI. We tested the CLI options with 1.32.3. If `cloudsmith` is not on `PATH`, export `CLOUDSMITH` with the full executable path. Keep credentials out of command arguments, Git and CI.
+Run `make promote-apt` locally with an authenticated Cloudsmith CLI. We tested the CLI options with 1.32.3. If `cloudsmith` is not on `PATH`, export `CLOUDSMITH` with the full executable path. Keep credentials out of command arguments, Git and CI.
 
 For a preview, run `make promote-apt VERSION="$tag"` or replace `vX.Y.Z` below with the approved final tag. The helper runs `cloudsmith push deb --dry-run`. It may contact Cloudsmith but does not upload the package.
 
@@ -108,7 +108,7 @@ make promote-apt VERSION=vX.Y.Z
 
 Review the `whoami` account, package path, SHA-256 and destination. Only after approval, supply the same tag as `CONFIRM` on the Make command line. An inherited `CONFIRM` does not authorize an upload. The helper refuses publication in CI.
 
-With confirmation, the helper repeats the comparison and uploads only `dist/fort-hamilton_X.Y.Z_amd64.deb` to `sppamlitte/fort-hamilton/debian/trixie` with `--component main --no-republish`. It never builds a package.
+With confirmation, the helper repeats the comparison. After `whoami`, it checks the local `.deb` and `SHA256SUMS` again. It uploads only `dist/fort-hamilton_X.Y.Z_amd64.deb` to `sppamlitte/fort-hamilton/debian/trixie` with `--component main --no-republish`. It never builds a package.
 
 ```sh
 make promote-apt VERSION=vX.Y.Z CONFIRM=vX.Y.Z
@@ -118,7 +118,9 @@ Continue with the [Debian client tests](#test-the-cloudsmith-package).
 
 ### Upload with the dashboard instead
 
-Before you upload, run `VERSION="$tag" bash scripts/check-apt-release.sh --verify-only` in the original checkout. If the comparison passes and the upload has approval, choose Upload → Debian in the authenticated dashboard. Select the original `dist/fort-hamilton_*_amd64.deb`, distribution `debian/trixie` and component `main`. Leave the source and changes files empty. Leave Replace Packages w/ Same Version unchecked.
+Before you upload, run `make verify-apt VERSION="$tag"` in the original checkout. This command uses Git and the GitHub CLI. It does not run the Cloudsmith CLI or upload anything.
+
+If the comparison passes and the upload has approval, choose Upload → Debian in the authenticated dashboard. Select the original `dist/fort-hamilton_*_amd64.deb`, distribution `debian/trixie` and component `main`. Leave the source and changes files empty. Leave Replace Packages w/ Same Version unchecked.
 
 ### Test the Cloudsmith package
 
@@ -133,7 +135,7 @@ For the manual installation and upgrade:
 3. Run `apt policy fort-hamilton`. Make sure that the candidate is the expected final version from the Cloudsmith URL under `trixie/main`. If it is missing, comes from elsewhere or contains `~rc`, stop.
 4. In an empty directory, run `apt-get download fort-hamilton`.
 5. Compare `sha256sum ./*.deb` with the recorded package hash.
-6. To compare all three package copies together, transfer the file to the workstation. Set `cloudsmith_deb` to its path. Run `VERSION="$tag" bash scripts/check-apt-release.sh --verify-only "$cloudsmith_deb"`.
+6. To compare all three package copies together, transfer the file to the workstation. Set `cloudsmith_deb` to its path. Run `make verify-apt VERSION="$tag" CLOUDSMITH_DEB="$cloudsmith_deb"`.
 7. On the Debian client, run `sudo apt install --no-remove fort-hamilton`.
 
 On the other clean client, run the automatic installer from the guide. After each installation and upgrade from the previous version, compare `apt policy fort-hamilton`, `/usr/bin/fort --version` and `sha256sum /usr/bin/fort` with the approved package version, tag and local executable hash. See the [first stable upgrade record](apt-distribution.md#first-stable-release).
@@ -208,6 +210,6 @@ When you redistribute Fort, retain the license and notices. The current release 
 
 [Build and check](../.github/workflows/build-release.yml) runs on relevant pull requests, pushes to `master` and manual requests. It runs tests, lint, module verification, a launch with a stub runtime and comparisons of unsigned snapshot packages. Tag pushes do not trigger it. It has read-only repository access and never signs, attests, uploads release assets or promotes packages.
 
-[Check Pages and APT](../.github/workflows/check-distribution.yml) runs on relevant pull requests and pushes to `master`. It tests release comparisons and the Cloudsmith helper offline. It tests the [Go staging code](../internal/dev/homepage) and runs `make stage-homepage`. Staging tests the installer syntax with `sh -n` and compares the `.sources` digest with the pins in the installer, guide and homepage.
+[Check Pages and APT](../.github/workflows/check-distribution.yml) runs on relevant pull requests and pushes to `master`. It tests the release rules and runs the [offline command tests](../scripts/test-apt-release.sh) with substitutes for Git, the GitHub CLI and the Cloudsmith CLI. It tests the [Go staging code](../internal/dev/homepage) and runs `make stage-homepage`. Staging tests the installer syntax with `sh -n` and compares the `.sources` digest with the pins in the installer, guide and homepage.
 
 `make apt-check-installer` uses the pinned Debian 13 image with Docker in CI and Podman locally. After the image pull, the container runs without a network. It tests the piped installer with a local test repository, real APT and simulated `sudo`. It covers installation, reruns, upgrades and refusal cases. It does not test live Pages or Cloudsmith signatures. [Homepage deployment](#publish-the-installation-homepage) stays manual.

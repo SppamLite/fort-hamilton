@@ -16,8 +16,8 @@ on:
       - 'go.sum'
       - 'cmd/dev/**'
       - 'internal/dev/homepage/**'
+      - 'internal/dev/release/**'
       - 'scripts/check-apt-release.sh'
-      - 'scripts/promote-apt-release.sh'
       - 'scripts/test-apt-release.sh'
       - 'scripts/test-apt-installer.sh'
   push:
@@ -40,8 +40,8 @@ jobs:
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
         with:
           go-version-file: go.mod
-      - name: Test homepage staging
-        run: go test -mod=readonly ./cmd/dev ./internal/dev/homepage
+      - name: Test homepage staging and release safeguards
+        run: go test -mod=readonly ./cmd/dev ./internal/dev/homepage ./internal/dev/release
       - name: Check distribution scripts and stage the homepage
         run: |
           for script in scripts/*-apt-*.sh; do
