@@ -1,26 +1,26 @@
 # Podman Compose smoke fixture
 
-Do not use real secrets with this fixture. It uses dummy values only to test two Compose environment forms. One form maps an interpolated variable to a new name, and the other inherits a name-only variable from the provider environment.
+Do not use real secrets. `podman-compose` 1.6.0 exposes both dummy values in Podman command-line arguments.
 
-The container runs BusyBox with a shell script that prints `PASS` or `FAIL` without printing the values, then exits. This fixture uses no build step, no network, and no published port.
+[The Compose file](compose.yaml) maps `FORT_SMOKE_SOURCE` to `FORT_SMOKE_MAPPED` and inherits `FORT_SMOKE_INHERITED` by name. Run either test from the repository root.
 
-## Test the provider without starting containers
+## Test for argument leaks without containers
 
-Run this command from the repository root with `podman-compose` on your `PATH`:
+Use Linux, Make, Go 1.27.4 or newer, and a trusted copy of `podman-compose`. The `PATH` entry for `podman-compose` must be an absolute path.
 
 ```sh
 make test-compose-argv
 ```
 
-This test runs `podman-compose` against a stub Podman executable and inspects the argv (command-line arguments) passed to that stub. It does not call real Podman, pull images, or run any container.
+A stand-in for Podman records the arguments that `podman-compose` sends. The test never calls real Podman, pulls images, or starts containers. Expect the test to fail with `podman-compose` 1.6.0. A pass covers only the recorded arguments.
 
-In `podman-compose` 1.6.0, this test fails as expected because both environment forms leak dummy values into argv. A passing result tests only the recorded arguments, not container delivery. Fort does not use these Compose environment forms for values from `.fort.json`. It streams selected values to `podman secret create` on standard input and gives Compose only secret references.
+[`fort up`](../../docs/compose-secrets.md) avoids both forms. It sends selected values from `.fort.json` to `podman secret create` on standard input. Compose gets only secret references.
 
-## Run the container with dummy values
+## Test delivery to a container
 
-This manual test runs `podman-compose` directly, not through Fort. If the BusyBox image is not already cached locally, Podman pulls it. Copy the fixture into a temporary directory first so Podman `:Z` bind mounts relabel the temporary files on SELinux hosts instead of your repository checkout.
+Use a POSIX shell, Podman, and `podman-compose`. This test bypasses Fort. If `docker.io/library/busybox:1.38.0` is missing locally, Podman pulls it. The container needs no build, network, or published port.
 
-Run these commands from the repository root in a POSIX shell:
+Run the full block. It copies the files to a temporary directory so that `:Z` mounts on SELinux hosts relabel the copies, not your checkout:
 
 ```sh
 (
@@ -37,4 +37,4 @@ Run these commands from the repository root in a POSIX shell:
 )
 ```
 
-Expect `PASS` and exit status `0`. This run tests only whether the values reach the container, not whether `podman-compose` keeps them out of argv. For encrypted launches with Fort, use `fort up` with [native Podman secrets](../../docs/compose-secrets.md).
+[The script](check.sh) prints `PASS` or `FAIL` without printing the values. Expect `PASS` and exit status `0` when both values reach BusyBox. This test does not detect argument leaks.

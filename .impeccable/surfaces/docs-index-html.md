@@ -7,18 +7,18 @@ related_targets: ["docs/fort.css"]
 
 # Installation homepage
 
-Mode: Read. Help a Debian operator install the current release candidate with APT or verify a direct download. Use the current release’s terminal capture, static links and native disclosures. Cloudsmith serves the public APT repository.
+Mode: Read. Help Debian operators install the stable release with APT or compare a direct download with the release before installation. Use a screenshot from that release, static links and native expandable sections. Cloudsmith serves the public APT repository.
 
 ## Direction contract
 
-THESIS: An installation sheet, not a marketing funnel. Show real downloads and what makes them trustworthy.
+THESIS: Put installation first. Link to the release files and explain how to compare their checksums.
 
-OWN-WORLD: Workshop daylight on pale stock, black FH ligature, typewriter measure, aligned file sizes, ink rules and one orange signal for a candidate build. No web fonts.
+OWN-WORLD: Use a light background, a black FH mark, aligned architecture labels and ink lines. Pair the orange square with the release status in text. Use local monospace fonts only.
 
-STORY: Install with APT or verify a direct download, then see the secrets editor and follow links to create a document and launch services.
+STORY: Show the APT instructions and direct downloads first. Follow the editor screenshot with links to create a document and launch services.
 
-FIRST VIEWPORT: A compact FH masthead and two links precede a short introduction. An installation rail aligns the named candidate with download rows. Debian goes first. A native disclosure brings its Bash commands into the same column.
+FIRST VIEWPORT: Place the FH mark and two links above a short introduction. Show the release version beside the Debian instructions. Let users expand the manual steps in place.
 
-FORM: seed: none (pinned). “usgraphics.com aesthetic, minimal and functional” and “installation first”, with the current candidate offered prominently.
+FORM: seed: none (pinned). “usgraphics.com aesthetic, minimal and functional” and “installation first”, with the current stable release in view.
 
 FINISH: "unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance"

@@ -1,62 +1,62 @@
 # Podman runtime secrets smoke tests
 
-Do not use real secrets with these tests. All tests use dummy values only.
+Use dummy values only. Never adapt these tests for real credentials. The default Podman secret store restricts access but does not encrypt secrets. Processes inside a container can read secrets available to them.
 
-## Offline CLI rehearsal (no containers)
+Run all commands from the repository root on Linux. Both Python tests use the Linux `amd64` build of Fort. They need Make, Go 1.27.4 or newer, and Python 3.11 or newer on your `PATH`.
 
-Run `make build && python3 examples/podman-secrets-smoke/offline.py` from the repository root with Python 3.11 or newer. This drives **Create secrets**, the editor, and `fort up` through Linux pseudoterminals. It copies only the named `.fort.json` file to a simulated server alongside the example Compose file. A stub verifies the exact secret bytes by digest. A damaged MAC or ambiguous document selection must result in zero calls. The closed `PATH` prevents a real Podman launch.
+## Test without Podman or containers
 
-## Live runtime prerequisites
+To test only the creation and decryption of two encrypted environments, run this command with Go 1.27.4 or newer. Leave `FORT_SMOKE_DIR` unset so Go removes the temporary files:
 
-Before you run either live test below, pull `docker.io/library/busybox:1.38.0` with Cockpit or Podman. Run the pull as the same rootless (non-root) Linux user that runs the tests.
+```sh
+go test -count=1 ./examples/podman-secrets-smoke
+```
 
-## Fort launch, rotation, and inspection test
+To try the full command-line workflow with a simulated server, run:
 
-Make sure that `podman-compose` 1.6.0, Python 3, Go 1.27.4 or newer, and Make are on your `PATH`. Run this command from the repository root:
+```sh
+make build && python3 examples/podman-secrets-smoke/offline.py
+```
+
+[The offline test](offline.py) uses simulated terminals to run `Create secrets`, edit a value, and reopen the document. It copies `bath-beach-sandbox.fort.json` and the [Secret API Compose file](../secret-api/compose.yaml) to the simulated server, but not the private key.
+
+A restricted `PATH` keeps `fort up` from calling real Podman. The test uses a hash to make sure that the Podman stand-in receives the exact secret bytes on standard input. If the server has two encrypted documents or the document’s message authentication code (MAC) is damaged, Fort must not call the stand-in.
+
+## Prepare for either live test
+
+Use local rootless Podman and `podman-compose`. Use absolute paths for both programs’ directories on `PATH`. Use Cockpit or Podman to pull `docker.io/library/busybox:1.38.0` before the test. Run the test as the same non-root Linux user who pulled the image.
+
+### Test Fort launch, rotation, and logs
+
+This test requires `podman-compose` 1.6.0. The following command builds Fort and runs [the Python launch test](fort-up.py):
 
 ```sh
 make test-fort-up
 ```
 
-This test builds Fort and drives `fort up` through a PTY (pseudoterminal). Python runs a Go test helper to generate fresh dummy key pairs and two encrypted environments in a temporary directory. Only `fort-smoke.fort.json` goes into the disposable Compose project. The private keys stay outside it.
+A Go helper creates fresh dummy key pairs and two encrypted environments. The test generates its own `compose.yaml` and uses one `fort-smoke.fort.json` at a time. Both private keys stay outside the temporary project.
 
-The test checks:
+The test refuses to reuse a project with existing containers, secrets, or a pod. It tests [`fort up`](../../README.md#launch-with-fort-up) in a simulated terminal:
 
-- Rejection of missing project files and a symlink in place of the encrypted document.
-- A wrong private key with the same key name triggers a retry. Canceling at that point must not invoke Podman.
-- Unlock with a masked multiline paste (including comments) and a masked `@path` to the private key. After the pasted unlock, the test checks the project’s top-level files for private key text and dummy plaintext values.
-- Delivery of only the two selected values, without placing them in delegated Podman argv (command-line arguments) or environment variables.
-- Preflight failure on a missing image without disturbing a running stack.
-- Secret rotation and old-secret removal on a second launch.
-- Container restart without unlocking the environment again.
-- **Logs** in the TUI lists the stopped container as `exited`. Selecting it shows the last 100 lines, including public dummy lines from standard output and standard error.
+- Fort rejects missing project files and a symlink in place of the encrypted document. A wrong key with the right name prompts a retry. Canceling the retry must not call Podman.
+- Fort masks both a multiline key paste with comments and an `@path`. After the paste, the test looks for private key text and dummy plaintext in the project’s top-level files.
+- Only the two selected values reach the container. Neither appears in Podman command arguments or in the Podman process environment.
+- A missing image stops the launch without changing the running container or its secrets.
+- A second launch rotates the token, replaces the container, and removes the old secrets. The container can restart without another unlock.
+- After the test deletes the document and both keys, `Logs` lists the stopped container as `exited` and shows the last 100 lines from standard output and standard error. The test does not follow live logs.
 
-Before inspection, the test removes the encrypted document and both temporary private keys. The **Logs** menu works without them. The test does not exercise live follow.
+The test removes its containers and secrets, removes the matching empty pod without force, and makes sure that none remain.
 
-The test refuses to start if its generated project already has containers, secrets, or a pod. On exit, it removes its containers and secrets, removes the matching empty Compose pod without force, and checks that none remain.
+### Test Podman directly without Fort
 
-To check just the fixture generation and decryption without Podman, images, or containers, run `go test -count=1 ./examples/podman-secrets-smoke` from the repository root. Go cleans up the temporary files in this standalone mode.
-
-## Native Podman fixture
-
-This script tests the local Podman CLI and `podman-compose` directly. It does not call Fort, Docker Compose, or the Podman API socket.
-
-The fixture defines two external Podman secrets: one mounted at `/run/secrets/app-token`, and one exposed as the `FORT_SMOKE_TOKEN` environment variable inside BusyBox. The `type: env` entry is a `podman-compose` extension, not portable Compose syntax.
-
-Run this command from the repository root:
+[The shell script](smoke.sh) uses the local Podman CLI and `podman-compose`, not Fort, Docker Compose, or the Podman API socket. It does not read `.fort.json`.
 
 ```sh
 sh examples/podman-secrets-smoke/smoke.sh
 ```
 
-The script performs these steps:
+The script sends two dummy values to `podman secret create` on standard input. It runs `podman compose up -d` with a wrapper that rejects dummy values in Podman arguments and enforces `pull_policy: never`.
 
-1. Makes sure that `docker.io/library/busybox:1.38.0` exists in the local rootless Podman store.
-2. Streams dummy values to `podman secret create` over stdin.
-3. Runs `podman compose up -d` with `podman-compose` selected and a wrapper around Podman.
-4. Fails if either dummy value appears in delegated Podman argv or if the provider ignores `pull_policy: never`.
-5. Stops the disposable stack and deletes the two temporary secrets without removing the BusyBox image.
+[The Compose file](compose.yaml) mounts one external secret at `/run/secrets/app-token` and exposes the other as `FORT_SMOKE_TOKEN`. The `type: env` syntax is a `podman-compose` extension, not portable Compose syntax.
 
-Expect BusyBox to exit with status `0` and print `PASS` without printing the dummy values. If cleanup fails, the script prints the names of the leftover resources.
-
-Do not adapt this script for real credentials. It is a runtime experiment, not a Fort deployment command, and it does not read `.fort.json`. The default Podman secret store is access-controlled rather than encrypted, and any process inside the container can read secrets exposed to it.
+Expect BusyBox to print `PASS` without the values and exit with status `0`. The script stops the stack and deletes both secrets but keeps the image. If cleanup fails, it names the resources it could not remove.

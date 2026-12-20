@@ -1,12 +1,14 @@
-# Compose secrets: opt-in and lifecycle
+# Give a service access to a secret
 
-Put one encrypted `<name>.fort.json` beside `compose.yaml`, then run `fort up` from that directory. Fort does not export the decrypted environment to Compose. Each service opts in to the secrets it needs.
+Fort reads one encrypted document beside `compose.yaml`. It does not give Compose the whole environment. Each service names the secrets it needs and where to put them.
+
+Use local rootless Podman (Podman without root) and `podman-compose` 1.6.0. Use absolute paths on `PATH` for the directories that contain both programs. We tested this Compose provider with Podman 6.2.1. For a runnable project, see [Secret API](../examples/secret-api/).
 
 ## Opt-in syntax
 
-Use `x-fort-sops` in a top-level Compose secret to select a variable from the encrypted document. Its value is the variable name, not the secret itself. See the [Secret API Compose example](../examples/secret-api/compose.yaml).
+In the top-level `secrets` section, give each secret an alias. Set `x-fort-sops` to the variable name in the encrypted file, never the value. Under each service, use `source` to select an alias and `target` to choose the destination.
 
-For example, bind `signing-key` to `SIGNING_KEY` and `api-token` to `UPSTREAM_TOKEN`. Then reference the aliases under the service's `secrets` list to mount one as a file and expose the other as `API_TOKEN`:
+In this example, `app` reads `SIGNING_KEY` from `/run/secrets/signing-key.pem` and receives `UPSTREAM_TOKEN` as the environment variable `API_TOKEN`:
 
 ```yaml
 services:
@@ -24,80 +26,71 @@ secrets:
   api-token: {x-fort-sops: UPSTREAM_TOKEN}
 ```
 
-Follow these rules when you declare Fort-managed secrets:
+Prefer a mounted file if the application can read one. The default, `type: mount`, takes a filename directly under `/run/secrets`. Use the `podman-compose` extension `type: env` only for an environment variable.
 
-- Put only the variable selector inside each Fort-managed top-level secret block.
-- Use long-form entries under service `secrets` with literal `source` and `target` values.
-- Use only `source`, `target`, and optional `type` in Fort-managed service entries.
-- Opt at least one service into a Fort-managed secret.
-- Do not set the reserved `io.fort-hamilton.generation` label on any service.
+For secrets that Fort manages, follow these rules:
 
-A mount target is a filename directly under `/run/secrets`, and `type: mount` is the default. An `env` target is an environment variable name and uses a `podman-compose` extension. Prefer mounted files whenever your application supports them.
+- Put only `x-fort-sops` under each top-level alias.
+- Select at least one secret in at least one service. Use literal `source` and `target` fields. The only other field you can add is `type`.
+- Use a different target for each secret of the same type in a service.
+- Do not set `io.fort-hamilton.generation` on any service. Fort uses this label to track which secrets a container needs.
 
-Fort validates the entire document but stages only variables referenced by a service. An unused declaration does not require a matching variable. Standard `environment:`, `env_file:`, and `${...}` expressions never receive decrypted values from Fort. Explicit `env_file:` entries remain managed by Compose.
+Fort does not load `.env` automatically. It does not supply decrypted values to `environment:`, `env_file:` or `${...}` expressions. Compose still handles any explicit `env_file:` entries.
 
 ### Empty values and size limits
 
-The encrypted document can store an empty string. It is different from a missing variable. An unselected empty string does not block launch. For both `mount` and `env`, each **selected** variable must exist and contain 1–511,999 UTF-8 bytes. Fort distinguishes missing, empty, and oversized selections. If any selection fails, Fort stops before staging the first secret or changing containers. It never substitutes a space or a newline for an empty value.
+Fort authenticates the whole document but sends only the values that services select. For both `mount` and `env`, each selected variable must exist and contain 1–511,999 UTF-8 bytes. If a value is missing, empty or too large, Fort reports which condition failed before it creates any Podman secrets or changes containers.
+
+An unused declaration needs no matching variable. An unselected variable can contain an empty string. Fort never substitutes a space or newline for an empty string.
 
 ## Supported Compose subset
 
-Fort parses `compose.yaml` strictly before launch. Your file must meet these requirements:
+Use only a trusted `compose.yaml`. A service can request access to the host through bind mounts or published ports. Fort accepts this subset of Compose:
 
-- One YAML document of at most 2 MiB with literal, unique mapping keys.
-- No YAML anchors, aliases, merge keys, or custom tags.
-- No Compose `include`, `extends`, `profiles`, or `build` sections.
-- Literal image names on every service.
-
-Fort makes sure that every service image already exists in your local rootless (non-root) Podman image store. It sets `pull_policy: never` and disables image pulling and building.
-
-Only launch trusted `compose.yaml` files. Services in a Compose file can still request host access such as bind mounts or published ports.
-
-The supported Compose provider is `podman-compose` 1.6.0, tested locally with Podman 6.2.1. Fort does not fall back to Docker Compose. Always launch through `fort up` rather than passing a Compose file with Fort selectors directly to `podman-compose`.
+- Use one YAML document of at most 2 MiB. Each mapping key must be literal and unique in its mapping.
+- Omit YAML anchors, aliases, merge keys and custom tags.
+- Omit Compose `include`, `extends`, `profiles` and `build` sections.
+- Give each service a literal `image:` name. Fort requires the image in the local Podman store and sets `pull_policy: never`.
 
 ## Launch
 
-Follow the [launch instructions](../README.md#launch-with-fort-up). See the [Secret API example](../examples/secret-api/) for a complete runnable project.
+Use the same non-root Linux account for Fort and Podman. Each user has a separate set of images and containers. If you use Cockpit, sign in and open Tools → Terminal. Otherwise, use your server terminal.
+
+1. Go to the directory that contains `compose.yaml` and the encrypted document.
+2. For a new service, add its definition to `compose.yaml`. For an update, change the `image:` tag. [Select the secrets](#opt-in-syntax) that the service needs.
+3. For each new registry image, run `podman pull IMAGE`. Replace `IMAGE` with its full reference from `compose.yaml`. Fort does not pull or build images.
+4. Run [`fort up`](../README.md#launch-with-fort-up) and unlock at the prompt. Do not pass a file with `x-fort-sops` directly to `podman-compose`.
+5. Open [Logs](../README.md#read-container-status-and-logs) in `fort` or inspect the containers in Cockpit. If the application has a health endpoint, test it. A successful launch does not mean that the application is ready.
+
+If Fort cannot find the provider, install `podman-compose` 1.6.0. On the `fort` home screen, press `r` to refresh the project and test provider availability. Fort runs [`podman compose version`](https://docs.podman.io/en/latest/markdown/podman-compose.1.html) from a temporary directory outside the project with `podman-compose` selected. This test does not start containers, report their state or fall back to Docker Compose.
 
 ## Naming and replacement
 
-### Project scope and locks
+Fort derives the `fort-...` project name from the full path of `compose.yaml` after it resolves symbolic links. It resolves relative paths from that file’s directory. A link to the same file refers to the same project. Moving the file changes the project name, so keep the path the same for updates.
 
-Fort calculates the project scope and `fort-...` Compose project name from the canonical (resolved) path of `compose.yaml`. A symlink (a file that points to another path) to the same Compose file shares the same scope. Moving or renaming the file creates a new stack.
+A directory lock prevents two `fort up` commands from launching the same project at once. Fort does not take over containers that you start under a different project name, for example in Cockpit. An explicit `container_name` changes the displayed name only. Give each copy a unique container name in your Podman store.
 
-Fort does not adopt a stack started outside its generated project name. A directory lock prevents two `fort up` runs from launching the same Compose directory at the same time.
+Each launch creates a new set of Podman secrets, called a generation. Fort labels each secret with `io.fort-hamilton.scope` for the project and `io.fort-hamilton.generation` for the launch. It does not overwrite existing secrets.
 
-An explicit `container_name` changes the displayed container name, not the Fort project or secret scope. That container name must be unique in your local Podman store. Use a different `container_name` for each separate copy of a project.
+Fort sends the exact bytes of each value to `podman secret create` on standard input. It preserves whitespace, line breaks, Unicode, dollar signs, quotes and equals signs. It does not append a newline. The rewritten Compose file contains references, not values. Fort keeps values out of command arguments, the provider environment, temporary files and its temporary Podman wrapper.
 
-### Generations and secret handoff
-
-Each launch creates new Podman secrets with the `io.fort-hamilton.scope` and `io.fort-hamilton.generation` labels. Fort does not overwrite an existing secret.
-
-Fort sends the exact bytes of each selected value to `podman secret create` on standard input. It does not trim whitespace, append a newline, expand dollar signs, or reinterpret quotes, equals signs, Unicode, or line breaks. The rewritten Compose YAML contains secret references, not values. Fort does not put the values in command arguments, the provider environment, or temporary files. Its temporary Podman wrapper contains only a command, not secret data.
-
-Fort resolves relative paths from the directory of the resolved `compose.yaml` file. It does not load `.env` implicitly.
-
-### Container restarts and secret storage
-
-Because each launch references new secret names, `podman-compose` recreates affected containers. This recreation can interrupt a running service. A zero exit status means `podman-compose` finished without error, not that your application is healthy.
-
-The default Podman secret store is access-controlled, not encrypted. Existing containers can restart without Fort or your private key. A process with access to the container's files or environment can read the secrets delivered there. Applications can also expose them in logs.
+Because the secret names change, `podman-compose` recreates affected containers. This can interrupt service. Existing containers can restart without Fort or your private key. The default Podman secret store restricts access but does not encrypt secrets. Processes that can read the container’s files or environment can read the secrets there. Applications can also expose them in logs.
 
 ## Cleanup and recovery
 
+Do not reuse Fort’s secret names or labels outside Fort. Fort uses them to decide what it can remove. If a crash leaves unused secrets, a later successful `fort up` removes unused generations.
+
 ### Automatic cleanup
 
-If staging fails or you cancel before `podman-compose` starts, Fort tries to delete all secrets created for that generation. This bounded cleanup also covers a `podman secret create` call that was interrupted before its result was known.
-
-If `podman-compose` fails or you cancel after it started, Fort leaves the staged generation in place. Some containers can already exist, be replaced, or be running. Fort does not roll back containers or delete container data. Fix the problem and run `fort up` again.
-
-After a successful launch, Fort keeps the current generation and removes older Fort-owned secrets only when no container uses their generation label. That test includes stopped containers and orphan containers. Fort removes secrets by Podman secret ID, not by name, and reports cleanup errors separately from launch success. Do not reuse Fort-generated secret names or labels outside Fort, because Fort manages their lifecycle.
+| When | What Fort does |
+| --- | --- |
+| Launch fails or you cancel before Compose starts | Fort tries to delete every secret from this attempt, even if `podman secret create` stopped before it returned a result. The cleanup has a time limit. |
+| Compose starts but fails or you cancel | Fort keeps the new secrets because some containers may already use them. It does not roll back containers or delete their data. Fix the problem and rerun `fort up`. |
+| Launch succeeds | Fort keeps the current generation. It removes older Fort secrets by ID only if no container uses their generation label, including stopped and orphaned containers. Fort reports cleanup errors separately from launch success. |
 
 ### Manual cleanup
 
-A sudden crash can leave unused secrets behind. A later successful `fort up` removes unused generations automatically.
-
-Until Fort supports stopping a stack, use the `fort-...` project name printed by `fort up` to find its containers and secrets:
+Do not run `podman secret rm --all`. It deletes unrelated secrets in your Podman store. To find the containers and secrets for one project, use the `fort-...` name that `fort up` printed:
 
 ```sh
 project=fort-... # Replace with the project name from fort up.
@@ -105,6 +98,6 @@ podman ps -a --filter "label=io.podman.compose.project=$project"
 podman secret ls --filter "name=^$project-"
 ```
 
-Remove the stack containers first. Then inspect each candidate secret with `podman secret inspect` (without `--showsecret`) to make sure that its `io.fort-hamilton.scope` and `io.fort-hamilton.generation` labels match the stack. Remove only those matched secret IDs with `podman secret rm`.
-
-Do not run `podman secret rm --all`. That command deletes unrelated secrets in your Podman store.
+1. Stop and remove the project’s containers first.
+2. Inspect each candidate with `podman secret inspect` without `--showsecret`. Make sure that its `io.fort-hamilton.scope` and `io.fort-hamilton.generation` labels match the project and launch.
+3. Use `podman secret rm` only with the matching secret IDs. For a worked example, see [Secret API cleanup](../examples/secret-api/#clean-up).

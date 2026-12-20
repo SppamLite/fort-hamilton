@@ -1,18 +1,14 @@
 # Fort secrets demo
 
-See what a Fort project looks like before and after importing a dotenv file. This example uses dummy settings for a NestJS backend, but you don’t need NestJS, Podman, or a Compose file to try it. Use a build of `fort` that supports dotenv import (see [Build from source](../../README.md#build-from-source)).
+Open the bundled encrypted document or import [`.env.staging`](.env.staging) into a new one. The dotenv file contains dummy values for HTTP, authentication, PostgreSQL, Redis, and email in a NestJS backend. You do not need NestJS, Podman, or a Compose file.
 
-| File | What it shows |
-| --- | --- |
-| [`.env.staging`](.env.staging) | Plaintext import source with dummy settings for HTTP, authentication, PostgreSQL, Redis, and email. |
-| [`demo-staging.fort.json`](demo-staging.fort.json) | A ready-to-open encrypted Fort document. Variable names are visible in the JSON; values are encrypted. |
-| [`demo-staging.private`](demo-staging.private) | The deliberately public demo key that unlocks the example document. |
+Never use the demo key or dummy values in a real deployment. The repository includes the private key [`demo-staging.private`](demo-staging.private), so anyone can decrypt the example. Keep real private keys outside the project and out of version control.
 
-**Demo only:** Anyone with these files can decrypt the example. The key is bundled for convenience, not as a pattern to follow. For real projects, keep private keys outside the project directory and out of version control. Never use this key or the dummy values in a real deployment.
+Use an interactive Linux terminal. Put [a build of `fort` that supports dotenv import](../../README.md#build-from-source) on your `PATH`. Start each example from the repository root because each command block changes directories.
 
 ## Open the bundled document
 
-From the repository root, make a temporary project. Fort requires a key opened via `@path` to be outside the project directory and readable only by its owner. This copies the key next to the temporary project and leaves the checkout untouched:
+In [`demo-staging.fort.json`](demo-staging.fort.json), you can see the variable names, but Fort [encrypts the values](../../docs/encryption.md#exact-json-profile). For `@path`, Fort requires a regular key file outside the project with permissions `0600` or `0400`. These commands put the key one directory above a temporary project and leave the checkout unchanged:
 
 ```sh
 demo_dir=$(mktemp -d) &&
@@ -23,13 +19,14 @@ demo_dir=$(mktemp -d) &&
   fort
 ```
 
-1. Choose **Edit secrets**.
-2. At the masked prompt, type `@../demo-staging.private` and press `Ctrl+]` to unlock.
-3. Values start hidden. Use `↑` / `↓` to select a row, `r` to reveal its demo value, or `Enter` to edit it. Press `Esc` to go back and `q` to quit.
+1. Choose `Edit secrets`.
+2. At the [masked prompt](../../README.md#unlock-prompts), type `@../demo-staging.private`. Press `Ctrl+]` to unlock.
+3. Use `↑` or `↓` to select a row. Values start hidden. Press `r` to reveal the value or `Enter` to edit it.
+4. Press `Esc` to go back and `q` to quit.
 
 ## Import the dotenv file yourself
 
-Start again from the repository root. Use a fresh directory with only the dotenv file: when a Fort document already exists, the home screen offers **Edit secrets** instead of import.
+If you opened the bundled document, return to the repository root first. Copy only `.env.staging` into a fresh directory. If Fort finds an encrypted document, it offers `Edit secrets` instead of [import](../../README.md#import-an-existing-dotenv-file).
 
 ```sh
 import_dir=$(mktemp -d) &&
@@ -38,4 +35,9 @@ import_dir=$(mktemp -d) &&
   fort
 ```
 
-Choose **Import .env.staging**, pick an unused key name such as `demo-staging-import`, and accept the suggested key location or choose a new one outside the project. Review the source, variable count, and output paths, then press `y`. Fort creates `<name>.fort.json` and opens it in the editor with the imported values already saved. It leaves `.env.staging` unchanged.
+1. Choose `Import .env.staging`.
+2. Enter an unused key name such as `demo-staging-import`.
+3. Accept the suggested private key path or choose a new file outside the project.
+4. Review the source, variable count, and both output paths. Press `y` to confirm.
+
+Fort saves the imported values in `<name>.fort.json` and opens it in the editor. The plaintext `.env.staging` stays unchanged.

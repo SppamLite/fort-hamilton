@@ -8,11 +8,11 @@ web
 
 ## Stack
 
-Static HTML and CSS for GitHub Pages. No client script, external fonts, or build step.
+GitHub Pages serves static HTML and CSS. An inline script adds a Copy button when the browser supports clipboard access. The instructions work without JavaScript. The site needs no external fonts or build step.
 
 ## Users
 
-Linux amd64 users, especially Debian server operators, who want to download, verify, and install Fort.
+The site helps Linux `amd64` users, especially Debian server operators, download and install Fort.
 
 ## Product Purpose
 
@@ -20,7 +20,9 @@ Fort edits application secrets locally in a terminal. It encrypts values in `<na
 
 ## Capabilities and Constraints
 
-Feature the current release candidate. Guide users from installation to creating an encrypted `<name>.fort.json` file and launching services. Prioritize the Debian package and provide the portable archive and RPM. Use one Cloudsmith repository for stable releases on Debian 13 amd64. Offer release candidates as direct GitHub downloads. Keep direct GitHub downloads available without adding a repository. Keep release verification ahead of installation. Do not publish the local rehearsal's credentials or URLs.
+Feature the current stable release. Put Debian 13 `amd64` first. Use one Cloudsmith repository for stable releases. Offer release candidates only as direct GitHub downloads.
+
+Keep the Debian package, portable archive and RPM available without a repository. Show how to compare each download with the release before installation. Link to instructions for creating an encrypted file and launching services. Never publish credentials or URLs from local rehearsals.
 
 ## Brand Commitments
 
@@ -28,4 +30,4 @@ Fort Hamilton. Your secrets. Your machine. The user specified the minimal, funct
 
 ## Evidence on Hand
 
-The README documents the supported installation and verification path. Use immutable release assets from `SppamLite/fort-hamilton`. Use a terminal capture from the featured release in `docs/fort-editor.png` and show only dummy entries with values masked.
+Follow the [installation instructions](README.md#installation) and [website design](DESIGN.md). Use immutable release assets from `SppamLite/fort-hamilton`. For `docs/fort-editor.png`, capture the featured release with dummy entries and masked values.

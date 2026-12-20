@@ -2,37 +2,42 @@
 
 Your secrets. Your machine.
 
-[Linux downloads and installation instructions](https://sppamlite.github.io/fort-hamilton/)
+Fort Hamilton (`fort`) is a terminal editor for application secrets on Linux. It encrypts the values you normally put in a `.env` file and saves them in `<name>.fort.json`. You can edit the file offline without Podman or a key service.
 
-Fort Hamilton (`fort`) is a local terminal editor for application secrets. Edit the same names and values you’d put in a `.env` file. Fort encrypts every value in `<name>.fort.json` for one named key pair. Editing works offline in a single executable, without Podman or a key service.
+To start services on a server, transfer the encrypted file, not the private key. Run `fort up` beside `compose.yaml` and unlock the file at the prompt. Each service gets only the secrets you select for it.
 
-On a trusted development machine, [create and edit the environment](#create-an-encrypted-file). Transfer only the encrypted document to your server alongside `compose.yaml`. Run [`fort up`](#launch-with-fort-up) and unlock at the prompt. Services receive only the secrets they select, as mounted files or environment variables. Use Fort to inspect status and logs, and Podman or Cockpit to stop services.
+The [version 1 encryption format](docs/encryption.md) needs independent security review before production use.
 
+| I want to… | Start here |
+| --- | --- |
+| Install Fort | [Debian 13 with APT](#debian-13-via-apt), [Linux downloads](#linux-release-download) or [source build](#build-from-source) |
+| Try the editor | [Create a file](#create-an-encrypted-file), [import a `.env` file](#import-an-existing-dotenv-file) or [open the demo](examples/secrets-demo/) |
+| Edit an existing file | [Unlock prompts](#unlock-prompts) and [editor controls](#editor-controls) |
+| Manage keys | [Backup and recovery](#key-backup-and-recovery), [key changes](#inspect-rename-or-rotate-keys) and [rotation limits](#security) |
+| Run services | [Compose setup](docs/compose-secrets.md), [launch](#launch-with-fort-up) and [logs](#read-container-status-and-logs) |
+| Work on Fort | [Development](#development), [roadmap](docs/roadmap.md) and [release process](docs/releases.md) |
 
 ## Installation
 
-Fort supports Linux on `amd64` (`x86_64`) only. Fort does not support ARM.
-
+Fort supports Linux `amd64` (`x86_64`) only. It does not support ARM. The [installation page](https://sppamlite.github.io/fort-hamilton/) lists the downloads.
 
 ### Debian 13 via APT
 
-To install Fort and receive updates through APT, run this command as your normal user in a terminal with `curl`, `sudo` and `ca-certificates` installed:
+If you use Debian’s `fort-validator`, use the [portable archive](#linux-release-download) instead. Both Debian packages install `/usr/bin/fort`. If you already installed Fort through APT, [upgrade without adding a second source](docs/debian-install.md#verify-and-upgrade).
+
+The command below runs a [downloaded script](docs/install.sh). To install without running that script, follow the [manual steps](docs/debian-install.md#manual-installation). Both methods use the same signed [Cloudsmith](https://cloudsmith.com) repository for updates.
+
+With `curl`, `sudo` and `ca-certificates` installed, run this command as your normal user in an interactive terminal:
 
 ```sh
 curl -fsSL https://sppamlite.github.io/fort-hamilton/install.sh | sh
 ```
 
-This runs a downloaded script. [Inspect the installer](docs/install.sh) or [install manually](docs/debian-install.md#manual-installation) without `curl`. Both methods use the same signed [Cloudsmith](https://cloudsmith.com) repository. If you installed the original release candidate via APT, [keep your existing source and upgrade](docs/debian-install.md#verify-and-upgrade).
-
-Launch the editor with `fort`.
-
 ### Linux release download
 
-Open the [immutable v0.7.0 release](https://github.com/SppamLite/fort-hamilton/releases/tag/v0.7.0) and download `SHA256SUMS` and one package or archive from that same release into an empty directory. Use `fort-linux-amd64.tar.gz` for an installation without root, the `.deb` for Debian, or the `.rpm` for Fedora.
+For an installation without root, choose `fort-linux-amd64.tar.gz`. For a system package, choose the Debian `.deb` or Fedora `.rpm`. Neither package adds a repository for updates.
 
-Both packages install `/usr/bin/fort`. If you use Debian’s `fort-validator`, choose the archive instead because both Debian packages install the same path.
-
-In the download directory, use Bash to check the exact filename against `SHA256SUMS`. No GitHub account is required.
+Download one file and `SHA256SUMS` from the [same immutable v0.7.0 release](https://github.com/SppamLite/fort-hamilton/releases/tag/v0.7.0) into an empty directory. You do not need a GitHub account. In that directory, run this block in Bash and enter the exact filename:
 
 ```bash
 unset verified
@@ -42,11 +47,7 @@ read -r -p 'Downloaded filename: ' file
   verified=$file
 ```
 
-Expect your filename followed by `: OK`. Otherwise, stop. The checksum checks the download against the immutable release, not the identity of the builder.
-
-#### Install the verified file
-
-After verification, install only the file you verified. In the same Bash session, run:
+If you do not see your filename followed by `: OK`, stop. The checksum tells you whether the download matches the release, not who built it. In the same Bash session, install the file that passed:
 
 ```bash
 case "${verified:-}" in
@@ -57,238 +58,159 @@ case "${verified:-}" in
 esac
 ```
 
-Run `command -v fort` and `fort --version`. Make sure that you run the version you installed. A previous copy in `$HOME/.local/bin` can take precedence over `/usr/bin/fort`. Native packages from GitHub do not add an APT or DNF repository.
-
+Run `command -v fort` and `fort --version`. Make sure that the path and version match your installation. An older copy in `$HOME/.local/bin` can take precedence over `/usr/bin/fort`.
 
 ### Build from source
 
-Use a Linux `amd64` machine with Go 1.27.4 or newer, Make, and Git. Fort includes its encryption libraries. You don’t need a separate encryption tool or Podman to edit secrets.
-
-Run these commands from the repository root to build Fort:
+Use Linux `amd64`, Go 1.27.4 or newer, Make and Git. Fort includes its encryption libraries. From the repository root, run:
 
 ```sh
 make build
 ./fort --help
 ```
 
-You can also build directly with `go build -o fort ./cmd/fort`.
-
-To install your local build into `$HOME/.local/bin`, run this command from the repository root:
+You can also build directly with `go build -o fort ./cmd/fort`. To install your build for your user, run:
 
 ```sh
 install -Dm755 ./fort "$HOME/.local/bin/fort"
 ```
 
-## Try the examples
+## Create an encrypted file
 
-For an editor demo, start in an empty directory. Run `fort`, choose **Create secrets**, and [add a dummy value](#create-an-encrypted-file) such as `API_TOKEN` = `not-a-real-token`. Don’t use real credentials in examples.
+Use a separate directory for each environment, such as `sandbox/` and `production/`. Fort stops if it finds more than one `.fort.json` or `<name>.fort.json` in the current directory. Keep the private key outside that directory. You need `compose.yaml` only for container operations.
 
-- [Podman Compose smoke fixture](examples/compose-smoke/): Test a Compose provider for argument leaks without starting containers.
-- [Secret API](examples/secret-api/): Build and start a small Go web service with a mounted token, test authentication, and rotate the token.
-- [Podman runtime secrets smoke tests](examples/podman-secrets-smoke/): Test `fort up`, secret rotation, and cleanup with a pre-pulled BusyBox image and dummy values.
+For a first run, start in an empty directory on a trusted machine. Use dummy values only.
 
-## One directory per project
+1. Run `fort` in an interactive terminal. Choose `Create secrets`.
+2. Enter a key name such as `bath-beach-sandbox`, or press `Enter` to accept the suggested directory name. Use 1–128 ASCII letters, digits, hyphens, underscores or periods. Fort rejects `.` and `..` alone and names that contain `AGE-SECRET-KEY-` in any letter case.
+3. Choose a new private key file outside the project. Press `Enter` to accept the suggested path under `$XDG_CONFIG_HOME/fort/keys/`, normally `~/.config/fort/keys/bath-beach-sandbox.private`.
+4. Review both paths. For `bath-beach-sandbox`, Fort creates `bath-beach-sandbox.private` at the suggested location and `bath-beach-sandbox.fort.json` in the project. Press `y` to create both files, `n` to edit the private key path or `Esc` to cancel. Fort never overwrites either file during setup.
+5. In the editor, press `n` to add a row. Type `API_TOKEN`. Press `Tab` and enter `not-a-real-token`.
+6. Press `Enter` to apply the row. Press `s` to save the file.
+7. [Back up the private key](#key-backup-and-recovery). You need it to reopen the file.
 
-Keep each project and environment in its own directory:
+## Import an existing dotenv file
 
-```text
-~/.config/project-name/
-├── sandbox/
-│   ├── compose.yaml
-│   └── project-name-sandbox.fort.json
-└── production/
-    ├── compose.yaml
-    └── project-name-production.fort.json
-```
+If the directory contains no encrypted file, `fort` offers to import `.env`, `.env.*` or `*.env`. It skips symbolic links and templates such as `.env.example` and `app.sample.env`. The [secrets demo](examples/secrets-demo/) includes a sample `.env.staging`.
 
-Run `fort` or `fort up` from the project directory. Put `compose.yaml` and one `<name>.fort.json` in that directory. Fort stops if it finds more than one encrypted document. Keep private keys outside the project.
+1. Run `fort` in the project directory. Choose `Import` and select one file. Fort does not merge files.
+2. Choose a key name and a new private key path as in [Create an encrypted file](#create-an-encrypted-file).
+3. Review the source, variable count and both output paths. Press `y` to encrypt the values and open the saved file.
+
+Fort leaves the original file in plain text. Keep it out of Git. Fort warns if it detects that Git tracks the file or does not ignore it. An ignore rule does not remove a tracked file or its history. Back up the private key before you remove the original file.
+
+Fort accepts UTF-8 input up to 8 MiB. If it finds a duplicate name or unsupported syntax, it reports the line number. Use these rules:
+
+- Write `KEY=value` or `export KEY=value`. Comments and empty values are valid.
+- Quote values that contain spaces or span lines. Double quotes support escapes such as `\n`, `\t`, `\\` and `\"`.
+- Use single quotes for literal text such as `$NAME` or `${NAME}`. Fort does not expand references, read values from the process environment or run shell commands.
 
 ## The TUI
 
-Run `fort` in an interactive terminal to open the TUI (terminal user interface). The editor works without `compose.yaml` or Podman. The [secrets demo](examples/secrets-demo/README.md) walks through opening a bundled document and importing a sample `.env.staging` file.
-
-The home screen offers these actions:
-
-- **Import:** If there’s no encrypted document and Fort finds a dotenv file, [encrypt its values in one step](#import-an-existing-dotenv-file).
-- **Create secrets:** If there’s no encrypted document, [name a key pair and open a new document](#create-an-encrypted-file).
-- **Edit secrets:** [Unlock](#unlock-prompts) the existing document to add or change values.
-- **Key details:** View the unverified key name, fingerprint, and full public key, or [rename, rotate, or replace the key](#inspect-rename-or-rotate-keys).
-- **Up:** Review the launch plan, press `y` to approve it, then unlock. [`fort up`](#launch-with-fort-up) skips the separate confirmation.
-- Logs: Choose a project container, including one that exited. Press `Enter` to read recent lines or `f` to follow new lines. Press `Ctrl+C` to stop following without closing the log view. Press `Esc` to go back. Fort does not need a private key to read logs.
+Run `fort` to open the terminal user interface (TUI). Use `↑` and `↓` to move, `Enter` to select and `q` to quit from the home screen. To reopen a file, choose `Edit secrets`.
 
 ### Unlock prompts
 
-Fort asks for the key by name, for example, `Enter the private key for bath-beach-sandbox:`. Paste one complete private key or the contents of its single-key file, including comments and line breaks.
+Never put a private key in a shell command. At the masked prompt, paste one complete private key. You can paste the entire single-key file with its comments and line breaks. Fort does not save pasted keys.
 
-If the file is on the machine running Fort, you can enter `@` followed by its path instead, such as `@~/.config/fort/keys/bath-beach-sandbox.private`. Fort never looks up a file from the key name.
+If the key is on this machine, you can enter `@` followed by its path, such as `@~/.config/fort/keys/bath-beach-sandbox.private`. Fort never looks up a file by the displayed key name. See the [file requirements](#key-backup-and-recovery).
 
-- Paste the key, then press `↓` to check what was pasted. Press `↓` again to hide it, `Enter` to unlock, or `Esc` to cancel.
-- If you typed an `@path` or the terminal sent the paste as individual keystrokes, the prompt shows `Ctrl+] Unlock` instead. Press Control and right bracket together to submit. In this mode `Enter` inserts a newline so it cannot submit a partial key.
+Follow the shortcut on the prompt:
 
-Keys and paths start masked. The preview shows the end if the input is longer than one line. Only reveal them in a private, unrecorded terminal. Fort never saves a pasted key. Never pass a private key as a command argument.
+- If you see `Enter Unlock`, press `Enter`. The terminal sent the paste as one block.
+- If you see `Ctrl+] Unlock`, press Control and right bracket together. When you type or the terminal sends individual keystrokes, `Enter` inserts a newline instead.
+- To cancel, press `Esc`. To clear the input, press `Ctrl+U`.
+
+Do not reveal input in a shared or recorded terminal. Press `↓` to show or hide the input. If the input is too long to fit, the preview shows the end.
 
 ### Editor controls
 
-These shortcuts work without the browser-reserved `Ctrl+N`, `Ctrl+S`, and `Ctrl+R` combinations. Don’t reveal values while sharing or recording your terminal.
+Values start hidden. Do not reveal them in a shared or recorded terminal. For a multiline value, paste the text or type `\n` for a newline.
 
-| Editor action | Key |
+| Action | Key |
 | --- | --- |
 | Move between rows | `↑` / `↓` |
-| Edit the selected row and its name | `Enter` |
-| Switch between variable name and value in the edit form | `Tab` |
-| Apply a row without saving the file | `Enter` in the form |
-| Add a row | `n` |
-| Find rows by variable name | `/` |
+| Add a row or edit the selected row | `n` / `Enter` |
+| Switch between name and value | `Tab` |
+| Apply the row without saving the file | `Enter` in the form |
+| Find a variable by name | `/` |
 | Remove the selected row | `d`, then `y` |
-| Show or hide the selected value | `r` |
-| Show or hide the value in the edit form | `↓` |
-| Save changes | `s` |
+| Show or hide a value | `r` in the list, `↓` in the form |
+| Save changes to disk | `s` |
 | Go back | `Esc` |
-
-For multiline values, paste the text directly into the value field, or type `\n` to insert a newline.
-
-### Podman Compose status
-
-The command [`podman compose`](https://docs.podman.io/en/latest/markdown/podman-compose.1.html) calls a separate Compose provider program. Install `podman-compose` if your Podman package does not include it. You do not need Podman or `podman-compose` to edit secrets.
-
-Press `r` on the home screen to refresh project discovery and test whether `podman-compose` is available. Fort runs `podman compose version` from a temporary directory outside the project with `podman-compose` selected. Fort never starts containers during this test and never falls back to Docker Compose.
-
-The provider check tests `podman-compose`, not the state of your containers. To see container states, open **Logs**. Fort does not pass decrypted values through standard Compose variable interpolation, because that method can expose values in command-line arguments.
-
-### Import an existing dotenv file
-
-Run `fort` in your project directory. If there’s no encrypted document, Fort offers **Import** for an eligible `.env`, `.env.*`, or `*.env` file. It skips symlinks and template names such as `.env.example` and `app.sample.env`. If it finds several files, pick just one. Fort doesn’t merge files or change its one-encrypted-document-per-directory rule.
-
-Choose a key name and a private key destination outside the project. Review the source, variable count, and both output paths. Press `y` to encrypt the imported values directly into `<name>.fort.json` and open the saved document for editing. The plaintext source stays untouched. Keep it out of Git: Fort warns when it can tell the file is tracked or not ignored. Adding an ignore rule doesn’t untrack a file already in Git or remove it from history. Back up the new private key before retiring the plaintext file.
-
-The importer accepts a strict UTF-8 dotenv subset: `KEY=value` assignments (optionally prefixed by `export`), comments, empty values, and single- or double-quoted values that may span lines. Quote values that contain spaces. Single quotes preserve literal text; double quotes support common escapes like `\n`, `\t`, `\\`, and `\"`. Fort rejects duplicate keys and unsupported syntax with a line number. It doesn’t expand references like `$NAME` or `${NAME}`, execute shell syntax, or look up values from the process environment. Use single quotes for literal dollar references.
-
-### Create an encrypted file
-
-In an interactive terminal on a trusted machine, run `fort` in your project directory and choose **Create secrets** to start with an empty document:
-
-1. **Key name:** Press `Enter` to accept the directory name if offered, or enter a name such as `bath-beach-sandbox`. Use 1–128 ASCII letters, digits, hyphens, underscores or periods, but not `.` or `..` alone.
-2. **Save private key to:** Press `Enter` for the suggested path or choose a new file outside the project. The suggested file is under `$XDG_CONFIG_HOME/fort/keys/`, normally `~/.config/fort/keys/bath-beach-sandbox.private` for this example.
-3. **Confirm key pair:** Review both destinations. Press `y` to confirm, `n` to edit the private-key path, or `Esc` to cancel. For `bath-beach-sandbox`, Fort saves `bath-beach-sandbox.private` at the suggested location and creates `bath-beach-sandbox.fort.json` in the project directory. It won’t overwrite either file.
-4. Fort opens the editor without asking for the new key again. Press `n`, enter `API_TOKEN`, press `Tab`, and enter `not-a-real-token`. Press `Enter` to apply the row, then `s` to save. [Back up the private key](#key-backup-and-recovery); you’ll need it the next time you open the document.
-
-### Inspect, rename, or rotate keys
-
-Run `fort` and choose **Key details**. Viewing public key information doesn’t require unlocking. Changes require the current private key.
-
-| Action | Effect |
-| --- | --- |
-| `p` View full public key | Shows the complete public key, without authenticating it. Use the arrow keys to page through it. |
-| `n` Rename key | Changes only the key name in the document. The key pair and both filenames stay the same. |
-| `r` Rotate document | Generates a fresh document master key and re-encrypts every value for the same key pair. |
-| `k` Replace key pair | Prompts for a new name and private key path. Confirm, then unlock with the **old** private key. Fort generates a new key pair and master key and re-encrypts every value without renaming the document. |
-
-After rotation, verify that you can reopen the encrypted document, back up any new private key, and redeploy the updated document. Rotation does not change application passwords or tokens. See [rotation limits](#security).
-
-## The CLI
-
-The supported invocations are `fort`, `fort up`, `fort --help`, and `fort --version`.
-
-### Launch with `fort up`
-
-Transfer only the encrypted document to the server over a trusted channel. Put it beside your trusted `compose.yaml`; don’t copy the private key file with it. In `compose.yaml`, use `x-fort-sops` to select a variable from the encrypted document, such as `API_TOKEN`. Services opt in with an explicit secret target. See the [Compose secrets guide](docs/compose-secrets.md) for syntax, value limits, and cleanup.
-
-Run `fort up` from the project directory in an interactive terminal:
-
-```sh
-cd ~/.config/project-name/sandbox
-fort up
-```
-
-After checking the project files, Fort shows their paths at the [masked unlock prompt](#unlock-prompts). Verify the paths, then paste the requested private key. Press `Enter` after a bracketed paste, or `Ctrl+]` if the prompt shows that shortcut. Press `Esc` to cancel. There’s no separate confirmation.
-
-Fort checks the full public key, authenticates and decrypts the entire environment in memory, then stages only the selected secrets. Canceling at the prompt or failing verification leaves running containers untouched. Once Compose starts, cancellation or failure can leave a partially updated stack.
-
-Services always start detached (running in the background). Launch requires local rootless (non-root) Podman, `podman-compose` 1.6.0, and container images that already exist in your local Podman store. Launch can recreate containers and does not test application health. Podman’s default secret store is access-controlled but unencrypted. Containers can restart without your private key.
-
-### Read container status and logs
-
-Run `fort` from the project directory and choose **Logs**. The picker shows container names and states, including exited containers. Select a container and press `Enter` for the last 100 log lines, or `f` to follow. Press `Ctrl+C` to stop following or `Esc` to go back.
-
-Inspection needs `compose.yaml` at its launch path and the same local Podman account. It does not read the Compose contents or need an encrypted document, a private key, or a Compose provider. Logs can contain sensitive data that an application prints.
-
-## Deploy or update from Cockpit
-
-Use the same non-root Linux account for Fort and Podman. Podman keeps a separate set of images and containers for each user. Cockpit is optional. If you already have a terminal on the server, start at step 2.
-
-1. Sign in to Cockpit. Open Terminal under Tools.
-2. Change to the directory containing `compose.yaml` and the encrypted document.
-3. For a new deployment or service, define the service in `compose.yaml`. For an upgrade, change the `image:` tag. If a service needs a secret from the encrypted document, [declare it in Compose](docs/compose-secrets.md#opt-in-syntax). Fort does not supply values for `.env` interpolation.
-4. Run `podman pull IMAGE` for each new image from a registry. Replace `IMAGE` with its full reference from `compose.yaml`. Fort does not pull or build images during launch.
-5. Run [`fort up`](#launch-with-fort-up) and unlock when prompted.
-6. Run `fort` and choose [**Logs**](#read-container-status-and-logs), or inspect the containers in Cockpit.
-
-Keep `compose.yaml` at the same path to update the same project. Fort can recreate containers during an update. It does not take over containers you create separately in Cockpit. If the app has a health endpoint, test it after launch. A successful launch does not tell you whether the app is ready.
 
 ## Security
 
-**Version 1 needs independent security review before production use.** See the [encryption and recovery specification](docs/encryption.md) for the format, limits, and verification steps.
+Fort encrypts values, not variable names, the key name or the public key. Unchanged entries remain recognizable across saves. Anyone with the public key can create a new valid file, and an older valid file can replace the current one. Before launch, make sure that both project files come from a trusted source and match the intended revision.
 
-The encrypted document holds a flat environment of UTF-8 strings without NUL bytes. An empty string is encrypted and distinct from a missing variable. Fort preserves whitespace and line breaks. [Selected Compose secrets](docs/compose-secrets.md#empty-values-and-size-limits) cannot be empty.
+Fort uses a random master key for each new document. Rotate it before 1 million value encryptions across all copies that share it. Never reach `2^32` encryptions with one key. Count individual value encryptions, including empty values, repeated edits, branches and restored backups, not saves or current rows. Fort cannot track all copies. If you do not know the history, rotate before editing and replace stale copies.
 
-Fort uses [age](https://age-encryption.org/) hybrid keys (ML-KEM-768 + X25519) to wrap a random document master key for one public key. HKDF-SHA-256 derives separate keys for AES-256-GCM value encryption and HMAC-SHA-256 document authentication. A compatible age tool can read the private key and unwrap the decoded master key envelope. It cannot decrypt the entire document: recovery also requires Fort’s format and authentication rules.
-
-### Encrypted saves and rotation limits
-
-Ordinary saves keep the wrapped master key and unchanged ciphertexts. Fort encrypts added, changed, and renamed variables with fresh random nonces and updates the document authentication code. Renaming the key pair’s label does not re-encrypt values.
-
-**Rotate before 1 million value encryptions across all copies sharing a master key.** The hard ceiling is **2^32 messages per master key**. Each value encryption counts as one message, including empty values, repeated edits, and writes to branches or restored backups. Count encryptions, not saves or current rows. Copying an encrypted file does not reset the count. Fort cannot count work on other copies. If the history is uncertain, [rotate](#inspect-rename-or-rotate-keys) before further edits and replace stale working copies.
-
-During a save, Fort writes only ciphertext (encrypted data) to a `0600` temporary file in the same directory and flushes it to disk. It then replaces the destination file atomically (in one step, so readers never see a half-written file). Fort detects concurrent changes before replacing the file, but an external writer can still race the final rename. If syncing the directory fails after replacement, the new file is in place, but it is not guaranteed to survive a system crash.
+A compromised host, clipboard or terminal can expose keys and values. Go cannot guarantee that it erases all copies from memory. See the [encryption format](docs/encryption.md) for how Fort protects values, saves files and recovers after an interruption.
 
 ### Key backup and recovery
 
-- **Back up each private key separately.** The file is plaintext, created with mode `0600` in a directory outside the project. Fort creates missing directories with mode `0700`. Keep an encrypted offline backup and test it by unlocking a trusted copy of the encrypted document on a trusted machine. Never commit the private key or bundle it with a deployment.
-- **To restore**, use the matching private key at the [unlock prompt](#unlock-prompts). For `@path`, restore a regular file outside the project, at most 64 KiB, with mode `0600` or `0400` and no symlinks in the path. Filenames and comments are descriptive. If all copies of the matching private key are lost, the public key cannot recover the environment.
-- **If setup or replacement is interrupted**, keep all private keys and inspect the encrypted document from **Key details**. Verify by unlocking before discarding anything. If only the private key was saved during initialization, choose **Create secrets** again with a fresh private-key destination. A new run generates a different pair.
-- **Keep old keys for old backups.** Rotation protects the rewritten document only. Historical files remain decryptable with their original private keys. If a key leaks, use **Key details → Replace key pair** on a trusted machine, revoke and replace exposed application credentials at their source, update the values, and redeploy. Rotating only the master key won’t lock out someone who has the private key.
+Fort writes the private key in plain text with permissions `0600`. It creates missing directories with permissions `0700`. Never commit the key or send it with a deployment. If you lose every copy, the public key cannot recover your secrets.
 
-### What encryption does not protect
+- For each private key, keep an encrypted offline backup. Test it by unlocking a trusted copy of the document on a trusted machine.
+- To restore with `@path`, use a regular file outside the project, at most 64 KiB, with permissions `0600` or `0400`. Do not use symbolic links anywhere in the path.
+- If setup or replacement stops midway, keep all keys. Open `Key details` and try to unlock the document before you discard anything. If setup saved only the key, run `Create secrets` with a fresh destination. Fort generates a different pair.
+- Keep old keys for old backups. If a key leaks, replace the key pair on a trusted machine. Revoke and replace exposed credentials at their source, including any in backups. Update the values and redeploy. Rotating the master key alone does not block someone who knows the private key.
 
-- **Metadata and history:** Variable names, the key name, and the public key are visible. Unchanged ciphertexts reveal which entries stayed the same. Treat the name and fingerprint as hints until unlock. The fingerprint is the lowercase hexadecimal SHA-256 digest of the canonical public key text without a trailing newline. Fort checks the full public key derived from your private key, not the fingerprint.
-- **Origin and freshness:** The authentication code is not a signature. Anyone with the public key can create a completely new valid document. An older valid file can also be replayed in full. Verify the source and revision of both project files separately before launching.
-- **Runtime exposure:** A compromised host, clipboard, or terminal can capture keys or plaintext during unlock. Go cannot guarantee that every copy is erased from memory. Podman, containers, and application logs can expose deployed values even after Fort exits.
+### Inspect, rename, or rotate keys
+
+Choose `Key details` in `fort`. The name and fingerprint are hints until you unlock. Fort compares the entire public key, not the fingerprint. Changes require the current private key.
+
+| Key | Result |
+| --- | --- |
+| `p` | Show the full public key without authentication. Use the arrow keys to page through it. |
+| `n` | Rename the key label only. The keys and filenames stay the same. |
+| `r` | Generate a new master key and encrypt all values again for the same key pair. |
+| `k` | Replace the key pair and master key without renaming the document. Choose a name and new private key path. Approve the paths, then unlock with the old key. |
+
+After rotation or replacement, reopen the file to test it. Back up any new private key and redeploy the updated file. Neither action changes application passwords or tokens.
+
+## Launch with `fort up`
+
+Use local rootless Podman (Podman without root) and `podman-compose` 1.6.0. Use the same non-root account for Fort, images and containers. Fort does not pull or build images.
+
+1. [Select secrets in `compose.yaml`](docs/compose-secrets.md#opt-in-syntax) and prepare the images locally. For a complete example, see [Secret API](examples/secret-api/).
+2. Transfer only the encrypted document over a trusted channel. Put it beside the trusted `compose.yaml` on the server.
+3. In an interactive terminal, run `fort up` from that directory. For example:
+
+   ```sh
+   cd ~/.config/project-name/sandbox
+   fort up
+   ```
+
+4. At the [unlock prompt](#unlock-prompts), make sure that both paths are correct. Unlock to launch immediately, or press `Esc` to cancel. To review a plan first, run `fort` instead and choose `Up`. Press `y` to approve the plan before unlocking.
+
+Fort authenticates the entire document before it sends selected values to Podman. Canceling at the prompt or failing authentication leaves containers untouched. Once Compose starts, a failure can leave some services updated and others unchanged.
+
+Services run in the background. A launch can recreate containers and interrupt service. Test the application after launch. Podman’s default secret store restricts access but does not encrypt secrets. Containers can restart without your private key. Use Podman or Cockpit to stop them. See [updates and cleanup](docs/compose-secrets.md#launch).
+
+### Read container status and logs
+
+Run `fort` from the same directory and choose `Logs`. Fort lists container names and states, including containers that exited. Press `Enter` for the last 100 lines or `f` to follow new lines. Press `Ctrl+C` to stop following or `Esc` to go back.
+
+Use the same Podman account and keep `compose.yaml` at its launch path. Fort does not read its contents or need a private key, encrypted file or Compose provider to read logs. Applications can print secrets in logs.
 
 ## Development
 
-Run these commands from the repository root. Start with `make check` to run the tests and code checks.
+If you need the version of `golangci-lint` that CI uses, run `make install-lint` from the repository root. Add `GOBIN` (or `$(go env GOPATH)/bin` if unset) to `PATH`, or set `GOLANGCI_LINT` to the executable path.
 
-If you need `golangci-lint`, run `make install-lint` to install the version that CI uses. Go installs it in `GOBIN`, or in `$(go env GOPATH)/bin` if `GOBIN` is unset. Add that directory to `PATH`, or set `GOLANGCI_LINT` to the full path of the executable.
+Run `make check` from the repository root. It tests Fort and Secret API, runs the linter and compares the Go modules with their recorded hashes.
 
-| Command | What it does |
+| Task | Command or guide |
 | --- | --- |
-| `make check` | Runs the Fort and Secret API tests, checks the code, and verifies the Go modules |
-| `make release-snapshot` | Replaces `dist/` with [local Linux packages and checksums](docs/releases.md#build-a-local-snapshot) without publishing them |
-| `make release-build` | Replaces `dist/` with [packages for a clean version tag](docs/releases.md#test-a-tagged-build-without-publishing) without publishing them |
-| `make promote-apt VERSION=vX.Y.Z` | [Verifies and previews a stable Cloudsmith upload](docs/releases.md#upload-with-the-cloudsmith-cli); publishing requires separate confirmation |
-| `make apt-repo` | Builds an [unsigned local APT repository](docs/releases.md#test-a-local-apt-repository) in `dist/apt/` from an existing Fort `.deb` |
-| `make apt-check` | Tests installation and rejection of invalid APT downloads in disposable Debian containers |
-| `make apt-check-installer` | Tests the automatic installer against local packages in an isolated Debian 13 container |
-| `make apt-check-release VERSION=…` | [Rehearses the APT fallback](docs/releases.md#rehearse-an-apt-release) using the original `dist/` build and immutable GitHub release |
-| `make lint` | Checks source and test files against `.golangci.yml` |
-| `make fmt` | Formats code with `gofumpt` and `goimports` |
-| `make build && python3 examples/podman-secrets-smoke/offline.py` | Exercises setup, editing, transfer and launch through pseudoterminals with a stub runtime (Python 3.11+) |
-| `make test-compose-argv` | Tests `podman-compose` with a stub Podman and fails if dummy values reach argv (command-line arguments) |
-| `make test-fort-up` | Runs the [Podman runtime smoke tests](examples/podman-secrets-smoke/). Requires rootless Podman, `podman-compose` 1.6.0, Python 3, and pre-pulled BusyBox |
-| `make vuln` | Runs a vulnerability scan. Requires `govulncheck` on `PATH` |
-
-## Project docs
-
-Read these documents for more detail on Compose secrets, releases, architecture, and roadmap plans:
-
-- [Encryption and recovery](docs/encryption.md): Version 1 format, limits, verification and test vectors.
-
-- [Compose secrets guide](docs/compose-secrets.md): Opt-in syntax, runtime secret ownership, and cleanup.
-- [Open work](docs/roadmap.md): Tasks that are not yet implemented.
-- [Release process](docs/releases.md): How to build locally, publish a GitHub draft and promote the same package to APT.
-- [APT distribution](docs/apt-distribution.md): Cloudsmith signing key, verification record and self-hosted fallback.
-- [Product decisions](docs/product-brief.md): Design choices and tradeoffs.
+| Format or lint the code | `make fmt` or `make lint` |
+| Scan dependencies with `govulncheck` on `PATH` | `make vuln` |
+| Test setup and launch [without Podman](examples/podman-secrets-smoke/#test-without-podman-or-containers) | `make build && python3 examples/podman-secrets-smoke/offline.py` (Python 3.11+) |
+| Test for [secrets in Compose arguments](examples/compose-smoke/) | `make test-compose-argv` (expect a failure with `podman-compose` 1.6.0) |
+| Test launch, rotation and logs with [rootless Podman](examples/podman-secrets-smoke/#prepare-for-either-live-test) | `make test-fort-up` |
+| Build packages locally, publish a release or test the installer | [Release guide](docs/releases.md) |
+| Review the package source and signing keys | [APT distribution](docs/apt-distribution.md) |
+| Review project decisions and planned work | [Roadmap](docs/roadmap.md) |
 
 ## License
 
-Fort Hamilton's own code is licensed under the [MIT License](LICENSE). Third-party code retains its original licenses. See [release licenses and notices](docs/releases.md#licenses-and-source).
+Fort Hamilton’s own code uses the [MIT License](LICENSE). Third-party code keeps its original licenses. See the [release licenses and notices](docs/releases.md#licenses-and-source).

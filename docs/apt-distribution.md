@@ -1,156 +1,165 @@
 # APT distribution
 
-[Install Fort on Debian 13 via APT](debian-install.md#install-today) or use a [verified GitHub download](../README.md#linux-release-download) without adding a repository.
+Cloudsmith hosts the live APT repository. To install Fort, use the [Debian 13 guide](debian-install.md#install-today) or a [verified GitHub download](../README.md#linux-release-download) without a repository. To publish a package, follow the [Cloudsmith release procedure](releases.md#promote-a-debian-package-to-cloudsmith). The [self-hosted fallback](#self-hosted-fallback-only) is inactive.
 
 ## Cloudsmith repository
 
-[Cloudsmith](https://cloudsmith.com) provides free open-source hosting for `sppamlitte/fort-hamilton`. GitHub Pages serves the homepage, the [optional shell installer](install.sh) and the [APT source file](fort-hamilton.sources), not packages or indexes. GitHub Releases hosts the original downloads and `SHA256SUMS`. [Manual promotion](releases.md#promote-a-debian-package-to-cloudsmith) uploads the same local `.deb` to Cloudsmith. Neither a tag nor a GitHub release triggers promotion.
+[Cloudsmith](https://cloudsmith.com) provides free open-source hosting for `sppamlitte/fort-hamilton`. The public repository is `https://dl.cloudsmith.io/public/sppamlitte/fort-hamilton/deb/debian` for Debian 13 `amd64`, suite `trixie`, component `main`. This is not Debian's own archive. We upload only final `vX.Y.Z` releases. The suite stays `trixie`, not `stable`. APT does not generally exclude release candidates, so keep future candidates on GitHub.
 
-Use one public repository for Debian 13 `amd64`: `https://dl.cloudsmith.io/public/sppamlitte/fort-hamilton/deb/debian`. The suite stays `trixie` and the component stays `main`. Stable is an upload policy, not the APT suite: promote only final `vX.Y.Z` tags. Keep future release candidates on GitHub.
+GitHub Releases hosts the original files and `SHA256SUMS`. The maintainer uploads the same local `.deb` to Cloudsmith by hand. GitHub Pages serves the homepage, [optional installer](install.sh) and [APT source file](fort-hamilton.sources), not the packages or indexes.
 
-Cloudsmith [signs repository metadata](https://docs.cloudsmith.com/supply-chain-security/signing-keys) with its own key. APT verifies that signature, not the GitHub build identity. We checked the fingerprint of the [public key](https://dl.cloudsmith.io/public/sppamlitte/fort-hamilton/gpg.key) against **Public Keys** in the authenticated Cloudsmith dashboard.
+Cloudsmith [signs the repository metadata](https://docs.cloudsmith.com/supply-chain-security/signing-keys) with its own key. APT authenticates that signature, not the identity of the GitHub build. We compared the fingerprint of the [public key](https://dl.cloudsmith.io/public/sppamlitte/fort-hamilton/gpg.key) with Public Keys in the authenticated Cloudsmith dashboard:
 
-- OpenPGP fingerprint: `0672 B63D 3C2C EC48 0997 E5E3 C645 7CE2 6755 3125`
-- SHA-256 of the ASCII-armored key file: `68ccdf3d7bd96c1fd62d43fe82636f9e033caa2f30ffa8cc7d145f4f687ff330`
+| Cloudsmith key record | Value |
+| --- | --- |
+| OpenPGP fingerprint | `0672 B63D 3C2C EC48 0997 E5E3 C645 7CE2 6755 3125` |
+| SHA-256 of the ASCII-armored key file | `68ccdf3d7bd96c1fd62d43fe82636f9e033caa2f30ffa8cc7d145f4f687ff330` |
 
-The [Debian install guide](debian-install.md#install-today) pins the SHA-256 of the entire `.sources` file, not just the key above. For a first install, obtain that digest from trusted instructions rather than treating a checksum served with the file as independent verification.
+The [manual installation](debian-install.md#manual-installation) uses the SHA-256 of the entire `.sources` file, not the key digest above. For a first install, take that digest from an independently trusted copy of the guide. A checksum from the same site as the file is not independent evidence. The [automatic installer](debian-install.md#automatic-installation) uses the same digest, but you must trust Pages to deliver the script itself.
 
-The [automatic installer](debian-install.md#automatic-installation) checks the same pin, but users must trust Pages to supply the script itself. The [manual path](debian-install.md#manual-installation) lets users verify the bootstrap against an independent copy of the guide without executing code from Pages. Both paths rely on APT to verify Cloudsmith’s signed metadata.
+If the Cloudsmith key changes, stop. Compare the new fingerprint with the authenticated dashboard before you update the embedded key and the digest in `install.sh`, `debian-install.md` and `index.html` together. Before you rotate keys or move providers, plan an authenticated update for existing clients. APT does not fetch a new embedded key when Pages changes. Never upload private keys or give CI personal Cloudsmith credentials. Retain [linked attribution](https://docs.cloudsmith.com/resources/open-source-hosting-policy).
 
-If the Cloudsmith key changes, stop. Confirm the new fingerprint against the authenticated Cloudsmith dashboard before updating the embedded key and the pins in `install.sh`, `debian-install.md` and `index.html` together. APT does not fetch a new key when the Pages file changes. Plan an authenticated update for existing clients before rotating the key or moving providers. Do not upload private keys or give CI personal Cloudsmith credentials. Retain [linked attribution](https://docs.cloudsmith.com/resources/open-source-hosting-policy).
+Cloudsmith's signed metadata lacks `Valid-Until`. Before you set a maximum age on clients, find out how often Cloudsmith refreshes the metadata. The fallback's 90-day limit does not apply here. See [open distribution work](roadmap.md#package-distribution).
 
 ### Manual setup without GitHub Pages
 
-Use this only if you have not already installed the `.sources` file. Download and verify the public key as your normal user, then install the key and add the source. Stop if any command fails.
+If you already configured this repository, skip to [refreshing APT](debian-install.md#2-refresh-apt-and-check-the-candidate). Do not add a second entry. If Pages is unavailable and you have no entry, use the Cloudsmith key and source below. Stop if any command fails.
+
+As your normal user, download the key with its recorded SHA-256:
 
 ```sh
 /usr/lib/apt/apt-helper download-file https://dl.cloudsmith.io/public/sppamlitte/fort-hamilton/gpg.key "$HOME/fort-hamilton.asc" SHA256:68ccdf3d7bd96c1fd62d43fe82636f9e033caa2f30ffa8cc7d145f4f687ff330
 ```
 
+Only if the digest matches, install the key:
+
 ```sh
 sudo install -Dm644 "$HOME/fort-hamilton.asc" /etc/apt/keyrings/fort-hamilton.asc
 ```
+
+Use the key only for this source:
 
 ```sh
 printf '%s\n' 'deb [arch=amd64 signed-by=/etc/apt/keyrings/fort-hamilton.asc] https://dl.cloudsmith.io/public/sppamlitte/fort-hamilton/deb/debian trixie main' | sudo tee /etc/apt/sources.list.d/fort-hamilton.list
 ```
 
-Continue with [refreshing APT and checking the candidate](debian-install.md#2-refresh-apt-and-check-the-candidate). Use only one source entry for this repository.
+Continue with [the APT refresh and candidate comparison](debian-install.md#2-refresh-apt-and-check-the-candidate).
 
 ## First stable release
 
-The original `fort-hamilton-testing.sources` and the new `fort-hamilton.sources` contain identical bytes. Existing installations need no changes. Do not create a second Cloudsmith repository, change the key or configure both files.
+The original `fort-hamilton-testing.sources` and the renamed `fort-hamilton.sources` contain identical bytes. Existing clients need no change. Do not create a second repository, change the key or configure both files.
 
-[v0.7.0](https://github.com/SppamLite/fort-hamilton/releases/tag/v0.7.0) was promoted to the existing repository without replacing the RC. Debian 13 `amd64` selected `0.7.0` on both a clean client and an upgrade from `0.4.0~rc.4`. The automatic installer also passed with the tagged `.sources` file and reused the existing source on a second run.
+We promoted [v0.7.0](https://github.com/SppamLite/fort-hamilton/releases/tag/v0.7.0) to the existing Cloudsmith repository without replacing the release candidate. Debian 13 `amd64` selected `0.7.0` on a clean client and on an upgrade from `0.4.0~rc.4`. The automatic installer passed with the tagged `.sources` file and reused the source on a second run.
 
-- `fort-hamilton_0.7.0_amd64.deb` SHA-256 (local build, immutable GitHub release and Cloudsmith): `b034873dfcca4ecdc6518e3db041217abacf1aad63c79413e3734133e78648c5`
-- `/usr/bin/fort` SHA-256 (local build and installed executable): `b9701c9d24cc8124e418f99f01bbcfda21243550d41fbeb497f0ce3c408435d2`
-
-For [future promotions](releases.md#promote-a-debian-package-to-cloudsmith), continue to test clean installs and upgrades. APT has no general rule to exclude RCs, so never upload another one.
+| Files that matched | SHA-256 |
+| --- | --- |
+| `fort-hamilton_0.7.0_amd64.deb` in the local build, immutable GitHub release and Cloudsmith | `b034873dfcca4ecdc6518e3db041217abacf1aad63c79413e3734133e78648c5` |
+| Local executable and installed `/usr/bin/fort` | `b9701c9d24cc8124e418f99f01bbcfda21243550d41fbeb497f0ce3c408435d2` |
 
 ### Historical testing publication
 
-The initial release candidate, [`v0.4.0-rc.4`](https://github.com/SppamLite/fort-hamilton/releases/tag/v0.4.0-rc.4), was published as `0.4.0~rc.4`. The Cloudsmith `.deb` matches the immutable GitHub asset (SHA-256 `fcb992e9addee4267bab91d6541e1c1a59b4946d4a938c62b5a45deb8256f98f`). A clean install from the live feed passed on Debian 13 `amd64` using the Pages `.sources` file.
-
-**Still open:** Cloudsmith’s signed metadata does not include `Valid-Until`. Confirm its refresh cadence before setting a client-side maximum age. The fallback’s 90-day policy does not apply here. See the [roadmap](roadmap.md#package-distribution).
-
+The first Cloudsmith package was [`v0.4.0-rc.4`](https://github.com/SppamLite/fort-hamilton/releases/tag/v0.4.0-rc.4), Debian version `0.4.0~rc.4`. The Cloudsmith `.deb` and immutable GitHub asset matched (SHA-256 `fcb992e9addee4267bab91d6541e1c1a59b4946d4a938c62b5a45deb8256f98f`). A clean installation from the live repository passed on Debian 13 `amd64` with the Pages `.sources` file. There is no separate Cloudsmith testing feed.
 
 ## Self-hosted fallback only
 
-**Everything below is an alternative to Cloudsmith, not a prerequisite for it.** Keep these procedures for recovery or a future migration. Never publish output from the [local package test](releases.md#test-a-local-apt-repository) or [promotion rehearsal](releases.md#rehearse-an-apt-release). Both use disposable keys.
+Everything below describes a possible migration, not the live service. Never publish the output of a [local package test](releases.md#test-a-local-apt-repository), [promotion rehearsal](releases.md#rehearse-an-apt-release) or [Pages rehearsal](releases.md#rehearse-pages-delivery). Never send private keys to GitHub.
 
-If moving to Pages, give each channel its own URL and `.sources` file. Both channels use suite `trixie`. Complete these gates before switching:
+Before a switch to Pages:
 
-- [ ] Complete the [offline rehearsal](apt-key-ceremony.md) with disposable keys and independent recovery media. The automated `make apt-check-keys` test is not a substitute. Record the sole maintainer's custody plan, both restore results, and the independent trust channel before approving permanent keys.
-- [ ] After approval, verify the permanent backup and workstation signer. Record the trusted public keyring, signing fingerprint, and SHA-256 of the final HTTPS `.sources` file outside the candidate changes. Do not reuse the loopback bootstrap file.
-- [ ] Review the selected immutable release, tag commit, checksums, and Debian package. Run the [Pages rehearsal](releases.md#rehearse-pages-delivery). [Prepare unsigned metadata](releases.md#prepare-unsigned-testing-metadata), then separately approve the exact `Release` digest before signing locally. Never promote a rehearsal signature.
-- [ ] Retire the [Cloudsmith-backed Pages deployment](releases.md#publish-the-installation-homepage) before publishing APT. Review a replacement workflow that uses trusted verification code and independent pins, stages the complete site without private keys, and deploys only on approval. Confirm that a homepage edit preserves the repository.
-- [ ] Assign a renewal owner and schedule the day-60 reminder. Before announcing the channel, verify the live HTTPS bootstrap digest and test installation on a clean Debian 13 `amd64` client.
+1. Complete the [offline key rehearsal](apt-key-ceremony.md) with disposable keys and independent recovery media. `make apt-check-keys` alone cannot test recovery. Record the sole maintainer's custody plan, both restore results and the independent channel for trust updates before you approve permanent keys.
+2. After separate approval, test the permanent backup and workstation signer. Record the [independent trust values](#independent-trust-record) outside the candidate changes as you approve them. Never use the loopback `.sources` file.
+3. Run the [Pages rehearsal](releases.md#rehearse-pages-delivery). Make sure that a homepage edit preserves the repository.
+4. [Prepare and sign a separate release](#from-a-release-to-apt). Never reuse a rehearsal signature.
+5. Assign an owner for [renewals](#proposed-signing-policy) and schedule the day-60 reminder for each channel.
+6. Follow the [workflow approval procedure](#activation-and-approval-gates) to replace the homepage deployment. Before you announce the channel, [test the public source and installation](#client-trust-and-key-replacement).
 
 ### From a release to APT
 
-Promotion means selecting an existing release for a channel. Publishing a GitHub release does not automatically promote it.
+For each channel, use a separate URL and `.sources` file with suite `trixie`. The draft supports only `testing`. A GitHub release alone does not select a package for a channel.
 
-1. On the maintainer workstation, compare the immutable release tag with the reviewed commit. Check the downloaded `.deb` and `SHA256SUMS` against the original local build as in the [promotion rehearsal](releases.md#rehearse-an-apt-release).
-2. Generate the package indexes from those exact bytes. Review the package name, version, architecture, and channel before signing. Sign `Release` locally to produce `InRelease` and `Release.gpg`.
-3. The Pages workflow must verify the signatures against a previously trusted public key. It must match the indexes and packages to the signed hashes. Stop deployment on any mismatch or expired metadata.
-4. Deploy the complete site together. A homepage edit must preserve the signed repository files without regenerating or signing them. Keep package binaries out of Git history.
+1. On the maintainer workstation, compare the immutable release tag with the reviewed commit. Compare the downloaded `.deb` and `SHA256SUMS` with the original local build as in the [promotion rehearsal](releases.md#rehearse-an-apt-release).
+2. [Prepare unsigned metadata](releases.md#prepare-unsigned-testing-metadata) from those exact package bytes. Review the package, indexes and dates before you request separate approval for the exact `Release` SHA-256.
+3. Only after the key ceremony and signing approval, compare that digest again in the isolated signing account. Use only the approved signing subkey to sign `Release` locally as `InRelease` and `Release.gpg`.
+4. Before you [stage the public files](releases.md#stage-a-public-handoff-without-signing), use the [public verifier](../scripts/verify-apt-promotion.sh) to authenticate both signatures and the approved package against the previously trusted key and signed hashes. If any value differs or the metadata expires, stop.
+5. Require separate approval for deployment of the complete site. A homepage edit must preserve all signed repository files without regenerating or signing them. Keep package binaries out of Git history.
 
 ### Signed metadata in Git
 
-For the first testing channel, keep one release at a time. Review the exact `dists/trixie/` files in Git: `Release`, `InRelease`, `Release.gpg`, `main/binary-amd64/Packages`, and `Packages.gz`. Do not recompress the index during deployment. A different gzip header changes the signed hash.
+Keep one release at a time for the first testing channel. Review five files under `metadata/<channel>/dists/trixie/` in Git: `Release`, `InRelease`, `Release.gpg`, `main/binary-amd64/Packages` and `main/binary-amd64/Packages.gz`. Do not recompress the index during deployment. A different gzip header changes the signed hash.
 
-Include `X-Fort-Tag`, `X-Fort-Commit`, and `X-Fort-Channel` in `Release` before signing. `Packages` identifies the package path and SHA-256 digest. A site rebuild can download the `.deb` from the named release and restore `pool/` without a private key. Keep the trusted public key separate from the metadata under review.
+Before signing, include `X-Fort-Tag`, `X-Fort-Commit` and `X-Fort-Channel` in `Release`. `Packages` identifies the package path and SHA-256. These records let a site build restore `pool/` from the named GitHub release without a private key.
 
-The [local promotion rehearsal](releases.md#rehearse-an-apt-release) stages these five files under `metadata/<channel>/dists/trixie/` in a temporary directory. It keeps the public keyring and signing fingerprint outside that tree. The [public verifier](../scripts/verify-apt-promotion.sh) compares both signatures with the same `Release` and checks the expected tag, commit, channel, dates, and index hashes. It returns the validated asset name for download. A second pass checks the package size and SHA-256 digest against `Packages`.
+The local rehearsal stages the same five files in a temporary directory. It keeps the trusted public keyring and signing fingerprint outside that tree. The verifier authenticates both signatures over the same `Release` and compares the tag, commit, channel, dates and index hashes with the expected values. It returns the expected asset name for download. A second pass compares the package size and SHA-256 with `Packages`.
 
-The [Pages staging script](../scripts/stage-apt-pages.sh) assembles a single channel from this public handoff. It checks the signed metadata before using the package name, verifies the staged `.sources` against a separate digest, and checks both signatures, indexes, and package again on the copied files. It does not download, sign, or deploy anything. The rehearsal uses the same script with disposable inputs.
-
-Never send private keys to GitHub.
+The [staging script](../scripts/stage-apt-pages.sh) authenticates the signed metadata before it uses the package name. It compares the staged `.sources` with a separate digest and tests both signatures, indexes and package again on the copies. It does not download, sign or deploy anything.
 
 ### Replacement Pages workflow design
 
-[The draft](apt-pages.yml) lives outside `.github/workflows/` and cannot run on GitHub. The [homepage workflow](../.github/workflows/pages.yml) remains live. The draft supports only `testing` in `SppamLite/fort-hamilton`. There is no separate homepage deployment once the draft is activated.
+The [draft workflow](apt-pages.yml) sits outside `.github/workflows/`, so GitHub cannot run it. The [live workflow](../.github/workflows/pages.yml) publishes only the homepage and Cloudsmith installation files. If approved, the draft must replace the live workflow. It supports only `testing` in `SppamLite/fort-hamilton`.
 
 #### Independent trust record
 
-The draft reads these **repository Actions variables**, not dispatch inputs, GitHub secrets, or files from the candidate. They are public integrity checks. Restrict who can change them and compare them to the offline approval record. Do not configure them from rehearsal output.
+The draft reads these public values from repository Actions variables, not dispatch inputs, GitHub secrets or candidate files. Restrict who can change them. Compare them with the offline approval record. Never use rehearsal output for these values.
 
 | Variable | Approved value |
 |---|---|
-| `FORT_APT_VERIFIER_SHA` | Full commit of a separately reviewed checkout containing `scripts/` and the binary public keyring `apt-trust/testing.gpg` |
+| `FORT_APT_VERIFIER_SHA` | Full commit of a separately reviewed checkout with `scripts/` and the binary public keyring `apt-trust/testing.gpg` |
 | `FORT_APT_KEYRING_SHA256` | SHA-256 of that exact public keyring |
-| `FORT_APT_SIGNER` | Full 40-character uppercase signing subkey fingerprint, not the primary |
+| `FORT_APT_SIGNER` | Full 40-character uppercase fingerprint of the signing subkey, not the primary |
 | `FORT_APT_SOURCES_SHA256` | SHA-256 of the complete HTTPS `fort-hamilton-testing.sources` with the reviewed embedded key |
 | `FORT_APT_TAG` | Immutable GitHub release tag |
-| `FORT_APT_COMMIT` | Full source commit of that tag, not the annotated tag object or the site revision |
+| `FORT_APT_COMMIT` | Full source commit of that tag, not the annotated tag object or site revision |
 | `FORT_APT_RELEASE_SHA256` | SHA-256 of the approved `Release` bytes, including dates and index hashes |
 
-Use lowercase hex for commits and SHA-256 values. Update the `Release` pin on **every renewal**: signatures and freshness alone cannot prevent replay of older, still-valid metadata. Cancel pending runs before changing pins; a queued run may retain earlier values. The workflow definition and permission to change these variables remain trusted. A compromised GitHub administrator is not isolated by repository variables.
+Use lowercase hex for commits and SHA-256 values. Before you change any pin, cancel pending runs. A queued run may retain earlier values. Update the `Release` pin on every renewal. A previous signed release can still pass the expiry test. These variables cannot protect against a compromised GitHub administrator who can change them or the workflow.
 
-The **site commit** supplies only the three homepage assets under `docs/`, `metadata/testing/fort-hamilton-testing.sources`, and the five files under `metadata/testing/dists/trixie/`. No package or private key belongs in that checkout. [Assembly](../scripts/assemble-apt-pages.sh) runs from the pinned verifier checkout. It rejects symlinks and checks the pins and both signatures before fetching the one expected `.deb` from the immutable release. It verifies the staged copy before uploading the complete site as one artifact. The read-only staging job needs no signing credentials.
+The site commit supplies only the three homepage assets in `docs/`, `metadata/testing/fort-hamilton-testing.sources` and the five files in `metadata/testing/dists/trixie/`. Keep packages and private keys out of that checkout.
+
+The read-only staging job runs [assembly](../scripts/assemble-apt-pages.sh) from the pinned verifier checkout without signing credentials. It rejects symlinks and compares the pins and both signatures before it fetches the one expected `.deb` from the immutable release. It tests the staged copy before it uploads the complete site as one artifact.
 
 #### Activation and approval gates
 
-1. After separate approval, protect the workflow and trust configuration. Restrict `github-pages` deployments to `master`, configure a required reviewer, and check the bypass policy. For a sole maintainer, allow that maintainer to review their own dispatch. This is a deliberate second step, not independent human review.
-2. Only after the signed handoff, trust record, and [local rehearsal](releases.md#rehearse-pages-delivery) are ready, retire pending Cloudsmith-backed homepage deployments and replace `.github/workflows/pages.yml` with the reviewed draft in a separate, approved change. Do not add a second deploy workflow or rerun the old one.
-3. Dispatch manually on `master` with `site_commit` equal to the full reviewed site SHA. Check the run summary, staged artifact, and trust record before approving the environment, including for a homepage edit. Reject an unexpected revision, missing channel or stale approval. Start a new dispatch after a failure; the draft excludes reruns.
-4. The deploy job checks the run's `github-pages` approval history, current `master`, and metadata expiry again after waiting. It alone has `pages: write` and `id-token: write`. It deploys the run-specific artifact without checkout or rebuilding. Verify the live HTTPS files and clean-client install before announcing the channel. Local rehearsals do not exercise GitHub environment rules, artifact transport, or public HTTPS.
+Do not add a second deployment workflow or rerun the old one. Pages replaces the whole site. A homepage-only deployment can remove the repository.
+
+1. After separate approval, protect the workflow and trust configuration. Restrict `github-pages` deployments to `master`. Require a reviewer and review the bypass policy. For a sole maintainer, allow that maintainer to approve their own dispatch. This adds a second step, not independent human review.
+2. Once the signed files, trust record and local rehearsal are ready, retire pending [homepage deployments](releases.md#publish-the-installation-homepage). Replace `.github/workflows/pages.yml` with the reviewed draft in a separate approved change.
+3. Start the workflow manually on `master` with `site_commit` set to the full reviewed site SHA. If a run fails, start a new dispatch. The draft excludes reruns.
+4. Before you approve the environment, compare the run summary and staged artifact with the trust record, even for a homepage edit. Reject an unexpected revision, missing channel or stale approval.
+5. After deployment, test the live HTTPS files and a clean installation. Local rehearsals do not test GitHub environment rules, artifact transport or public HTTPS.
+
+After the wait, the deploy job looks for `github-pages` approval in the run history. It also makes sure that `master` still points to the reviewed revision and that the metadata is still valid. Only this job has `pages: write` and `id-token: write`. It deploys the artifact from that run without a checkout or rebuild.
 
 ### Local Pages rehearsal
 
-The [Pages test](releases.md#rehearse-pages-delivery) simulates the GitHub project path `/fort-hamilton/` on a local HTTP server. It serves only `index.html`, `fort.css`, and `fort-editor.png` from `docs/` at the project root. It stages one channel under `/fort-hamilton/apt/<channel>/` with these files:
+The [Pages test](releases.md#rehearse-pages-delivery) simulates `/fort-hamilton/` on a local HTTP server. At the project root, it serves only `index.html`, `fort.css` and `fort-editor.png` from `docs/` alongside `apt/`. It stages one channel under `/fort-hamilton/apt/<channel>/` with these files:
 
 - `fort-hamilton-<channel>.sources` with the embedded public key and channel URL.
-- The five signed metadata and index files under `dists/trixie/`.
+- The five metadata and index files under `dists/trixie/`.
 - The verified `.deb` under `pool/main/f/fort-hamilton/`.
 
-The test verifies the staged metadata and package again before starting the server. The client receives the expected `.sources` digest separately from the HTTP response. This simulates an independent trust record. It does not establish a trusted channel for public users.
+The test authenticates the staged metadata and package again before it starts the server. The client receives the expected `.sources` digest separately from the HTTP response. This simulates an independent trust record, not a trusted channel for public users.
 
 ### Proposed signing policy
 
-Use a dedicated Ed25519 OpenPGP identity. Keep it separate from personal Git signing keys and application age identities. Before generating permanent keys, review the [key ceremony and recovery procedure](apt-key-ceremony.md) and complete the disposable offline rehearsal.
+Use a dedicated Ed25519 OpenPGP identity, separate from personal Git signing keys and application age identities. The [key ceremony](apt-key-ceremony.md#decisions-before-permanent-key-generation) proposes a five-year offline primary for certification and revocation and a one-year signing subkey on the maintainer workstation. Allow time to replace keys before they expire.
 
-| Item | Proposed lifetime | Responsibility |
-|---|---|---|
-| Primary key | 5 years | Keep offline. Use it to certify and revoke signing subkeys. |
-| Signing subkey | 1 year | Keep on the maintainer workstation. Use it to sign APT metadata. |
-| Signed metadata | 90 days | Review and renew by day 60, even without a new Fort release. |
-
-A renewal updates the dates and signatures, not the package bytes. Schedule a reminder for each channel. Allow time to replace keys before they expire. If metadata expires, publish fresh signed metadata. Do not disable APT freshness checks.
+Signed metadata lasts 90 days. Review and renew it by day 60, even without a new Fort release. A renewal changes the dates and signatures, not the package bytes. If metadata expires, publish fresh signed metadata. Do not disable APT freshness checks.
 
 ### Client trust and key replacement
 
-For the first clean Debian 13 `amd64` client, download `https://sppamlite.github.io/fort-hamilton/apt/testing/fort-hamilton-testing.sources` as a normal user. The repository URI must be `https://sppamlite.github.io/fort-hamilton/apt/testing/` with suite `trixie`, component `main`, and architecture `amd64`. Test the public path without SSH, GitHub credentials, or preinstalled Fort keys.
+Use a clean Debian 13 `amd64` client without SSH, GitHub credentials or preinstalled Fort keys. Test the public path only after the replacement deployment:
 
-Embed the public key in `Signed-By` in the deb822 `.sources` file. Before installing it, compare the entire file against a digest from an independently trusted recovery record. A fingerprint on the same site alone cannot protect a first install if the site is compromised.
+1. As a normal user, download `https://sppamlite.github.io/fort-hamilton/apt/testing/fort-hamilton-testing.sources`.
+2. Make sure that the deb822 file embeds the public key in `Signed-By` and uses `https://sppamlite.github.io/fort-hamilton/apt/testing/`, suite `trixie`, component `main` and architecture `amd64`.
+3. Compare the entire file with a SHA-256 from an independently trusted recovery record. A fingerprint on the same site cannot protect a first install if someone compromises the site.
+4. Only if the digest matches, install the file with mode `0644` in `/etc/apt/sources.list.d/`.
+5. Make sure that `fort-validator` is not installed. Both packages own `/usr/bin/fort`. Only then run `sudo apt update && sudo apt install fort-hamilton`.
+6. Compare `apt policy fort-hamilton` and `fort --version` with the approved release.
 
-Only after the digest matches, install the file with mode `0644` in `/etc/apt/sources.list.d/`. Confirm `fort-validator` is not installed before running `sudo apt update && sudo apt install fort-hamilton`. Check `apt policy fort-hamilton` and `fort --version` against the approved release.
-
-APT does not refresh an embedded key when the website changes. Before switching subkeys, distribute an authenticated `.sources` update that includes both signing subkeys. Test the transition on an existing client and a fresh client. Document recovery for clients that miss the update.
+APT does not refresh embedded keys when a website changes. Before you switch signers, distribute an authenticated `.sources` update with both signing subkeys. Test the transition on an existing client and a fresh client. Document how clients that miss the update can recover.
 
 ### Recovery
 
-Keep encrypted offline backups of the primary key and signing subkey. Store the revocation certificate separately. Record the full fingerprints and recovery instructions outside the workstation. Test restoration without Fort before signing the first public repository.
+Keep encrypted offline backups of the primary key and signing subkey. Store the revocation certificate separately. Record full fingerprints and recovery instructions outside the workstation. Before the first public signing, test recovery without Fort.
 
-If a signing subkey might be compromised, stop promotion. Use the offline primary key to revoke the subkey and certify its replacement. Distribute the updated public key through an independently trusted channel. If the primary key is compromised, establish a new trust root. Do not rely on the compromised key to authenticate its replacement.
+If you suspect exposure, stop promotion. Follow the [recovery and publication rules](apt-key-ceremony.md#recovery-and-publication-rules) to revoke a signing subkey offline or establish a new primary. Never rely on a compromised key to authenticate its replacement.

@@ -42,42 +42,30 @@ components:
 # Design System: Fort Hamilton
 
 ## Overview
-**Creative North Star: "The Installation Sheet"**
 
-The US Graphics brief puts installation first. The FH masthead leads to a short introduction and the files.
-
-Verification opens in place before the editor capture and guides.
-
-**Key Characteristics:**
-- Debian first, with architectures aligned.
-- One mono face and square edges.
+The [homepage](docs/index.html) puts installation first. Follow the FH header with a short introduction and the Debian instructions. Show users how to compare a download with the release before they install it. Put the editor screenshot and guides after the downloads. Link the screenshot to the full-size image.
 
 ## Colors
-**The Signal Rule.** Orange marks the candidate square, hovered underlines and pressed rows.
 
-Ink on paper. Muted notes and architecture labels, fine rule dividers, wash for hover and commands, peach for selection.
+Use ink on paper, with muted notes and architecture labels. Use the orange signal color for the release square, link underlines on hover and rows on press. Always name the release status in text. Use wash for command blocks and hovered rows, and peach for selected text.
 
 ## Typography
-Local mono with tabular figures. Bold section type for motto and headings, bold body for packages, labels for metadata. Verification prose uses 0.9375rem.
 
-**The Filename Rule.** At 56rem and below, move filenames under the package, architecture and arrow.
+Use one local monospace font with tabular figures. Use bold section type for the motto and headings, bold body type for package names and label type for metadata. Set the text inside expandable instructions to 0.9375rem.
 
 ## Layout
-Center 66rem including 2rem side padding. A 25% rail precedes a 3% gap. At 44rem and below, stack with a 1.1rem gap. Filenames drop to 0.8125rem here, status at 56rem.
+
+Center the page at a maximum width of 66rem, including 2rem of padding on each side. Give the left column 25% of the width and leave a 3% gap. Align the architecture labels. Never truncate filenames.
+
+| Viewport width | Layout changes in [fort.css](docs/fort.css) |
+| --- | --- |
+| 56rem or less | Move filenames below the package, architecture and arrow. Set the status text to 0.8125rem. |
+| 44rem or less | Stack the columns with a 1.1rem gap. Use 1.25rem page padding and 0.8125rem filenames. Move navigation links below the FH mark. |
 
 ## Elevation & Depth
-No shadows. Ink rules frame the sheet (4px) and divide sections (1px).
+
+Keep edges square. Use 4px ink lines to frame the page and 1px lines to divide sections. Do not use shadows.
 
 ## Components
-- **Navigation:** Underlined links move below the FH mark on mobile.
-- **Downloads and guides:** Full-row links end in download or external arrows.
-- **Verification:** Native disclosure with a plus that becomes a minus.
 
-Rows and summaries use wash on hover and signal on press. Focus uses a 2px ink outline offset by 3px.
-
-## Do's and Don'ts
-### Do:
-- **Do** show verification before installation and link the real editor capture to full size.
-
-### Don't:
-- **Don't** truncate filenames or rely on color alone for status.
+Underline navigation links. Make each download or guide row a link that ends in a download or external arrow. Use native expandable sections for instructions. Change the plus to a minus when the section opens. For keyboard focus, use a 2px ink outline with a 3px offset.

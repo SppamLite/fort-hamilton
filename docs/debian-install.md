@@ -2,35 +2,35 @@
 
 ## Install today
 
-Use Debian 13 (`trixie`) on `amd64` with `sudo` and `ca-certificates`. Choose **one** installation method. Both use the same [Cloudsmith](https://cloudsmith.com) repository and receive updates through APT. Neither requires an account or `gpg`.
+Use Debian 13 (`trixie`) on `amd64` with `sudo` and `ca-certificates`. The [installer](#automatic-installation) and [manual steps](#manual-installation) use the same signed [Cloudsmith](https://cloudsmith.com) repository. Choose one method. Neither needs an account or `gpg`.
 
-**Already installed the original release candidate via APT?** Keep your existing source and [upgrade to stable](#verify-and-upgrade). Future release candidates are [direct downloads](#install-a-single-download-without-a-repository) only.
+If you already use the repository, [upgrade with your existing source](#verify-and-upgrade). This includes the original release candidate. Future release candidates are [direct downloads](#install-a-single-download-without-a-repository) only.
 
 If you use Debian’s `fort-validator`, choose the [portable archive](../README.md#linux-release-download) instead. Both Debian packages install `/usr/bin/fort`.
 
 ## Automatic installation
 
-Copy and paste this command into an interactive terminal as your normal user. It requires `curl`. Don’t pipe it into `sudo sh`.
+This method runs a script from GitHub Pages. [Read the script](install.sh) before you run it. The script compares the APT source file with a checksum inside the script. That comparison cannot tell you whether the script itself is genuine. To use a checksum from a separately trusted copy of this guide, [install manually](#manual-installation).
+
+With `curl` installed, run this command as your normal user in an interactive terminal. Do not pipe it into `sudo sh`.
 
 ```sh
 curl -fsSL https://sppamlite.github.io/fort-hamilton/install.sh | sh
 ```
 
-This executes code served by GitHub Pages. [Inspect the installer](install.sh) before running it. The script checks the `.sources` file against its embedded SHA-256, but that check cannot authenticate the script itself. To use a pin from a separately trusted copy of this guide instead, choose [manual installation](#manual-installation).
+The installer reuses an unchanged current or original Fort source. It uses `sudo` only to add the source if needed, refresh APT and install the exact version that APT selects. It stops unless that version matches `X.Y.Z` and comes only from the expected Cloudsmith repository. After installation, run `fort`.
 
-The installer checks your system, reuses an unchanged current or historical Fort source, and uses `sudo` only to add the source if needed, refresh APT and install the exact stable candidate. It stops if the version isn’t `X.Y.Z` or that version doesn’t come exclusively from the expected Cloudsmith repository. When it reports success, run `fort`.
-
-If APT fails after the source was added, the source stays configured. Fix the reported error and rerun the installer. For an existing manual Cloudsmith entry, skip to [step 2](#2-refresh-apt-and-check-the-candidate). If a file was edited or you have duplicate entries, review them before proceeding. Never configure the same repository twice.
+If the installer added the source before APT failed, the source stays in place. Fix the reported error and rerun the installer. If you edited the source or have duplicate entries, review them first. For a separate manual Cloudsmith entry, go to [step 2](#2-refresh-apt-and-check-the-candidate).
 
 ## Manual installation
 
-No `curl` or downloaded shell script is required. Run one command at a time and stop on any error.
+You do not need `curl` or a downloaded shell script. Run one command at a time. Stop on any error.
 
-**Already configured?** If you have `fort-hamilton.sources`, `fort-hamilton-testing.sources` or the manual Cloudsmith entry, skip step 1. The URL and signing key are unchanged.
+If you already have `fort-hamilton.sources`, `fort-hamilton-testing.sources` or a manual Cloudsmith entry, start at [step 2](#2-refresh-apt-and-check-the-candidate). The URL and signing key are the same. Never add a second entry.
 
 ### 1. Add the repository once
 
-Use a trusted copy of this guide for the SHA-256 pin. APT checks the whole file, including the public key embedded in `Signed-By`, before `sudo` installs it.
+Use a trusted copy of this guide for the SHA-256 checksum below. APT compares the entire file, including the public key in `Signed-By`, against that checksum before `sudo` installs the file.
 
 ```sh
 /usr/lib/apt/apt-helper download-file \
@@ -40,7 +40,7 @@ Use a trusted copy of this guide for the SHA-256 pin. APT checks the whole file,
 sudo install -m644 "$HOME/fort-hamilton.sources" /etc/apt/sources.list.d/fort-hamilton.sources
 ```
 
-If the checksum fails, stop and investigate. If Pages is unavailable, use the [manual Cloudsmith setup](apt-distribution.md#manual-setup-without-github-pages) instead. Don’t configure both sources.
+If the checksum does not match, stop and investigate. If Pages is unavailable, use the [manual Cloudsmith setup](apt-distribution.md#manual-setup-without-github-pages) instead.
 
 ### 2. Refresh APT and check the candidate
 
@@ -48,7 +48,7 @@ If the checksum fails, stop and investigate. If Pages is unavailable, use the [m
 sudo apt update --error-on=any
 ```
 
-Check `apt policy fort-hamilton` before installing. Expect a final `X.Y.Z` candidate from `https://dl.cloudsmith.io/public/sppamlitte/fort-hamilton/deb/debian` under `trixie/main`. Stop if the candidate is missing, comes from elsewhere or contains `~rc`.
+Run `apt policy fort-hamilton`. The candidate is the version that APT plans to install. Continue only if it is a final `X.Y.Z` version from `https://dl.cloudsmith.io/public/sppamlitte/fort-hamilton/deb/debian` under `trixie/main`. If the candidate is missing, comes from elsewhere or contains `~rc`, stop.
 
 ### 3. Install Fort
 
@@ -58,22 +58,14 @@ sudo apt install --no-remove fort-hamilton
 
 ## Verify and upgrade
 
-Run `apt policy fort-hamilton` and `/usr/bin/fort --version`. Debian version `X.Y.Z` should report `fort (vX.Y.Z)`. Launch the editor with `fort`. You only need Podman to [launch services with `fort up`](../README.md#launch-with-fort-up).
+Run `apt policy fort-hamilton` and `/usr/bin/fort --version`. For Debian package `X.Y.Z`, expect `fort (vX.Y.Z)`. Run `fort` to open the editor. You do not need Podman unless you [launch services](../README.md#launch-with-fort-up) or inspect containers.
 
-APT offers stable releases during normal upgrades. To upgrade explicitly, [refresh APT](#2-refresh-apt-and-check-the-candidate), [install Fort](#3-install-fort) and check the installed version again. Upgrading from `0.4.0~rc.4` to `0.7.0` needs no uninstall or repository change.
+APT offers stable releases during normal upgrades. To upgrade now, repeat [steps 2 and 3](#2-refresh-apt-and-check-the-candidate). Compare the installed version with the package version again. Upgrading from `0.4.0~rc.4` to `0.7.0` needs no uninstall or change of repository.
 
 ## Uninstall
 
-Run `sudo apt remove fort-hamilton`. To stop receiving repository updates, remove only the source you added. For the automatic installer on a fresh system, that’s `sudo rm /etc/apt/sources.list.d/fort-hamilton.sources`. For older or manual setups, check the filename first. Then run `sudo apt update --error-on=any`.
+Run `sudo apt remove fort-hamilton`. To stop receiving repository updates, remove only the source you added. For a fresh automatic installation, run `sudo rm /etc/apt/sources.list.d/fort-hamilton.sources`. For an older or manual installation, identify the source filename first. After removing the source, run `sudo apt update --error-on=any`.
 
 ## Install a single download without a repository
 
-Download the `.deb` and `SHA256SUMS` from the [immutable v0.7.0 release](https://github.com/SppamLite/fort-hamilton/releases/tag/v0.7.0) into an empty directory. In that directory, run:
-
-```sh
-deb=fort-hamilton_0.7.0_amd64.deb
-awk -v file="$deb" '$2 == file' SHA256SUMS | sha256sum --strict -c - &&
-  sudo apt install --no-remove "./$deb"
-```
-
-Expect the exact filename followed by `: OK` before installation. This checks the package against that release and does not subscribe you to updates.
+Follow the [Linux download instructions](../README.md#linux-release-download) with the `.deb` and `SHA256SUMS` from the same release. The instructions compare the package with the release before installation. This method does not add a repository for updates.

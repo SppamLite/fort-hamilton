@@ -1,20 +1,24 @@
-# Fort encryption and independent recovery — version 1
+# Fort encryption and independent recovery, version 1
 
-**Review status:** application-specific composition of standard primitives. Obtain independent security review before production use. Fort reads its own encrypted document format (`<name>.fort.json`). There is no document signature, trusted revision counter, or alternative key provider.
+Fort uses its own format for `<name>.fort.json`. It combines standard encryption tools, but the format and implementation need independent security review before production use. A compatible [age](https://age-encryption.org/) tool can recover the document’s master key. It cannot decrypt the entire JSON file on its own.
 
-For everyday use see [initialization, editing and deployment](../README.md#the-tui) and [Compose limits](compose-secrets.md). For implementation see [keys](../internal/identity), [wire format](../internal/secrets/format.go), [authentication](../internal/secrets/auth.go), [envelope](../internal/secrets/envelope.go), and [storage](../internal/secrets/store_linux.go).
+For everyday use, see [unlock prompts](../README.md#unlock-prompts) and [key backup and recovery](../README.md#key-backup-and-recovery). This reference describes how to read, authenticate and write a version 1 document. The implementation covers [keys](../internal/identity), [JSON](../internal/secrets/format.go), [authentication](../internal/secrets/auth.go), [encryption](../internal/secrets/envelope.go) and [storage](../internal/secrets/store_linux.go).
 
 ## Key pair and trust boundary
 
-**Create secrets** in the TUI generates a native age ML-KEM-768 + X25519 hybrid key pair using `filippo.io/age` v1.4.0. The suggested path is `$XDG_CONFIG_HOME/fort/keys/<name>.private`, normally `~/.config/fort/keys/<name>.private`. Choose a trusted directory outside the project. No public key file is needed. The private key file contains three `# ` comment lines (key name, UTC creation time, public key), then one native `AGE-SECRET-KEY-PQ-1…` line. Blank lines, comment lines, CR/LF/CRLF and surrounding horizontal ASCII whitespace are accepted. Comments and filenames are not trusted and can change. Input is bounded to 65,536 bytes; multiple keys, plugins and classical-only keys are not accepted.
+`Create secrets` generates one native age hybrid key pair (ML-KEM-768 + X25519) with `filippo.io/age` v1.4.0. Fort suggests `$XDG_CONFIG_HOME/fort/keys/<name>.private`, normally `~/.config/fort/keys/<name>.private`. Use a trusted directory outside the project. Fort needs no separate public key file and supports no other key provider.
 
-**Key details** shows public metadata **without authenticating it**. Compute the fingerprint as the 64 lowercase hexadecimal digits of SHA-256 of the exact canonical lowercase `age1pq1…` public key text, ASCII bytes, without spaces, quotes or newline. Never use a name or a partial fingerprint to verify a key. Derive and compare the **entire** canonical public key. Never open a path inferred from a document field.
+The private key file starts with three `# ` comments: the key name, UTC creation time and public key. One `AGE-SECRET-KEY-PQ-1…` line follows. Fort accepts up to 65,536 bytes of UTF-8, including comments, blank lines, CR, LF, CRLF and surrounding ASCII spaces or tabs. It rejects multiple keys, plugins and classical-only keys.
 
-Transfer only the encrypted document alongside the trusted Compose configuration. Paste the private key at the masked prompt, never into a shell command. Press `Enter` after bracketed paste. With raw keystrokes (including some SSH/browser terminals), `Enter` inserts a newline and `Ctrl+]` submits instead. Press `↓` to show or hide the input. Leave it masked when anyone can see or record the terminal. `@path` is an explicit alternative for a private file outside the project (regular, mode `0600` or `0400`, no symlinks). Fort does not write pasted keys to disk. Do not enable terminal recording, Bubble Tea tracing or panic logs. Secure the clipboard, terminal and host; process memory, swap, core dumps and a compromised runtime can expose secrets. Clearing mutable buffers and dropping references cannot erase all Go strings, framework copies or internal cryptographic state.
+`Key details` shows public information before authentication. Never trust a filename, comment, key name or partial fingerprint. Never use a document field to infer a file path. Derive and compare the entire canonical public key.
+
+To compute the fingerprint, take SHA-256 of the canonical lowercase `age1pq1…` text as ASCII bytes, without spaces, quotes or a newline. Express the result as 64 lowercase hexadecimal digits.
+
+Transfer only the encrypted file to the trusted Compose project. Use the [masked prompt](../README.md#unlock-prompts), never a shell command. Fort does not write pasted keys to disk. Do not enable terminal recording, Bubble Tea tracing or panic logs. Protect the clipboard, terminal and host. Process memory, swap, core dumps and a compromised runtime can expose secrets. Clearing buffers and dropping references cannot erase all Go strings, framework copies or internal cryptographic state.
 
 ## Exact JSON profile
 
-An illustrative shape (the strings in angle brackets are **not** valid encodings):
+The file contains one UTF-8 JSON object of at most 16 MiB, including whitespace. The example shows the structure. Text in angle brackets stands for encoded data and is not valid input.
 
 ```json
 {
@@ -31,19 +35,33 @@ An illustrative shape (the strings in angle brackets are **not** valid encodings
 }
 ```
 
-- One UTF-8 JSON object, at most 16 MiB including whitespace. All fields shown are required, exactly once, with those spellings and types. No additional members, aliases, duplicate names at any depth, nulls, invalid UTF-8, escaped strings (including `\u`), BOM, trailing content other than JSON whitespace, or alternate number forms. Version is the integer token `1`. Version fixes all algorithms. Writers use the order shown, two-space indentation and final LF; readers ignore member order and whitespace. No timestamps in the document.
-- `keyName`: 1–128 ASCII characters matching `[A-Za-z0-9._-]+`, except `.` and `..`; the private key marker `AGE-SECRET-KEY-` is reserved, case-insensitively, to prevent accidental disclosure. `publicKey`: at most 2,048 bytes, parse with `age.ParseHybridRecipient` and require exact equality to its `String()` output. `wrappedKey`: at most 4,096 **decoded** bytes.
-- `env`: 0–4,096 members, variable names `[A-Za-z_][A-Za-z0-9_]*`, case-sensitive, at most 255 ASCII bytes each. Plain values are UTF-8 without NUL, at most 1 MiB each. Total name and plaintext bytes must not exceed 8 MiB. Count bytes, not runes. No normalization, trimming, shell expansion or line-ending conversion. An empty string is encrypted (28 decoded bytes), distinct from a missing entry. Sort entries by increasing unsigned name bytes.
-- All Base64 is canonical, padded RFC 4648 standard alphabet (`+`, `/`), zero unused bits, no whitespace or line wrapping. Only value encodings have the literal `ENC[` prefix and `]` suffix. Decode each body strictly; require 28 through 1,048,604 bytes. Check aggregate size by subtracting 28 from each decoded length and adding name lengths **before** private-key work.
+Require each fixed field exactly once, with the spelling and type shown. Only the entries inside `env` vary. Reject unknown members, aliases, duplicate names at any depth, nulls, invalid UTF-8, escaped strings (including `\u`), a byte order mark and trailing content other than JSON whitespace.
+
+| Field | Version 1 requirements |
+| --- | --- |
+| `version` | Use the integer token `1` only. It fixes all algorithms. Reject other number forms. |
+| `keyName` | Use 1–128 ASCII characters matching `[A-Za-z0-9._-]+`, except `.` and `..`. To prevent accidental disclosure, reject `AGE-SECRET-KEY-` anywhere in the name, regardless of case. |
+| `publicKey` | Limit the text to 2,048 bytes. Parse it with `age.ParseHybridRecipient`. Require an exact match with its `String()` output. |
+| `wrappedKey` | Limit the decoded age file to 4,096 bytes. |
+| `env` | Allow 0–4,096 entries. Names are case-sensitive and must match `[A-Za-z_][A-Za-z0-9_]*` in at most 255 ASCII bytes. |
+| `mac` | Encode the full 32-byte message authentication code (MAC). |
+
+Writers use the field order above, two-space indentation and a final LF. Sort entries by increasing unsigned name bytes. Readers ignore member order and JSON whitespace. The file contains no timestamps.
+
+Each plain value contains at most 1 MiB of UTF-8 without NUL. Preserve the bytes without normalization, trimming, shell expansion or line-ending conversion. An encrypted empty string takes 28 decoded bytes and differs from a missing entry.
+
+Use canonical padded Base64 with the RFC 4648 standard alphabet (`+`, `/`), zero unused bits and no whitespace or line wrapping. Only encrypted values use the literal `ENC[` prefix and `]` suffix. Decode each body strictly and require 28–1,048,604 bytes.
+
+Before using the private key, subtract 28 from each decoded value length and add the name lengths. Reject totals above 8 MiB. Count bytes, not characters.
 
 ## Encryption and framing
 
-`||` denotes byte concatenation. `U(n)` is a four-byte unsigned big-endian integer. `F(s) = U(byteLength(s)) || bytes(s)`. Quoted framing constants below are ASCII, with `\0` denoting one zero byte. Labels have no terminating zero.
+`||` joins byte sequences. `U(n)` represents a four-byte unsigned big-endian integer. `F(s) = U(byteLength(s)) || bytes(s)`. Quoted constants use ASCII, and `\0` denotes one zero byte. Labels have no terminating zero.
 
-1. Generate 32 independent uniform random bytes `M` with `crypto/rand`. Encrypt exactly `M` as a binary age v1 file using `age.Encrypt` for one hybrid public key, one `mlkem768x25519` stanza, no other stanzas or armor. Check write and close; Base64 the complete file for `wrappedKey`.
-2. Run HKDF-SHA-256 (RFC 5869) twice, IKM `M`, no salt (equivalent to 32 zero bytes), output 32 bytes each. The exact info strings are `fort/v1/value-encryption` for `Kv` and `fort/v1/document-authentication` for `Ka`.
-3. For each value use AES-256-GCM with `Kv`, fresh random 12-byte nonce, 16-byte tag, and `AAD = "fort/v1/value\0" || U(1) || F(variableName)`. Use Go's `cipher.NewGCMWithRandomNonce`: its external nonce argument is empty and its output is `nonce || ciphertext || tag`. Store `ENC[` followed by Base64 of this output followed by `]`.
-4. Compute HMAC-SHA-256 with `Ka` over the following **bytes**, in order. Binary fields here use the exact **encoded text**, not decoded bytes. Include the `ENC[...]` delimiters. There are no delimiters, newlines or padding beyond the framing shown. Only `mac` itself is excluded. Base64 the full 32-byte result.
+1. Use `crypto/rand` to generate the master key `M` as 32 independent, uniformly random bytes. Use `age.Encrypt` to encrypt exactly `M` for one hybrid public key. Write a binary age v1 file with one `mlkem768x25519` stanza, no other stanzas and no armor. Make sure that both write and close succeed. Encode the complete file as Base64 for `wrappedKey`.
+2. Run HKDF-SHA-256 (RFC 5869) twice with `M` as the input key material and no salt (equivalent to 32 zero bytes). Derive 32 bytes each. Use the exact info string `fort/v1/value-encryption` for `Kv` and `fort/v1/document-authentication` for `Ka`.
+3. Encrypt each value with AES-256-GCM using `Kv`, a fresh random 12-byte nonce and a 16-byte tag. Set the additional authenticated data to `AAD = "fort/v1/value\0" || U(1) || F(variableName)`. Pass an empty external nonce to Go’s `cipher.NewGCMWithRandomNonce` implementation. It returns `nonce || ciphertext || tag`. Store `ENC[` followed by the Base64 output and `]`.
+4. Compute HMAC-SHA-256 with `Ka` over the bytes below, in order. Use the exact encoded text for binary fields, not the decoded bytes. Include the `ENC[...]` delimiters. Add no other delimiters, newlines or padding. Exclude only `mac` itself. Encode the full 32-byte result as Base64.
 
 ```text
 "fort/v1/document\0" || U(1) ||
@@ -53,25 +71,39 @@ for each sorted entry: F(variableName) || F(encodedValue)
 
 ### Unlock and recover
 
-1. Bound and parse the full document as above. The name and fingerprint are untrusted prompts. Parse exactly one private key using `age.ParseHybridIdentity` and match the entire derived public key before attempting to unwrap.
-2. Decode `wrappedKey`. Require a single hybrid stanza. Pass the binary file and matching private key to `age.Decrypt`. Consume the authenticated plaintext **through EOF**, with a read bound of 33 bytes, and require exactly 32 bytes, no trailing data and no read error. A hybrid-capable standard age tool can read the private key and decrypt this decoded file, but **not** the whole JSON document. Keep the recovered master key in memory, not in terminal output or a temporary file.
-3. Derive `Kv` and `Ka`. Recompute the MAC from all protected fields and compare to the decoded MAC in constant time (`hmac.Equal`). Stop on any mismatch.
-4. Authenticate and decrypt every `env` value using the original name's AAD. Validate the entire resulting environment. Do not expose partial results or start deployment on any failure. Even unselected entries must pass.
-5. For launch, validate all selections before any state change. Empty strings are valid in the document, but Podman requires 1–511,999 bytes per selected secret. Fort streams each selected value on stdin, never as an argument or Compose interpolation. Compose receives references, not values. The temporary Podman delegate is a value-free executable wrapper. Podman can persist unencrypted secrets; see [lifecycle and cleanup](compose-secrets.md).
+Do not expose partial results or start deployment if any step fails. Keep the recovered master key in memory. Never send it to terminal output or a temporary file.
+
+1. Apply the [size and format rules](#exact-json-profile) to the full document. Parse exactly one private key with `age.ParseHybridIdentity`. Before unwrapping, make sure that the entire derived public key matches.
+2. Decode `wrappedKey`. Require a single hybrid stanza. Pass the binary file and matching key to `age.Decrypt`.
+3. Read the authenticated plaintext through the end of the file with a limit of 33 bytes. Require exactly 32 bytes, no trailing data and no read error.
+4. Derive `Kv` and `Ka`. Recompute the MAC from all protected fields. Compare it with the decoded MAC in constant time using `hmac.Equal`. Stop on any mismatch.
+5. Authenticate and decrypt every `env` value with the AAD for its original name. Apply the environment limits to all entries, even those that no service selects.
+
+Before changing any container or creating any Podman secret, make sure that all [selected values meet the launch limits](compose-secrets.md#empty-values-and-size-limits). Podman can store unencrypted secrets. See [how Fort passes and removes secrets](compose-secrets.md#naming-and-replacement).
 
 ### Editing, durability and rotation
 
-Ordinary edits authenticate the original, preserve `wrappedKey` and reuse ciphertext only for unchanged name/value pairs. Additions, renames and modifications receive fresh nonces. Delete removed entries. Recompute the MAC and verify the full proposed file, including recovered plaintext, before replacement. No logical change means no write. **Rename key** changes only `keyName` and `mac` in a normally formatted file; it does not rename either file.
+Fort authenticates the original file and keeps `wrappedKey` on ordinary saves. It reuses ciphertext only for unchanged name/value pairs. It uses fresh nonces for new, renamed and modified variables and omits deleted entries. Before replacement, Fort recomputes the MAC and tests the entire proposed file, including the recovered plaintext. If nothing changed, it writes nothing. In a normally formatted file, `Rename key` changes only `keyName` and `mac`, not either filename.
 
-**Never reach 2^32 encryptions with one `Kv`.** Rotate before one million value encryptions, including abandoned edits and all branches, copies and restored backups. The count is cumulative, not the current map size. There is no persistent global counter. Rotate before editing if the history is uncertain. **Rotate document** generates a new master key and re-encrypts every value for the same key pair. **Replace key pair** also replaces the pair. Confirm the destination, authenticate the old document and keep both keys until recovery has been tested.
+Rotate before 1 million value encryptions with one `Kv`. Never reach `2^32`. Count encryptions across abandoned edits, branches, copies and restored backups, not the number of entries. Fort has no persistent global counter. If the history is uncertain, rotate before editing.
 
-Private file creation is exclusive (`0600`, new directories `0700`) and happens first. Back up that plaintext key securely and separately. If only the key was saved, keep it, check for an installed document and retry setup with a fresh destination if needed. Replacement uses a private same-directory encrypted temporary file, sync, close, revision recheck, atomic rename and directory sync. A sync warning after rename means the replacement is visible but crash durability is uncertain. Reopen before retrying. Symlinks are refused. Use trusted directories: advisory locks coordinate Fort processes but cannot exclude a malicious external writer racing the last rename. A hard crash may leave an encrypted temporary file or incomplete private file; verify recovery before removing anything.
+`Rotate document` generates a new master key and encrypts all values again for the same key pair. `Replace key pair` also replaces the pair. Review the destination and authenticate the old document. Keep both keys until you test recovery.
 
-**Limits of authentication:** key and variable names, public key, ciphertext lengths and unchanged entries are visible. Anyone with the public key can construct a *new valid document*. Entire older files can be replayed. Authenticate the distribution channel and revision independently. Historical files retain their original protection. After key compromise replace the key pair **and** revoke and rotate exposed application credentials, including any in backups, then redeploy. A new master alone is insufficient. Lost private keys have no recovery service.
+Fort creates the private key file first without overwriting an existing file. It uses `0600` for the file and `0700` for new directories. [Back up the plaintext key separately](../README.md#key-backup-and-recovery). If only the key exists after an interruption, keep it and retry setup with a new destination.
+
+To replace a document, Fort writes an encrypted temporary file with mode `0600` in the same directory. It syncs and closes that file, compares the original revision again, renames the temporary file atomically and syncs the directory. If the last sync fails, the new file is visible but may not survive a crash. Reopen it before retrying.
+
+Use trusted directories. Fort rejects symbolic links. Its locks coordinate Fort processes but cannot stop an external writer from changing the file just before the final rename. A crash can leave an encrypted temporary file or an incomplete private key file. Test recovery before removing anything.
+
+### What authentication does not prove
+
+The key name, public key, variable names, ciphertext lengths and unchanged entries remain visible. The MAC is not a signature. Anyone with the public key can create a new valid document. Without a trusted revision counter, Fort also accepts an older valid file. Authenticate the distribution channel and revision independently.
+
+Old copies still unlock with their original private keys. If a key leaks, [replace the pair and change exposed application credentials](../README.md#key-backup-and-recovery) before redeployment. A new master key alone does not solve this problem. No service can recover a lost private key.
 
 ## Independent vectors
 
-See `TestFormatVectors` and `TestFingerprintVector`. All hex is lowercase. The following synthetic strings exercise framing only, not key parsing.
+See [`TestFormatVectors`](../internal/secrets/envelope_test.go) and [`TestFingerprintVector`](../internal/identity/identity_test.go). All hexadecimal text is lowercase. The synthetic strings below test framing only, not key parsing.
 
 ```text
 M   = 000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f
@@ -83,4 +115,4 @@ MAC input = 666f72742f76312f646f63756d656e7400000000010000000464656d6f0000000670
 HMAC = 111bed4d03fd99f0f10c9134504a9e7d001a5243bef49a0ebfc54a1e0543c94c
 ```
 
-For the public dummy `exampleKey` in [identity_test.go](../internal/identity/identity_test.go), derive the public key using `age-keygen -y` or the library. SHA-256 of the canonical public text **without** the output newline is `564771996f98c86d4938e20c04616f13ad51ec87705ed9e9f1e891812b78d57a`. Never use this test key for secrets.
+Never use the public dummy `exampleKey` from [identity_test.go](../internal/identity/identity_test.go) for secrets. Derive its public key with `age-keygen -y` or the library. The SHA-256 digest of the canonical public text without the output newline is `564771996f98c86d4938e20c04616f13ad51ec87705ed9e9f1e891812b78d57a`.
