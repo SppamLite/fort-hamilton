@@ -16,7 +16,7 @@ legacy=$sources/fort-hamilton-testing.sources
 rm "$sources/debian.sources"
 
 # Exercise real apt-helper, APT, dpkg and /bin/sh against an offline fixture.
-# Trust only this container's local test packages; signature tests live in apt-check.
+# Only the local fixture uses Trusted: yes. This test does not exercise Cloudsmith signing.
 repo=/repo
 index=$repo/dists/trixie/main/binary-amd64
 mkdir -p "$index" /pkg/DEBIAN /pkg/usr/bin /etc/ssl/certs

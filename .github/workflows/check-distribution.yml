@@ -13,7 +13,10 @@ on:
       - 'docs/debian-install.md'
       - 'Makefile'
       - 'scripts/stage-homepage.sh'
-      - 'scripts/*-apt-*.sh'
+      - 'scripts/check-apt-release.sh'
+      - 'scripts/promote-apt-release.sh'
+      - 'scripts/test-apt-release.sh'
+      - 'scripts/test-apt-installer.sh'
   push:
     branches: [master]
     paths: *distribution_paths

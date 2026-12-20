@@ -8,7 +8,7 @@ trap 'rm -rf -- "$work"' EXIT
 cd "$work"
 export TMPDIR=$work
 mkdir dist github
-unset CHANNEL
+unset CHANNEL APT_DEB
 export VERSION=v1.2.3 asset=fort-hamilton_1.2.3_amd64.deb
 export commit=0123456789abcdef0123456789abcdef01234567
 
@@ -47,6 +47,11 @@ fixture() {
     cp "dist/$asset" cloudsmith.deb
 }
 fixture
+if bash "$script" invalid >log 2>&1 || ! grep -Fq 'Usage:' log; then
+    echo 'Expected rejection of an invalid verification mode.' >&2
+    exit 1
+fi
+APT_DEB=cloudsmith.deb reject 'Do not set APT_DEB'
 verify
 verify cloudsmith.deb
 CHANNEL=stable verify cloudsmith.deb

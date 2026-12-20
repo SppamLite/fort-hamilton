@@ -6,7 +6,7 @@ Build once on Linux `amd64`. Publish the files you tested, not a rebuild or a CI
 2. [Compare the downloads](#verify-the-downloads) with the local build. For a release candidate, stop here.
 3. For a final tag, get separate approval to [upload the same `.deb` to Cloudsmith](#promote-a-debian-package-to-cloudsmith).
 
-[Publish the homepage](#publish-the-installation-homepage) only when the site, installer or APT source file changes. For a build without publication, use a [snapshot](#build-a-local-snapshot) or an [existing tag](#test-a-tagged-build-without-publishing). The [self-hosted APT rehearsals](#self-hosted-apt-rehearsals) are not part of a Cloudsmith release.
+[Publish the homepage](#publish-the-installation-homepage) only when the site, installer or APT source file changes. For a build without publication, use a [snapshot](#build-a-local-snapshot) or an [existing tag](#test-a-tagged-build-without-publishing).
 
 ## Repository settings
 
@@ -94,6 +94,8 @@ Choose either the [CLI](#upload-with-the-cloudsmith-cli) or the [dashboard](#upl
 
 The script downloads only the `.deb` and `SHA256SUMS`. The checksum files must match byte for byte, and both packages must match the same SHA-256. Before you upload, compare the reported commit, filename and digest with the approved build.
 
+If a failed comparison leaves a `fort-apt.*` directory, use `integrity.log` to compare the package digests. Do not install or upload files from that directory. Remove it after the investigation.
+
 ### Upload with the Cloudsmith CLI
 
 Run the [promotion helper](../scripts/promote-apt-release.sh) locally with an authenticated Cloudsmith CLI. We tested the CLI options with 1.32.3. If `cloudsmith` is not on `PATH`, export `CLOUDSMITH` with the full executable path. Keep credentials out of command arguments, Git and CI.
@@ -140,7 +142,7 @@ On the other clean client, run the automatic installer from the guide. After eac
 
 The [Publish homepage workflow](../.github/workflows/pages.yml) runs only on manual request on `master` in `SppamLite/fort-hamilton`. It publishes the homepage, stylesheet, screenshot, `install.sh` and `fort-hamilton.sources`. Pushes, tags and release builds do not deploy the site. The workflow needs no private signing keys or personal tokens.
 
-Use this workflow only while Cloudsmith hosts the repository. Pages replaces the entire site. If the repository moves to Pages, [replace this workflow](apt-distribution.md#activation-and-approval-gates) so that every deployment includes the repository.
+Pages replaces the entire site. Always stage all five files together. Cloudsmith serves the packages and indexes.
 
 Before deployment:
 
@@ -207,121 +209,4 @@ When you redistribute Fort, retain the license and notices. The current release 
 
 [Check Pages and APT](../.github/workflows/check-distribution.yml) runs on relevant pull requests and pushes to `master`. It tests release comparisons and the Cloudsmith helper offline. It stages the homepage, tests shell syntax and compares the `.sources` digest with the pins in the installer, guide and homepage.
 
-`make apt-check-installer` uses the pinned Debian 13 image with Docker in CI and Podman locally. After the image pull, the container runs without a network. It tests the piped installer with a local test repository, real APT and simulated `sudo`. It covers installation, reruns, upgrades and refusal cases, not live Pages, Cloudsmith signatures or the full APT rehearsal. [Homepage deployment](#publish-the-installation-homepage) stays manual.
-
-## Self-hosted APT rehearsals
-
-The rest of this guide applies only to the [inactive alternative to Cloudsmith](apt-distribution.md#self-hosted-fallback-only). Never publish rehearsal output or use a rehearsal key for a release. To test key recovery without a package, Podman or network access, run the separate [disposable key rehearsal](apt-key-ceremony.md#run-the-disposable-software-rehearsal) with `make apt-check-keys`.
-
-### Test a local APT repository
-
-Use Linux `amd64`, Bash, GNU coreutils, `cmp` and local rootless Podman. For `make apt-check`, also install GnuPG (`gpg` and `gpgconf`) and `awk`. Podman downloads the pinned Debian 13 image if it is missing. Each build installs `apt-utils` from Debian in a temporary container. Neither target installs packages on the host or publishes files.
-
-Use a trusted local build or a [verified release download](../README.md#linux-release-download). Neither target authenticates the input package. By default, each expects exactly one `dist/fort-hamilton_*_amd64.deb`, such as the output of `make release-snapshot`.
-
-If `dist/apt/` exists, move it aside before `make apt-repo`. The two targets run independently:
-
-```sh
-make apt-repo
-make apt-check
-```
-
-To use a different package, pass its path to either target. For example, to test the `0.7.0` package in the current directory, run:
-
-```sh
-make apt-check APT_DEB=./fort-hamilton_0.7.0_amd64.deb
-```
-
-`make apt-repo` copies the package into `dist/apt/` and builds unsigned indexes for `trixie/main`. The metadata expires after seven days. Do not publish the output or disable APT signature checks to install from it.
-
-`make apt-check` builds a temporary repository and signs it with a disposable key. Only the public key goes into the Debian clients. Each client starts with an empty APT cache, no network and only the local file repository configured.
-
-The test installs `fort-hamilton` by name, compares `/usr/bin/fort` with the packaged executable and runs it as an unprivileged user. It tests both signature formats. APT must reject a wrong key, altered signed metadata, expired metadata, a changed index and a changed package. The test removes the temporary repository and key on exit.
-
-### Rehearse an APT release
-
-Use `make apt-promote-check` or its alias `make apt-check-release` for an existing GitHub release. Neither command builds a package, changes `dist/`, commits files or publishes anything.
-
-Use the [local APT tools](#test-a-local-apt-repository) plus `gpgv`, `awk`, `gzip`, `cmp`, Git and a current authenticated GitHub CLI. Keep the original `.deb` and `SHA256SUMS` in `dist/`. Do not set `APT_DEB` or rebuild a historical release to supply these files.
-
-Set `tag` to the reviewed tag. Compare the first command's output with the reviewed commit before you run the second:
-
-```sh
-git rev-parse --verify "refs/tags/$tag^{commit}"
-make apt-promote-check VERSION="$tag" CHANNEL=testing
-```
-
-`CHANNEL` defaults to `testing` for this simulation. It is not a Cloudsmith destination. Use `CHANNEL=stable` only for final releases. The test rejects release candidates for `stable` before any download.
-
-Review the printed channel, tag, commit, package, version, architecture, filename and SHA-256. The rehearsal runs without production approval:
-
-1. It compares the immutable GitHub release, prerelease flag, tag commit, `.deb` and `SHA256SUMS` with the local tag and build.
-2. It [prepares unsigned metadata](#prepare-unsigned-testing-metadata). The public verifier must reject it without signatures. The rehearsal then signs with a disposable subkey.
-3. It simulates a [90-day release](apt-distribution.md#proposed-signing-policy) from 60 days ago. It tests the original signatures and renews only the dates and signatures. The indexes and package bytes stay unchanged.
-4. It removes the private keys and package pool. It authenticates the [signed metadata](apt-distribution.md#signed-metadata-in-git) and downloads the package again. The new download must match both the signed index and the original bytes.
-5. It requires rejection of a wrong signer or channel, mismatched signed files, expired metadata, an altered index and a substituted package. The offline Debian clients then test the reconstructed repository.
-
-#### Investigate a failed rehearsal
-
-If the script prints a private `fort-apt.*` directory, treat its files as untrusted. Do not install or publish them. A failure during or after download can leave `integrity.log`, release downloads and copies of the pool and Pages packages there. The scripts remove the separate signing directory and test containers. A successful run also removes the diagnostic directory.
-
-1. Save the terminal error and the diagnostic directory before temporary storage clears. Do not share credentials or raw terminal logs.
-2. Read `integrity.log` in order. Compare the package digests from the local build, GitHub download, builder, index, second download and clients. Do not compare a package digest with an executable digest.
-3. For each client, compare the extracted executable digest with the installed executable digest. `cmp` reports the first byte that differs.
-4. If the log contains cleanup hashes, compare them with the earlier values. A later match does not cancel a failure.
-5. After the investigation, remove the diagnostic directory.
-
-The deliberate substitution test changes the first byte of a separate package copy. The scripts do not save that copy as evidence. During a normal comparison, `package SHA256 mismatch` from the public verifier stops the rehearsal.
-
-### Rehearse Pages delivery
-
-Use `diff` and the [promotion tools and reviewed tag](#rehearse-an-apt-release). Podman pulls the pinned BusyBox image if it is missing. This test adds an HTTP installation to the promotion and offline APT tests:
-
-```sh
-make apt-pages-check VERSION="$tag" CHANNEL=testing
-```
-
-After it removes the private key, the test stages the [public files](apt-distribution.md#local-pages-rehearsal) with the [homepage script](../scripts/stage-homepage.sh) but without the Cloudsmith installer or source. A read-only BusyBox server and a fresh Debian 13 client share an isolated loopback network. The client has no mount of the repository. Neither container has external network access. The test publishes no host port.
-
-For `testing`, the [deployment test](../scripts/check-apt-deployment.sh) also runs the [assembly script](../scripts/assemble-apt-pages.sh) from the [inactive workflow](apt-pages.yml). It uses a separate candidate checkout and a disposable HTTPS `.sources` file. Assembly must reject a previous but still valid `Release`, missing or incorrect pins, a loopback source, a symlinked index directory and an existing output. Successful assembly downloads the immutable package for the client tests. The HTTP test uses a different, loopback-only `.sources` file. Never publish either file.
-
-Before the server starts, the test makes sure that an incorrect `.sources` digest prevents staging and leaves no site at the output path. It edits a temporary copy of the homepage, stages a second site and compares the complete `apt/` trees byte for byte.
-
-The client compares the served homepage, stylesheet and screenshot with the originals by SHA-256. It rejects the `.sources` download with an incorrect digest, then authenticates it with the digest from outside the site. APT fetches the signed indexes and package over HTTP. The test compares the installed binary with the downloaded package, tests the version and runs Fort without root.
-
-The test removes the site and containers on exit. It does not change host APT configuration, deploy to Pages or test public DNS or HTTPS.
-
-### Prepare unsigned testing metadata
-
-This step prepares files for review only. It does not authorize signing or publication. Cloudsmith generates its own indexes.
-
-Use a trusted checkout and the [promotion tools](#rehearse-an-apt-release) under the normal development account, without a signing key. Review the immutable release and its source commit independently. Set `reviewed_commit` to the full 40-character lowercase commit ID, not the annotated tag object ID. Do not derive the expected value automatically from the checkout.
-
-```sh
-make apt-prepare VERSION="$tag" CHANNEL=testing APT_COMMIT="$reviewed_commit"
-```
-
-The target rejects another channel, a missing or mismatched commit, `APT_DEB` and an existing `dist/apt-review` path. It repeats the rehearsal's tag, release and local build comparisons. Rootless Podman builds the indexes. The [preparation script](../scripts/prepare-apt-metadata.sh) compares the 90-day metadata with the package and verified digest. It writes only these unsigned files under `dist/apt-review/dists/trixie/`:
-
-- `Release`
-- `main/binary-amd64/Packages`
-- `main/binary-amd64/Packages.gz`
-
-The target does not invoke GnuPG, create a `.sources` file, stage Pages or deploy. A successful run removes the temporary downloads. If a failure leaves `integrity.log`, follow the [diagnostic procedure](#investigate-a-failed-rehearsal). Move the review directory aside before you prepare another candidate or run a build that clears `dist/`.
-
-Stop for review. Compare the tag, commit, channel, suite, component, architecture, dates, package name, version, path, size and SHA-256 with the selected release. Review both index hashes. Record the printed `Release` SHA-256 outside the candidate tree. Even a date change requires new approval. [The metadata script](../scripts/verify-apt-metadata.sh) does not authenticate signatures.
-
-Never sign a rehearsal tree. For a future migration, follow the [separate signing and deployment approvals](apt-distribution.md#from-a-release-to-apt).
-
-#### Stage a public handoff without signing
-
-Run [the staging script](../scripts/stage-apt-pages.sh) from a trusted checkout. It needs no GitHub token, network or private key. Use a new output path under an existing directory. Obtain the approved tag, commit, channel, public keyring, signing subkey fingerprint and full `.sources` SHA-256 from outside the candidate files.
-
-Set `dist` to the `dists/trixie` directory with `InRelease` and `Release.gpg`. Set `deb` to the verified release package. Arguments four through ten follow [the promotion verifier](../scripts/verify-apt-promotion.sh). An optional eleventh argument selects a different checkout for the three homepage assets only. The scripts still come from the trusted working directory.
-
-```bash
-bash scripts/stage-apt-pages.sh "$out" "$sources" "$sources_sha256" \
-  "$dist" "$keyring" "$signer" "$tag" "$commit" "$channel" "$deb"
-```
-
-The output is the project site root, where `index.html` and `apt/` are siblings, not the parent of `fort-hamilton/`. Stage only one channel until assembly supports multiple channels. Never deploy a partial replacement for a live site. See the [migration requirements](apt-distribution.md#self-hosted-fallback-only).
+`make apt-check-installer` uses the pinned Debian 13 image with Docker in CI and Podman locally. After the image pull, the container runs without a network. It tests the piped installer with a local test repository, real APT and simulated `sudo`. It covers installation, reruns, upgrades and refusal cases. It does not test live Pages or Cloudsmith signatures. [Homepage deployment](#publish-the-installation-homepage) stays manual.

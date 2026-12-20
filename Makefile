@@ -4,15 +4,12 @@ GOLANGCI_LINT_VERSION := v2.16.0
 GORELEASER_VERSION := v2.20.6
 GORELEASER_SHA256 := 73322553fcadde34cb79b8f889d97f08065d9eb33d54aa99a14500fd3c3def02
 GORELEASER := .tools/goreleaser-$(GORELEASER_VERSION)
-# Debian trixie-slim, shared by the repository builder and offline APT clients.
+# Debian trixie-slim for the offline installer test.
 APT_IMAGE := docker.io/library/debian@sha256:ab3b3c8c5159eebfca4376430132d53c4d425f869c765ecbe47177a030da575d
-# BusyBox 1.38.0, used only for the isolated Pages HTTP rehearsal.
-APT_HTTP_IMAGE := docker.io/library/busybox@sha256:f97baa533a26513c453a362be331a43eb60214302f449c16571b23cea141dce4
 VERSION ?= development
-CHANNEL ?= testing
 export GOWORK := off
 
-.PHONY: build release-snapshot release-build promote-apt apt-repo apt-check apt-check-installer apt-check-keys apt-check-release apt-promote-check apt-pages-check apt-prepare test test-example test-compose-argv test-fort-up vet verify install-lint lint fmt check vuln clean
+.PHONY: build release-snapshot release-build promote-apt apt-check-installer test test-example test-compose-argv test-fort-up vet verify install-lint lint fmt check vuln clean
 
 build:
 	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 "$(GO)" build -mod=readonly -trimpath -ldflags "-X main.version=$(VERSION)" -o fort ./cmd/fort
@@ -41,27 +38,8 @@ else
 	bash scripts/promote-apt-release.sh
 endif
 
-apt-repo:
-	bash scripts/build-apt-repo.sh "$(APT_IMAGE)" dist/apt
-
-apt-check:
-	bash scripts/check-apt-repo.sh "$(APT_IMAGE)"
-
 apt-check-installer:
 	bash scripts/test-apt-installer.sh "$(APT_IMAGE)"
-
-apt-check-keys:
-	bash scripts/check-apt-keys.sh
-
-apt-check-release apt-promote-check apt-pages-check apt-prepare: export VERSION := $(VERSION)
-apt-check-release apt-promote-check apt-pages-check apt-prepare: export CHANNEL := $(CHANNEL)
-apt-prepare:
-	bash scripts/check-apt-release.sh "$(APT_IMAGE)" --prepare-only
-apt-check-release apt-promote-check:
-	bash scripts/check-apt-release.sh "$(APT_IMAGE)"
-
-apt-pages-check:
-	bash scripts/check-apt-release.sh "$(APT_IMAGE)" "$(APT_HTTP_IMAGE)"
 
 test:
 	"$(GO)" test -mod=readonly ./...

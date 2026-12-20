@@ -10,7 +10,10 @@ on:
       - 'docs/**'
       - '.github/workflows/pages.yml'
       - '.github/workflows/check-distribution.yml'
-      - 'scripts/*-apt-*.sh'
+      - 'scripts/check-apt-release.sh'
+      - 'scripts/promote-apt-release.sh'
+      - 'scripts/test-apt-release.sh'
+      - 'scripts/test-apt-installer.sh'
       - 'scripts/stage-homepage.sh'
   push:
     branches: [master]

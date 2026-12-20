@@ -2,13 +2,11 @@
 # Pages replaces the entire site. This is the complete homepage, not a docs tree.
 set -euo pipefail
 
-files=(docs/index.html docs/fort.css docs/fort-editor.png)
-if (( $# == 2 )) && [[ $2 == --with-cloudsmith ]]; then
-    files+=(docs/install.sh docs/fort-hamilton.sources)
-elif (( $# != 1 )); then
-    echo 'Usage: stage-homepage.sh NEW_DIRECTORY [--with-cloudsmith]' >&2
+if (( $# != 2 )) || [[ $2 != --with-cloudsmith ]]; then
+    echo 'Usage: stage-homepage.sh NEW_DIRECTORY --with-cloudsmith' >&2
     exit 2
 fi
+files=(docs/index.html docs/fort.css docs/fort-editor.png docs/install.sh docs/fort-hamilton.sources)
 for file in "${files[@]}"; do
     if [[ -L docs || -L $file || ! -f $file || ! -s $file ]]; then
         echo "Expected a nonempty regular homepage file: $file" >&2
