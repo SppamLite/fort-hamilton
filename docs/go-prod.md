@@ -25,8 +25,6 @@ Use a disposable non-root account and dummy credentials only. Do not run failure
 
 | Area | Acceptance criteria |
 | --- | --- |
-
-| [Import](../internal/tui/import.go) | Recheck the source identity and contents at confirmation. After an edit, same-size replacement or deletion, require a fresh review before writing either the key or the document. Distinguish a failed Git query from an ignored file. |
 | [Save durability](../internal/secrets/store_linux.go) | Keep the warning until a directory sync succeeds. Let Save retry the sync and wait for active writes during controlled shutdown. Test a full disk, failed sync and terminal disconnect. |
 | [Launch limits](../internal/project/launch_linux.go) | Reject environment entries that exceed Linux process limits before staging. Test the single-entry and total size limits. Bound secret creation and Compose execution times. Test stalls before and after Compose starts. |
 

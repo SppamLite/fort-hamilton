@@ -12,6 +12,7 @@ import (
 type dotenvLoadedMsg struct {
 	source, gitWarning string
 	rows               secrets.Document
+	revision           project.DotenvRevision
 	err                error
 }
 
@@ -79,7 +80,7 @@ func (m *model) loadDotenv(name string) tea.Cmd {
 		if ctx.Err() != nil {
 			return nil
 		}
-		rows, err := project.ReadDotenv(dir, name)
+		rows, revision, err := project.ReadDotenv(dir, name)
 		if err != nil {
 			return dotenvLoadedMsg{err: err}
 		}
@@ -88,7 +89,7 @@ func (m *model) loadDotenv(name string) tea.Cmd {
 			clear(rows)
 			return nil
 		}
-		return dotenvLoadedMsg{source: name, rows: rows, gitWarning: warning}
+		return dotenvLoadedMsg{source: name, rows: rows, revision: revision, gitWarning: warning}
 	}
 }
 
@@ -96,7 +97,7 @@ func (m *model) finishImport(msg dotenvLoadedMsg) tea.Cmd {
 	if msg.err != nil {
 		return m.finishChange(keyChangedMsg{err: msg.err})
 	}
-	return m.beginSetup(keySetup{source: msg.source, rows: msg.rows, gitWarning: msg.gitWarning})
+	return m.beginSetup(keySetup{source: msg.source, rows: msg.rows, revision: msg.revision, gitWarning: msg.gitWarning})
 }
 
 func variableCount(n int) string {

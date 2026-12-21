@@ -43,15 +43,17 @@ func isDotenvTemplate(name string) bool {
 
 const dotenvGitTimeout = 2 * time.Second
 
-// DotenvGitWarning reports a tracked or unignored selected dotenv path, or an
-// empty string if ignored or unknown. It does not read the dotenv contents.
+const dotenvGitUnknown = "Fort could not determine whether Git tracks or ignores this dotenv file."
+
+// DotenvGitWarning distinguishes an ignored, untracked file from a failed query.
+// It does not read the dotenv contents.
 func DotenvGitWarning(ctx context.Context, dir, name string) string {
 	if !isDotenvName(name) || ctx.Err() != nil {
 		return ""
 	}
 	git, err := exec.LookPath("git")
 	if err != nil {
-		return ""
+		return dotenvGitUnknown
 	}
 	ctx, cancel := context.WithTimeout(ctx, dotenvGitTimeout)
 	defer cancel()
@@ -82,13 +84,13 @@ func DotenvGitWarning(ctx context.Context, dir, name string) string {
 	err = command("check-ignore", "--quiet", "--no-index", "--", "./"+name).Run()
 	var exit *exec.ExitError
 	if ctx.Err() != nil || (err != nil && (!errors.As(err, &exit) || exit.ExitCode() != 1)) {
-		return ""
+		return dotenvGitUnknown
 	}
 	ignored := err == nil
 
 	tracked, err := command("--literal-pathspecs", "ls-files", "--cached", "-z", "--", name).Output()
 	if err != nil || ctx.Err() != nil {
-		return ""
+		return dotenvGitUnknown
 	}
 	// A literal path can also match tracked descendants of a directory that
 	// used to have this name. Only an exact match means this file is tracked.

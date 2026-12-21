@@ -97,7 +97,9 @@ If the directory contains no encrypted file, `fort` offers to import `.env`, `.e
 2. Choose a key name and a new private key path as in [Create an encrypted file](#create-an-encrypted-file).
 3. Review the source, variable count and both output paths. Press `y` to encrypt the values and open the saved file.
 
-Fort leaves the original file in plain text. Keep it out of Git. Fort warns if it detects that Git tracks the file or does not ignore it. An ignore rule does not remove a tracked file or its history. Back up the private key before you remove the original file.
+When you confirm, Fort reads the source again. If the file changed, was replaced or is no longer available, Fort stops before it writes either output. Start the import again to review the current file.
+
+Fort leaves the original file in plain text. Keep it out of Git. Fort warns if Git tracks the file, does not ignore it or cannot report its status. An ignore rule does not remove a tracked file or its history. Back up the private key before you remove the original file.
 
 Fort accepts UTF-8 input up to 8 MiB. If it finds a duplicate name or unsupported syntax, it reports the line number. Use these rules:
 

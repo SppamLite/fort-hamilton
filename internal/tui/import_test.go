@@ -60,7 +60,7 @@ func TestDotenvImportSavesSelectedFileDirectly(t *testing.T) {
 	private := m.setup.path
 	encrypted := filepath.Join(m.config.Project.Dir, "staging.fort.json")
 	view := rendered(t, m)
-	for _, label := range []string{".env.staging", "3 variables", "staging.fort.json", "plaintext file stays unchanged"} {
+	for _, label := range []string{".env.staging", "3 variables", "staging.fort.json", "plaintext file stays unchanged", "could not determine whether Git"} {
 		if !strings.Contains(view, label) {
 			t.Fatalf("import review is missing %q", label)
 		}
@@ -102,6 +102,97 @@ func TestDotenvImportSavesSelectedFileDirectly(t *testing.T) {
 	if view := rendered(t, m); !strings.Contains(view, "› Edit secrets") ||
 		strings.Contains(view, "Import env file…") || strings.Contains(view, "Import .env") {
 		t.Fatal("home still offered import after creating an encrypted document")
+	}
+}
+
+func TestDotenvImportRequiresFreshReview(t *testing.T) {
+	const original = "TOKEN=private-original\n# old\n"
+	for _, change := range []string{"edit", "comment", "replace", "identical replacement", "delete", "symlink"} {
+		t.Run(change, func(t *testing.T) {
+			m := importFixture(t, map[string]string{".env": original})
+			complete(t, m, press(m, tea.KeyEnter, 0))
+			m.Update(tea.PasteMsg{Content: "sandbox"})
+			press(m, tea.KeyEnter, 0)
+			press(m, tea.KeyEnter, 0)
+			if m.screen != confirmSetup {
+				t.Fatal("missing import review")
+			}
+			dir, private, pending := m.config.Project.Dir, m.setup.path, m.setup.rows
+			source := filepath.Join(dir, ".env")
+			info, err := os.Stat(source)
+			if err != nil {
+				t.Fatal(err)
+			}
+			updated := strings.Replace(original, "original", "modified", 1)
+			switch change {
+			case "edit":
+				err = os.WriteFile(source, []byte(updated), 0o600)
+			case "comment":
+				err = os.WriteFile(source, []byte(strings.Replace(original, "old", "new", 1)), 0o600)
+			case "replace", "identical replacement":
+				if change == "identical replacement" {
+					updated = original
+				}
+				if err := os.WriteFile(source+".tmp", []byte(updated), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				err = os.Rename(source+".tmp", source)
+			case "delete":
+				err = os.Remove(source)
+			case "symlink":
+				if err := os.Rename(source, source+".old"); err != nil {
+					t.Fatal(err)
+				}
+				err = os.Symlink(source+".old", source)
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if change != "delete" && change != "symlink" {
+				if err := os.Chtimes(source, info.ModTime(), info.ModTime()); err != nil {
+					t.Fatal(err)
+				}
+			}
+			complete(t, m, press(m, 'y', 0))
+			if m.screen != setupResult || !m.warning || !strings.Contains(m.result, "import again") || strings.Contains(m.result, "private-") {
+				t.Fatal("stale import did not show a redacted retry instruction")
+			}
+			if m.session != nil || m.setup.source != "" || pending[0] != (secrets.Entry{}) {
+				t.Fatal("stale import retained the reviewed rows")
+			}
+			for _, path := range []string{private, filepath.Join(dir, "sandbox.fort.json")} {
+				if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
+					t.Fatal("stale import wrote an output")
+				}
+			}
+		})
+	}
+}
+
+func TestDotenvImportRetryUsesFreshRows(t *testing.T) {
+	m := importFixture(t, map[string]string{".env": "TOKEN=old\n"})
+	review := func() {
+		t.Helper()
+		complete(t, m, press(m, tea.KeyEnter, 0))
+		press(m, tea.KeyEnter, 0)
+		press(m, tea.KeyEnter, 0)
+		if m.screen != confirmSetup {
+			t.Fatal("missing import review")
+		}
+	}
+	review()
+	if err := os.WriteFile(filepath.Join(m.config.Project.Dir, ".env"), []byte("TOKEN=new\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	complete(t, m, press(m, 'y', 0))
+	complete(t, m, press(m, tea.KeyEnter, 0))
+	review()
+	complete(t, m, press(m, 'y', 0))
+	if m.screen != editor || m.session == nil {
+		t.Fatal("fresh approval did not open the editor")
+	}
+	if row, err := m.session.Entry(0); err != nil || row.Value != "new" {
+		t.Fatal("retry did not import the updated value")
 	}
 }
 

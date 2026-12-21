@@ -31,6 +31,7 @@ type keySetup struct {
 	name, path string
 	blocked    bool
 	source     string
+	revision   project.DotenvRevision
 	rows       secrets.Document
 	gitWarning string
 	keyWarning string
@@ -297,6 +298,14 @@ func (m *model) changeKey(key *identity.PrivateKey) tea.Cmd {
 			}
 			if current.Encrypted.Status != project.FileMissing {
 				return keyChangedMsg{err: errors.New("an encrypted document already exists; no files changed")}
+			}
+			if setup.source != "" {
+				if err := setup.revision.Check(local.Dir, setup.source); err != nil {
+					return keyChangedMsg{err: err}
+				}
+				if err := ctx.Err(); err != nil {
+					return keyChangedMsg{err: err}
+				}
 			}
 			path := filepath.Join(local.Dir, setup.name+project.EncryptedSuffix)
 			session, err := app.Initialize(store, path, setup.path, setup.name, setup.rows)

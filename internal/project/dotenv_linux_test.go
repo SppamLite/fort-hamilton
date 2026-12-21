@@ -85,7 +85,7 @@ func TestReadDotenvUsesOnlySelectedSource(t *testing.T) {
 	dir := t.TempDir()
 	writeTestFile(t, filepath.Join(dir, ".env"), "UNSELECTED=unused\n", 0o600)
 	writeTestFile(t, filepath.Join(dir, "selected.env"), "FIRST=selected\nSECOND=other\n", 0o600)
-	doc, err := ReadDotenv(dir, "selected.env")
+	doc, _, err := ReadDotenv(dir, "selected.env")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -112,7 +112,7 @@ func TestReadDotenvRejectsIneligibleNames(t *testing.T) {
 		"../.env", "./.env", filepath.Join(parent, ".env"), ".env.production.example",
 		"sample.env", ".ENV", ".env.", ".env\x00", "",
 	} {
-		if doc, err := ReadDotenv(dir, name); err == nil || doc != nil {
+		if doc, _, err := ReadDotenv(dir, name); err == nil || doc != nil {
 			t.Errorf("read accepted an ineligible name %q", name)
 		}
 	}
@@ -145,7 +145,7 @@ func TestReadDotenvRejectsSwappedSource(t *testing.T) {
 			}
 			rejected := make(chan bool, 1)
 			go func() {
-				doc, err := ReadDotenv(dir, p.Dotenv[0])
+				doc, _, err := ReadDotenv(dir, p.Dotenv[0])
 				rejected <- err != nil && doc == nil
 			}()
 			select {
@@ -164,11 +164,11 @@ func TestReadDotenvRedactsErrors(t *testing.T) {
 	dir := t.TempDir()
 	const private = "private-fixture-must-not-be-reported"
 	writeTestFile(t, filepath.Join(dir, ".env"), "VALID=preceding\n"+private+"\n", 0o600)
-	if doc, err := ReadDotenv(dir, ".env"); doc != nil || err == nil ||
+	if doc, _, err := ReadDotenv(dir, ".env"); doc != nil || err == nil ||
 		!strings.Contains(err.Error(), "line 2") || strings.Contains(err.Error(), private) || errors.Unwrap(err) != nil {
 		t.Fatal("parse failure did not return a redacted line error and no entries")
 	}
-	if doc, err := ReadDotenv(dir, private+".env"); doc != nil || err == nil ||
+	if doc, _, err := ReadDotenv(dir, private+".env"); doc != nil || err == nil ||
 		strings.Contains(err.Error(), private) || errors.Unwrap(err) != nil {
 		t.Fatal("open failure did not return a generic error and no entries")
 	}
@@ -237,8 +237,8 @@ func TestDotenvGitWarning(t *testing.T) {
 	t.Setenv("GIT_DIR", gitDir)
 	t.Setenv("GIT_WORK_TREE", dir)
 	t.Setenv("GIT_LITERAL_PATHSPECS", "1")
-	check(outside, ".env", "")
-	check(gitDir, ".env", "")
+	check(outside, ".env", dotenvGitUnknown)
+	check(gitDir, ".env", dotenvGitUnknown)
 	check(dir, "other.env", tracked)
 
 	ctx, cancel := context.WithCancel(t.Context())
@@ -247,7 +247,21 @@ func TestDotenvGitWarning(t *testing.T) {
 		t.Errorf("warning after cancellation = %q, want none", got)
 	}
 	t.Setenv("PATH", "")
-	check(dir, "other.env", "")
+	check(dir, "other.env", dotenvGitUnknown)
+}
+
+func TestDotenvGitWarningFailedQuery(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("PATH", dir)
+	for _, script := range []string{
+		"exit 128",
+		"case \"$*\" in *check-ignore*) exit 0;; esac\nexit 128",
+	} {
+		writeTestFile(t, filepath.Join(dir, "git"), "#!/bin/sh\n"+script+"\n", 0o700)
+		if got := DotenvGitWarning(t.Context(), dir, ".env"); got == "" || got != dotenvGitUnknown {
+			t.Fatalf("failed Git query returned %q, want unknown status", got)
+		}
+	}
 }
 
 func TestDotenvGitWarningTimesOut(t *testing.T) {
@@ -262,8 +276,8 @@ func TestDotenvGitWarningTimesOut(t *testing.T) {
 	go func() { result <- DotenvGitWarning(t.Context(), dir, ".env") }()
 	select {
 	case got := <-result:
-		if got != "" {
-			t.Errorf("warning from timed-out Git = %q, want none", got)
+		if got != dotenvGitUnknown {
+			t.Errorf("warning from timed-out Git = %q, want unknown status", got)
 		}
 		if _, err := os.Stat(filepath.Join(dir, "git-ran")); err != nil {
 			t.Fatalf("Git fixture did not run: %v", err)
