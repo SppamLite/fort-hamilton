@@ -75,7 +75,7 @@ func PrepareLaunch(local Project) (*LaunchPlan, error) {
 		dir: filepath.Dir(path), podman: local.Podman, env: env,
 		scope: scope, generation: strings.ToLower(rand.Text()),
 	}
-	plan.config, err = rewriteCompose(data, plan.scope+"-"+plan.generation+"-", plan.generation)
+	plan.config, err = rewriteCompose(data, plan.scope, plan.generation)
 	if err != nil {
 		return nil, err
 	}
@@ -151,6 +151,9 @@ func (p *LaunchPlan) Run(ctx context.Context, doc secrets.Document) (launched bo
 	}
 	if _, err := os.Stat(filepath.Join(filepath.Dir(delegate), "failed")); !errors.Is(err, os.ErrNotExist) {
 		return false, ErrLaunchPartial
+	}
+	if err := p.checkDeployment(ctx, true); err != nil {
+		return false, errors.Join(err, ErrLaunchPartial)
 	}
 	cleanup, cancel := context.WithTimeout(ctx, launchTimeout)
 	defer cancel()
@@ -274,5 +277,5 @@ func (p *LaunchPlan) checkRuntime(ctx context.Context) error {
 			return preflightError(ctx, fmt.Sprintf("required image %q is not available in the local Podman store", image))
 		}
 	}
-	return nil
+	return p.checkDeployment(ctx, false)
 }

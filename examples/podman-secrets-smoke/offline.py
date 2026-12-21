@@ -83,7 +83,7 @@ def main(root):
     shutil.copyfile(ROOT / "examples/secret-api/compose.yaml", server / "compose.yaml")
     fake = tools / "podman"
     fake.write_text('''#!/usr/bin/python3
-import hashlib, os, sys
+import hashlib, json, os, sys
 from pathlib import Path
 assert all('dummy' not in v and 'AGE-SECRET-KEY-' not in v for v in [*sys.argv, *os.environ.values()])
 root = Path(__file__).parent
@@ -92,7 +92,15 @@ assert sys.argv[1] == '--remote=false'
 op = sys.argv[2:4]
 if op == ['compose', 'version']: print('podman-compose version 1.6.0')
 elif op == ['info', '--format']: print('true')
-elif op == ['secret', 'create']: (root / 'digest').write_text(hashlib.sha256(sys.stdin.buffer.read()).hexdigest())
+elif op == ['ps', '--all']:
+    print((root / 'containers').read_text() if (root / 'started').exists() else '[]')
+elif op == ['secret', 'create']:
+    (root / 'digest').write_text(hashlib.sha256(sys.stdin.buffer.read()).hexdigest())
+    scope, generation, _ = sys.argv[-2].rsplit('-', 2)
+    labels = {'io.podman.compose.project': scope, 'com.docker.compose.project': scope,
+              'com.docker.compose.service': 'api', 'com.docker.compose.container-number': '1',
+              'io.fort-hamilton.generation': generation}
+    (root / 'containers').write_text(json.dumps([dict(Id='a'*64, Names=['fort-secret-api'], State='running', Labels=labels)]))
 elif op == ['compose', '--podman-path']:
     assert b'dummy' not in sys.stdin.buffer.read()
     (root / 'started').touch()

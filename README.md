@@ -186,7 +186,7 @@ Use local rootless Podman (Podman without root) and `podman-compose` 1.6.0. Use 
 
 Fort authenticates the entire document before it sends selected values to Podman. Canceling at the prompt or failing authentication leaves containers untouched. Once Compose starts, a failure can leave some services updated and others unchanged.
 
-Services run in the background. A launch can recreate containers and interrupt service. Test the application after launch. Podman’s default secret store restricts access but does not encrypt secrets. Containers can restart without your private key. Use Podman or Cockpit to stop them. See [updates and cleanup](docs/compose-secrets.md#launch).
+A launch can recreate all containers and interrupt service. Before Fort reports success, it checks that every planned container is running with the new generation. If Fort cannot verify the deployment, it keeps both old and new secrets. Test the application after launch to make sure that it uses the new credentials. Podman’s default secret store restricts access but does not encrypt secrets. Containers can restart without your private key. Use Podman or Cockpit to stop them. See [updates and cleanup](docs/compose-secrets.md#launch).
 
 ### Read container status and logs
 

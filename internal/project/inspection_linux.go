@@ -54,6 +54,14 @@ func PrepareInspection(local Project) (*Inspection, error) {
 // Name is the Compose project name used at launch.
 func (p *Inspection) Name() string { return p.scope }
 
+type containerRow struct {
+	ID      string
+	Names   []string
+	State   string
+	Labels  map[string]string
+	IsInfra bool
+}
+
 // Containers lists this project's service containers, including stopped ones.
 func (p *Inspection) Containers(ctx context.Context) ([]Container, error) {
 	ctx, cancel := context.WithTimeout(ctx, inspectionTimeout)
@@ -66,13 +74,7 @@ func (p *Inspection) Containers(ctx context.Context) ([]Container, error) {
 	if err != nil {
 		return nil, preflightError(ctx, "could not list project containers")
 	}
-	var rows []struct {
-		ID      string
-		Names   []string
-		State   string
-		Labels  map[string]string
-		IsInfra bool
-	}
+	var rows []containerRow
 	if err := json.Unmarshal(out, &rows); err != nil {
 		return nil, errors.New("could not decode the Podman container list")
 	}

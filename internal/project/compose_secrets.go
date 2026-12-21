@@ -31,13 +31,15 @@ type binding struct {
 }
 
 type composeConfig struct {
-	yaml     []byte
-	images   []string
-	bindings []binding
-	services map[string][]string // Service name to native Podman --secret options, never values.
+	yaml       []byte
+	images     []string
+	bindings   []binding
+	services   map[string][]string // Service name to native Podman --secret options, never values.
+	containers map[string]replica
 }
 
-func rewriteCompose(data []byte, prefix, generation string) (composeConfig, error) {
+func rewriteCompose(data []byte, scope, generation string) (composeConfig, error) {
+	prefix := scope + "-" + generation + "-"
 	var root yaml.Node
 	if err := yaml.Load(data, &root); err != nil || root.Kind != yaml.DocumentNode || len(root.Content) != 1 {
 		return composeConfig{}, errors.New("expected one valid Compose YAML document")
@@ -51,6 +53,10 @@ func rewriteCompose(data []byte, prefix, generation string) (composeConfig, erro
 	}
 	if field(top, "x-podman.in_pod") != nil || field(field(top, "x-podman"), "in_pod") != nil {
 		return composeConfig{}, errors.New("launch requires services without a shared pod; omit the in_pod setting")
+	}
+	settings := field(top, "x-podman")
+	if field(settings, "name_separator_compat") != nil || field(settings, "docker_compose_compat") != nil {
+		return composeConfig{}, errors.New("launch requires the default Compose container name separator")
 	}
 	decl := field(top, "secrets")
 	managed := make(map[string]binding)
@@ -75,7 +81,7 @@ func rewriteCompose(data []byte, prefix, generation string) (composeConfig, erro
 	if services == nil || services.Kind != yaml.MappingNode || len(services.Content) == 0 {
 		return composeConfig{}, errors.New("expected a nonempty services mapping")
 	}
-	cfg := composeConfig{services: make(map[string][]string)}
+	cfg := composeConfig{services: make(map[string][]string), containers: make(map[string]replica)}
 	used, images := make(map[string]bool), make(map[string]bool)
 	for i := 0; i < len(services.Content); i += 2 {
 		name, service := text(services.Content[i]), services.Content[i+1]
@@ -94,7 +100,10 @@ func rewriteCompose(data []byte, prefix, generation string) (composeConfig, erro
 			return composeConfig{}, err
 		}
 		cfg.services[name] = options
-		if err := addGenerationLabel(service, generation, len(options) != 0); err != nil {
+		if err := cfg.planReplicas(scope, name, service); err != nil {
+			return composeConfig{}, fmt.Errorf("service %q: %w", name, err)
+		}
+		if err := addGenerationLabel(service, generation); err != nil {
 			return composeConfig{}, err
 		}
 	}
@@ -183,37 +192,32 @@ func rewriteReferences(refs *yaml.Node, managed map[string]binding, used map[str
 	return options, nil
 }
 
-func addGenerationLabel(service *yaml.Node, generation string, consumes bool) error {
+func addGenerationLabel(service *yaml.Node, generation string) error {
 	labels := field(service, "labels")
 	if labels == nil {
-		if consumes {
-			setField(service, "labels", &yaml.Node{Kind: yaml.MappingNode, Content: []*yaml.Node{str(generationLabel), str(generation)}})
-		}
-		return nil
+		labels = &yaml.Node{Kind: yaml.MappingNode}
+		setField(service, "labels", labels)
 	}
-	switch labels.Kind {
-	case yaml.MappingNode:
-		if field(labels, serviceLabel) != nil {
-			return errors.New("the Compose service label is reserved")
-		}
-		if field(labels, generationLabel) != nil {
-			return errors.New("the Fort generation label is reserved")
-		}
-		if consumes {
-			setField(labels, generationLabel, str(generation))
-		}
-	case yaml.SequenceNode:
-		for _, label := range labels.Content {
-			key, _, _ := strings.Cut(text(label), "=")
-			if key == "" || strings.Contains(key, "$") || key == generationLabel || key == serviceLabel {
-				return errors.New("service labels need literal keys and may not set the Fort generation label or Compose service label")
-			}
-		}
-		if consumes {
-			labels.Content = append(labels.Content, str(generationLabel+"="+generation))
-		}
-	default:
+	if labels.Kind != yaml.MappingNode && labels.Kind != yaml.SequenceNode {
 		return errors.New("service labels must be a mapping or list")
+	}
+	for i, label := range labels.Content {
+		if labels.Kind == yaml.MappingNode && i%2 != 0 {
+			continue
+		}
+		key, _, _ := strings.Cut(text(label), "=")
+		switch key {
+		case generationLabel, serviceLabel, composeProjectLabel, dockerProjectLabel, replicaLabel, podmanServiceLabel:
+			return errors.New("the Fort generation label and Compose project, replica and service labels are reserved")
+		}
+		if key == "" || strings.Contains(key, "$") {
+			return errors.New("service labels need literal keys")
+		}
+	}
+	if labels.Kind == yaml.MappingNode {
+		setField(labels, generationLabel, str(generation))
+	} else {
+		labels.Content = append(labels.Content, str(generationLabel+"="+generation))
 	}
 	return nil
 }

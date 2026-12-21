@@ -67,6 +67,11 @@ case "$*" in
   'compose version') test "${PWD%/*}" = /tmp; echo 'podman-compose version 1.6.0'; exit;;
   'info --format {{.Host.Security.Rootless}}') echo true; exit;;
   'image exists localhost/app:1') exit 0;;
+  'ps --all --no-trunc --format json')
+    if test -f after-launch; then /bin/cat after-launch
+    elif test -f before-launch; then /bin/cat before-launch
+    else echo '[]'; fi
+    exit;;
 esac
 `+script, 0o700)
 }
@@ -144,6 +149,7 @@ func TestLaunchStreamsOnlySelectedSecretsAndPrunesOwnedOldIDs(t *testing.T) {
 	if plan.SecretCount() != 2 {
 		t.Fatal("expected only the two referenced secrets")
 	}
+	writeDeployment(t, plan, "expected", deploymentFixture(plan))
 	const unusedGen = "aaaaaaaaaaaaaaaaaaaaaaaaaa"
 	const stoppedGen = "bbbbbbbbbbbbbbbbbbbbbbbbbb"
 	const unusedID = "1111111111111111111111111"
@@ -166,7 +172,8 @@ case "$1:$2" in
     printf '%%s' "$3" > delegate-path
     shift 3
     test "$*" = '--in-pod=false --env-file /dev/null -f - -p %s up -d --no-build'
-    /bin/cat > received;;
+    /bin/cat > received
+    /bin/mv expected after-launch;;
   secret:ls)
     echo '%s %s-%s-1'
     echo '%s %s-%s-1'
@@ -347,7 +354,7 @@ func TestComposeSecretAPISelection(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg, err := rewriteCompose(data, "fort-sample-", "gen")
+	cfg, err := rewriteCompose(data, "fort-sample", "gen")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -372,7 +379,7 @@ func TestComposeOptInValidation(t *testing.T) {
 		{"secrets:\n  file-token:", "secrets:\n  file-token: &anchor", "without aliases"},
 		{"preexisting: {external: true}\n", "preexisting: {external: true}\n---\n{}\n", "expected one valid Compose YAML document"},
 	} {
-		if _, err := rewriteCompose([]byte(strings.Replace(launchYAML, tc.old, tc.replacement, 1)), "fort-sample-", "gen"); err == nil || !strings.Contains(err.Error(), tc.want) {
+		if _, err := rewriteCompose([]byte(strings.Replace(launchYAML, tc.old, tc.replacement, 1)), "fort-sample", "gen"); err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("replacement %q = %v; want %q", tc.replacement, err, tc.want)
 		}
 	}

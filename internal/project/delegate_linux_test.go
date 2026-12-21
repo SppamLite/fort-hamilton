@@ -98,6 +98,8 @@ func TestLaunchProvider(t *testing.T) {
 	plan := launchFixture(t)
 	plan.env = []string{"PATH=" + filepath.Dir(plan.podman) + ":/usr/bin", "HOME=" + t.TempDir(), "TEST_PROVIDER=" + provider}
 	fixture := strings.ReplaceAll(launchYAML, "localhost/app:1", "docker.io/library/busybox:1")
+	fixture = strings.Replace(fixture, "  app:", "  app:\n    scale: 2", 1)
+	fixture = strings.Replace(fixture, "  helper:", "  helper:\n    container_name: fixed-helper", 1)
 	writeTestFile(t, plan.podman, `#!/bin/sh
 set -eu
 if [ "$1" = --remote=false ]; then shift; fi
@@ -109,7 +111,7 @@ case "$1" in
   run|create)
     for arg do
       case "$arg" in
-        com.docker.compose.service=app|com.docker.compose.service=helper)
+        --name=fort-*_app_1|--name=fort-*_app_2|--name=fixed-helper)
           printf '%s\000' "$@" > "record-${arg#*=}"; exit 0 ;;
       esac
     done
@@ -122,7 +124,7 @@ esac
 	for _, runtime := range []string{"5.4.2", "6.2.1"} {
 		plan.env = append(plan.env, "TEST_RUNTIME="+runtime)
 		for _, gen := range []string{"first", "rotated"} {
-			cfg, err := rewriteCompose([]byte(fixture), "fort-"+gen+"-", gen)
+			cfg, err := rewriteCompose([]byte(fixture), plan.scope, gen)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -139,17 +141,25 @@ esac
 			if _, err := os.Stat(filepath.Join(filepath.Dir(path), "failed")); !errors.Is(err, os.ErrNotExist) {
 				t.Fatal("delegate rejected a provider operation")
 			}
-			args := strings.Split(readLaunchTest(t, plan, "record-app"), "\x00")
-			for _, option := range []string{"fort-" + gen + "-1,type=mount,target=app-token", "fort-" + gen + "-2,type=env,target=APP_TOKEN", "preexisting"} {
-				if !slices.Contains(args, option) {
-					t.Fatalf("missing %s in %q", option, args)
+			if len(cfg.containers) != 3 {
+				t.Fatal("expected two replicas and one helper")
+			}
+			for name, want := range cfg.containers {
+				args := strings.Split(readLaunchTest(t, plan, "record-"+name), "\x00")
+				for _, label := range []string{composeProjectLabel + "=" + plan.scope, dockerProjectLabel + "=" + plan.scope, serviceLabel + "=" + want.service, replicaLabel + "=" + want.number, generationLabel + "=" + gen} {
+					if !slices.Contains(args, label) {
+						t.Fatalf("%s missing %s in %q", name, label, args)
+					}
 				}
-			}
-			if strings.Contains(readLaunchTest(t, plan, "record-helper"), "--secret") {
-				t.Fatal("helper received a secret")
-			}
-			for _, service := range []string{"app", "helper"} {
-				if err := os.Remove(filepath.Join(plan.dir, "record-"+service)); err != nil {
+				if want.service == "helper" && slices.Contains(args, "--secret") {
+					t.Fatal("helper received a secret")
+				}
+				for _, option := range []string{plan.scope + "-" + gen + "-1,type=mount,target=app-token", plan.scope + "-" + gen + "-2,type=env,target=APP_TOKEN", "preexisting"} {
+					if want.service == "app" && !slices.Contains(args, option) {
+						t.Fatalf("missing %s in %q", option, args)
+					}
+				}
+				if err := os.Remove(filepath.Join(plan.dir, "record-"+name)); err != nil {
 					t.Fatal(err)
 				}
 			}

@@ -51,6 +51,8 @@ Use only a trusted `compose.yaml`. A service can request access to the host thro
 - Omit YAML anchors, aliases, merge keys and custom tags.
 - Omit Compose `include`, `extends`, `profiles` and `build` sections.
 - Use service names of at most 247 bytes. Start each name with an ASCII letter, digit or underscore. The remaining characters can also include dots and hyphens.
+- Use `scale` or `deploy.replicas` for a positive replica count. If you set both, use the same number. Fort supports `replicated` mode and up to 4,096 containers in total. Use a literal `container_name` only for a single replica.
+- Keep the default container name separator. Omit `x-podman.name_separator_compat` and `x-podman.docker_compose_compat` settings.
 - Omit `in_pod` settings. Fort disables shared pods. Use service names instead of `localhost` to connect between services on a Compose network.
 - Give each service a literal `image:` name. Fort requires the image in the local Podman store and sets `pull_policy: never`.
 
@@ -70,13 +72,15 @@ If Fort cannot find the provider, install `podman-compose` 1.6.0. On the `fort` 
 
 Fort derives the `fort-...` project name from the full path of `compose.yaml` after it resolves symbolic links. It resolves relative paths from that file’s directory. A link to the same file refers to the same project. Moving the file changes the project name, so keep the path the same for updates.
 
-A directory lock prevents two `fort up` commands from launching the same project at once. Fort does not take over containers that you start under a different project name, for example in Cockpit. An explicit `container_name` changes the displayed name only. Give each copy a unique container name in your Podman store.
+A directory lock prevents two `fort up` commands from launching the same project at once. Before it stages secrets, Fort checks the planned container names against all containers in the local store, including stopped containers. If an existing name does not belong to the expected project, service and replica, Fort stops. Give each copy a unique `container_name`. Do not start or rename containers with other tools during a launch.
 
 Each launch creates a new set of Podman secrets, called a generation. Fort labels each secret with `io.fort-hamilton.scope` for the project and `io.fort-hamilton.generation` for the launch. It does not overwrite existing secrets.
 
 Fort sends the exact bytes of each value to `podman secret create` on standard input. It preserves whitespace, line breaks, Unicode, dollar signs, quotes and equals signs. It does not append a newline. Fort removes managed secret references from the Compose file that it sends to the provider. A temporary wrapper reads the service label and adds the matching Podman `--secret` options to `run` or `create`. These options contain generated names and targets, not values. Fort tests that the wrapper can run in `/tmp` before it stages secrets.
 
-Because the generation label changes, `podman-compose` can recreate affected containers. This can interrupt service. Existing containers can restart without Fort or your private key. The default Podman secret store restricts access but does not encrypt secrets. Processes that can read the container’s files or environment can read the secrets there. Applications can also expose them in logs.
+Fort adds the new generation label to every service, including services that use no secrets. This can cause `podman-compose` to recreate all containers. This can interrupt service. Existing containers can restart without Fort or your private key. The default Podman secret store restricts access but does not encrypt secrets. Processes that can read the container’s files or environment can read the secrets there. Applications can also expose them in logs.
+
+After Compose exits, Fort checks that every expected replica is running with the new generation and the correct name, project and service labels. Extra containers in the project also prevent success. This check requires long-running services. A job that already exited does not pass. Test the application separately to make sure that it accepts the new credentials.
 
 ## Cleanup and recovery
 
@@ -87,7 +91,7 @@ Do not reuse Fort’s secret names or labels outside Fort. Fort uses them to dec
 | When | What Fort does |
 | --- | --- |
 | Launch fails or you cancel before Compose starts | Fort tries to delete every secret from this attempt, even if `podman secret create` stopped before it returned a result. The cleanup has a time limit. |
-| Compose starts but fails or you cancel | Fort keeps the new secrets because some containers may already use them. It does not roll back containers or delete their data. Fix the problem and rerun `fort up`. |
+| Compose starts but fails, you cancel, or Fort cannot verify the deployment | Fort keeps the new secrets because some containers may already use them. It does not roll back containers or delete their data. Fix the problem and rerun `fort up`. |
 | Launch succeeds | Fort keeps the current generation. It removes older Fort secrets by ID only if no container uses their generation label, including stopped and orphaned containers. Fort reports cleanup errors separately from launch success. |
 
 ### Manual cleanup
