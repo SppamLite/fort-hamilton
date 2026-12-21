@@ -2,16 +2,6 @@
 
 The baseline is Debian 13 `amd64`, rootless Podman 5.4.2 and `podman-compose` 1.3.0. Fort accepts Podman 5.4.2 or newer and `podman-compose` 1.3.0 or newer in the 1.x series. Use the same Fort executable for both runtime pairs. [Live release acceptance](#live-release-acceptance) is still pending.
 
-## Verify editor input in deployment terminals
-
-The [value editor](../internal/tui/editor.go) treats tabs and line breaks as data. Choose `Done` to apply a row, then `Save` to write the file. See [editor controls](../README.md#editor-controls) for the keyboard commands.
-
-- [x] Test `first`, a carriage return and `second` through the terminal decoder. Reopen the dummy document before and after an explicit save. Compare bytes without printing them.
-- [x] Test slow input, tabs, shortcut letters, CR, LF and CRLF with and without paste markers in [automated tests](../internal/tui/editor_panel_test.go). Make sure that the value stays masked and the editor does not apply or save the row.
-- [ ] Repeat in the workstation terminal and over SSH or Cockpit if used. Test the buttons, keyboard controls and mouse wheel after a resize. Make sure that the browser does not intercept required keys.
-
-Until the live tests pass, avoid unmarked multiline pastes. Use a terminal with tested bracketed paste or import a reviewed file.
-
 ## Before production use
 
 - [ ] Obtain an [independent review](roadmap.md#review-native-encryption-before-production) of the encryption format and implementation. Record the revision, reviewer, findings and resolution of each release blocker.
