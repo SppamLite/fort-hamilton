@@ -27,6 +27,45 @@ func TestMenuLaunchReportsMissingPodmanBeforeUnlock(t *testing.T) {
 	}
 }
 
+func TestLaunchRejectsIncompatibleProviderBeforeUnlock(t *testing.T) {
+	bin := t.TempDir()
+	t.Setenv("PATH", bin)
+	podman := filepath.Join(bin, "podman")
+	if err := os.WriteFile(podman, []byte("#!/bin/sh\necho 'podman-compose version 1.3.0'\n"), 0o700); err != nil { //nolint:gosec // Only the test user can execute this Podman stub.
+		t.Fatal(err)
+	}
+	if err := os.Symlink(podman, filepath.Join(bin, "podman-compose")); err != nil {
+		t.Fatal(err)
+	}
+	const compose = `services:
+  app:
+    image: localhost/app:1
+    secrets: [{source: token, target: token}]
+secrets:
+  token: {x-fort-sops: TOKEN}
+`
+	for _, command := range []Command{Home, Up} {
+		m := fixture(t, project.FileRegular)
+		m.config.Project.Podman = podman
+		m.config.Command = command
+		if err := os.WriteFile(m.config.Project.Compose.Path, []byte(compose), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if command == Up {
+			complete(t, m, m.Init())
+			if m.commandErr == nil || !strings.Contains(m.commandErr.Error(), "needs podman-compose 1.6.0") {
+				t.Fatalf("unexpected up result: %v", m.commandErr)
+			}
+		} else {
+			m.action = launchContainers
+			complete(t, m, press(m, tea.KeyEnter, 0))
+			if m.screen != launchResult || !strings.Contains(m.notice, "needs podman-compose 1.6.0") {
+				t.Fatalf("unexpected menu result: %q", m.notice)
+			}
+		}
+	}
+}
+
 type capture struct {
 	calls int
 	doc   secrets.Document
@@ -45,7 +84,7 @@ func launchModel(t *testing.T, command Command) (*model, *identity.PrivateKey, *
 	m.config.Command = command
 	m.action = launchContainers
 	c := &capture{}
-	m.prepareLaunch = func(selected project.Project) (launchPreview, error) {
+	m.prepareLaunch = func(_ context.Context, selected project.Project) (launchPreview, error) {
 		if !reflect.DeepEqual(selected, m.config.Project) {
 			return launchPreview{}, errors.New("unexpected project selection")
 		}

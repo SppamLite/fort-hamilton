@@ -62,7 +62,7 @@ Use the same non-root Linux account for Fort and Podman. Each user has a separat
 4. Run [`fort up`](../README.md#launch-with-fort-up) and unlock at the prompt. Do not pass a file with `x-fort-sops` directly to `podman-compose`.
 5. Open [Logs](../README.md#read-container-status-and-logs) in `fort` or inspect the containers in Cockpit. If the application has a health endpoint, test it. A successful launch does not mean that the application is ready.
 
-If Fort cannot find the provider, install `podman-compose` 1.6.0. On the `fort` home screen, press `r` to refresh the project and test provider availability. Fort runs [`podman compose version`](https://docs.podman.io/en/latest/markdown/podman-compose.1.html) from a temporary directory outside the project with `podman-compose` selected. This test does not start containers, report their state or fall back to Docker Compose.
+If Fort cannot find the provider, install `podman-compose` 1.6.0. On the `fort` home screen, press `r` to refresh the project and test the provider version. Fort also checks the version before it asks for the private key and again before it stages secrets. Fort runs [`podman --remote=false compose version`](https://docs.podman.io/en/latest/markdown/podman-compose.1.html) from a temporary directory outside the project with `podman-compose` selected. This test does not start containers, report their state or fall back to Docker Compose.
 
 ## Naming and replacement
 

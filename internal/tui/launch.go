@@ -31,9 +31,12 @@ type launchFinishedMsg struct {
 	err      error
 }
 
-func prepareProjectLaunch(local project.Project) (launchPreview, error) {
+func prepareProjectLaunch(ctx context.Context, local project.Project) (launchPreview, error) {
 	plan, err := project.PrepareLaunch(local)
 	if err != nil {
+		return launchPreview{}, err
+	}
+	if err := plan.CheckProvider(ctx); err != nil {
 		return launchPreview{}, err
 	}
 	return launchPreview{name: plan.Name(), secretCount: plan.SecretCount(), run: plan.Run}, nil
@@ -46,7 +49,7 @@ func (m *model) reviewLaunch() tea.Cmd {
 		if err := ctx.Err(); err != nil {
 			return launchCheckedMsg{err: err}
 		}
-		plan, err := prepare(p)
+		plan, err := prepare(ctx, p)
 		return launchCheckedMsg{plan: plan, err: err}
 	})
 }

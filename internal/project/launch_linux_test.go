@@ -64,7 +64,7 @@ test -z "${PRIVATE_KEY+x}${AMBIENT_SECRET+x}${FILE_TOKEN+x}${ENV_TOKEN+x}${DOCKE
 test "$1" = --remote=false
 shift
 case "$*" in
-  'compose version') test "$PWD" = /tmp; echo 'podman-compose version 1.6.0'; exit;;
+  'compose version') test "${PWD%/*}" = /tmp; echo 'podman-compose version 1.6.0'; exit;;
   'info --format {{.Host.Security.Rootless}}') echo true; exit;;
   'image exists localhost/app:1') exit 0;;
 esac

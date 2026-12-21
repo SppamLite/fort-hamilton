@@ -131,7 +131,7 @@ type model struct {
 	result      string
 	commandErr  error
 
-	prepareLaunch   func(project.Project) (launchPreview, error)
+	prepareLaunch   func(context.Context, project.Project) (launchPreview, error)
 	launchSelection project.Project
 	launchPlan      launchPreview
 	launchStarted   bool

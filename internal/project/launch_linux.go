@@ -221,14 +221,25 @@ func (p *LaunchPlan) command(ctx context.Context, args ...string) *exec.Cmd {
 	return localPodmanCommand(ctx, p.podman, p.dir, p.env, args...)
 }
 
+// CheckProvider uses the launch environment both before unlock and before staging.
+func (p *LaunchPlan) CheckProvider(ctx context.Context) error {
+	switch probeProvider(ctx, p.podman, p.env) {
+	case ProviderAvailable:
+		return nil
+	case ProviderIncompatible:
+		return errors.New("launch needs podman-compose 1.6.0")
+	case ProviderTimedOut:
+		return context.DeadlineExceeded
+	default:
+		return preflightError(ctx, "could not check the podman-compose version")
+	}
+}
+
 func (p *LaunchPlan) checkRuntime(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(ctx, launchTimeout)
 	defer cancel()
-	// Probe outside the trusted project, as in the TUI's availability check.
-	version := localPodmanCommand(ctx, p.podman, "/tmp", p.env, "compose", "version")
-	out, err := version.Output()
-	if err != nil || !slices.Contains(strings.Split(strings.TrimSpace(string(out)), "\n"), "podman-compose version 1.6.0") {
-		return preflightError(ctx, "launch needs podman-compose 1.6.0")
+	if err := p.CheckProvider(ctx); err != nil {
+		return err
 	}
 	if err := checkRootlessStore(ctx, p.podman, p.dir, p.env, "launch"); err != nil {
 		return err

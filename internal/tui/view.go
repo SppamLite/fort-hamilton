@@ -208,6 +208,8 @@ func (m *model) providerRow() string {
 		return indicator("○", label, "Not on PATH", warn)
 	case project.ProviderAvailable:
 		return indicator("✓", label, "Available", good)
+	case project.ProviderIncompatible:
+		return indicator("!", label, "Needs 1.6.0", warn)
 	case project.ProviderUnavailable:
 		return indicator("!", label, "Unavailable", bad)
 	case project.ProviderTimedOut:

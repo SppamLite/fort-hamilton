@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -19,6 +20,7 @@ const (
 	ProviderNoPodman
 	ProviderNoPodmanCompose
 	ProviderAvailable
+	ProviderIncompatible
 	ProviderUnavailable
 	ProviderTimedOut
 	ProviderCanceled
@@ -26,7 +28,7 @@ const (
 
 const providerTimeout = 3 * time.Second
 
-// ProbeProvider checks podman-compose by running "podman compose version" with
+// ProbeProvider checks podman-compose by running "podman --remote=false compose version" with
 // that provider explicitly selected. It never starts services or falls back to
 // another provider. Pass the absolute Podman path returned by Discover.
 func ProbeProvider(ctx context.Context, podman string) ProviderStatus {
@@ -36,12 +38,15 @@ func ProbeProvider(ctx context.Context, podman string) ProviderStatus {
 	if !filepath.IsAbs(podman) {
 		return ProviderUnavailable
 	}
+	return probeProvider(ctx, podman, providerEnv())
+}
+
+func probeProvider(ctx context.Context, podman string, env []string) ProviderStatus {
 	ctx, cancel := context.WithTimeout(ctx, providerTimeout)
 	defer cancel()
 	if ctx.Err() != nil {
 		return probeFailure(ctx)
 	}
-	env := providerEnv()
 	if env == nil {
 		return ProviderNoPodmanCompose
 	}
@@ -53,16 +58,14 @@ func ProbeProvider(ctx context.Context, podman string) ProviderStatus {
 	}
 	defer func() { _ = os.RemoveAll(dir) }() // Best-effort cleanup of the probe directory.
 
-	cmd := composeCommand(ctx, podman, dir, env, []string{"version"})
-
-	if err := cmd.Run(); err != nil {
+	out, err := localPodmanCommand(ctx, podman, dir, env, "compose", "version").Output()
+	if err != nil {
 		return probeFailure(ctx)
 	}
+	if !slices.Contains(strings.Split(strings.TrimSpace(string(out)), "\n"), "podman-compose version 1.6.0") {
+		return ProviderIncompatible
+	}
 	return ProviderAvailable
-}
-
-func composeCommand(ctx context.Context, podman, dir string, env, args []string) *exec.Cmd {
-	return podmanCommand(ctx, podman, dir, env, append([]string{"compose"}, args...)...)
 }
 
 func localPodmanCommand(ctx context.Context, podman, dir string, env []string, args ...string) *exec.Cmd {

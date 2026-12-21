@@ -23,12 +23,14 @@ func TestProbeProviderUsesNeutralDirectoryAndFilteredEnvironment(t *testing.T) {
 		t.Setenv(key, dir)
 	}
 	podman := filepath.Join(bin, "podman")
-	writeTestFile(t, filepath.Join(bin, "podman-compose"), "#!/bin/sh\ntest \"$1\" = version\n", 0o700)
+	writeTestFile(t, filepath.Join(bin, "podman-compose"), "#!/bin/sh\ntest \"$1\" = version && echo 'podman-compose version 1.6.0'\n", 0o700)
 	writeTestFile(t, filepath.Join(bin, "docker-compose"), "#!/bin/sh\nexit 99\n", 0o700)
 	t.Setenv("PODMAN_COMPOSE_PROVIDER", filepath.Join(bin, "docker-compose"))
 	writeTestFile(t, podman, `#!/bin/sh
 set -eu
-test "$#" -eq 2
+test "$#" -eq 3
+test "$1" = --remote=false
+shift
 test "$1" = compose
 test "$2" = version
 case "$(pwd -P)" in
@@ -83,6 +85,16 @@ func TestProbeProviderStatuses(t *testing.T) {
 	cancel()
 	if got := ProbeProvider(ctx, podman); got != ProviderCanceled {
 		t.Fatalf("probe status = %v, want ProviderCanceled", got)
+	}
+}
+
+func TestProbeProviderRequiresSupportedVersionLine(t *testing.T) {
+	podman := stubPodmanPath(t)
+	for _, output := range []string{"", "podman-compose version 1.3.0", "podman-compose version 1.6.01"} {
+		writeTestFile(t, podman, "#!/bin/sh\necho '"+output+"'\n", 0o700)
+		if got := ProbeProvider(t.Context(), podman); got != ProviderIncompatible {
+			t.Fatalf("output %q: got %v, want ProviderIncompatible", output, got)
+		}
 	}
 }
 

@@ -87,7 +87,7 @@ import hashlib, os, sys
 from pathlib import Path
 assert all('dummy' not in v and 'AGE-SECRET-KEY-' not in v for v in [*sys.argv, *os.environ.values()])
 root = Path(__file__).parent
-(root / 'called').touch()
+(root / ('probe' if sys.argv[1:] == ['--remote=false', 'compose', 'version'] else 'called')).touch()
 assert sys.argv[1] == '--remote=false'
 op = sys.argv[2:4]
 if op == ['compose', 'version']: print('podman-compose version 1.6.0')
@@ -112,7 +112,7 @@ elif op not in (['image', 'exists'], ['secret', 'ls']): sys.exit(1)
     output = session(server, env, ["up"], steps, status=1)
     assert b"authenticate" in output and b"y Confirm" not in output
     assert os.fsencode(path) in output and os.fsencode(server / "compose.yaml") in output
-    assert not (tools / "called").exists()
+    assert (tools / "probe").exists() and not (tools / "called").exists()
     path.write_bytes(good)
     assert b"started" in session(server, env, ["up"], steps)
     assert (tools / "started").exists()
