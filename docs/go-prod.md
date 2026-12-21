@@ -25,7 +25,6 @@ Use a disposable non-root account and dummy credentials only. Do not run failure
 
 | Area | Acceptance criteria |
 | --- | --- |
-| [Launch and key changes](../internal/project/launch_linux.go) | Bind approval to resolved paths, document and Compose revisions, and image digests. Recheck them under the lock before writing. A same-key document update or Compose edit during the prompt must require fresh approval. |
 | [Key export](../internal/identity/path_linux.go) | Warn when a destination is inside an enclosing Git worktree. Test a sibling directory from a nested project. |
 | [Import](../internal/tui/import.go) | Recheck the source identity and contents at confirmation. After an edit, same-size replacement or deletion, require a fresh review before writing either the key or the document. Distinguish a failed Git query from an ignored file. |
 | [Save durability](../internal/secrets/store_linux.go) | Keep the warning until a directory sync succeeds. Let Save retry the sync and wait for active writes during controlled shutdown. Test a full disk, failed sync and terminal disconnect. |

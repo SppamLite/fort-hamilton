@@ -62,14 +62,14 @@ func (p *privateInput) parse() (*identity.PrivateKey, error) {
 }
 
 func (m *model) inspect(next screen) tea.Cmd {
-	info, err := m.store.Inspect(m.config.Project.Encrypted.Path)
+	info, rev, err := m.store.Inspect(m.config.Project.Encrypted.Path)
 	if err == nil {
 		err = identity.ValidateName(info.Name)
 	}
 	if err != nil {
 		return m.failAction(err)
 	}
-	m.keyInfo = info
+	m.keyInfo, m.reviewed = info, rev
 	m.screen = next
 	m.setNotice("", false)
 	return nil

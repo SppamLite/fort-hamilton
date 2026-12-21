@@ -78,11 +78,18 @@ func (m *model) keyDetailsKey(key string) tea.Cmd {
 		return m.beginInput(keyName, "New key name", false)
 	case "r":
 		m.keyChange = rotateKey
-		return m.inspect(unlock)
+		return m.unlockReviewedKey()
 	case "k":
 		m.keyChange = replaceKey
 		return m.beginSetup(keySetup{})
 	}
+	return nil
+}
+
+// Keep the revision shown in Key details through confirmation and retries.
+func (m *model) unlockReviewedKey() tea.Cmd {
+	m.screen = unlock
+	m.setNotice("", false)
 	return nil
 }
 
@@ -139,7 +146,7 @@ func (m *model) setupKey(key tea.KeyPressMsg) tea.Cmd {
 			m.setup.name = name
 			if m.keyChange == renameKey {
 				m.resetForm()
-				return m.inspect(unlock)
+				return m.unlockReviewedKey()
 			}
 			m.setup.path = identity.DefaultPath(m.config.Project.Dir, name)
 			if strings.Contains(m.setup.path, "AGE-SECRET-KEY-") {
@@ -177,7 +184,7 @@ func (m *model) setupKey(key tea.KeyPressMsg) tea.Cmd {
 				return nil
 			}
 			if m.keyChange == replaceKey {
-				return m.inspect(unlock)
+				return m.unlockReviewedKey()
 			}
 			return m.changeKey(nil)
 		}
@@ -268,7 +275,7 @@ func (m *model) changeKey(key *identity.PrivateKey) tea.Cmd {
 	m.screen, m.busyLabel = busy, "Updating encrypted document…"
 	m.setNotice("", false)
 	ctx, local, setup, store, change := m.ctx, m.config.Project, m.setup, m.store, m.keyChange
-	prompt := m.keyInfo
+	prompt, approved := m.keyInfo, m.reviewed
 	work := &m.runtimeWork
 	return func() tea.Msg {
 		work.Lock()
@@ -276,7 +283,6 @@ func (m *model) changeKey(key *identity.PrivateKey) tea.Cmd {
 		if err := ctx.Err(); err != nil {
 			return keyChangedMsg{err: err}
 		}
-		path := local.Encrypted.Path
 		if change == noKeyChange {
 			current, err := project.Discover(local.Dir)
 			if err != nil {
@@ -285,7 +291,7 @@ func (m *model) changeKey(key *identity.PrivateKey) tea.Cmd {
 			if current.Encrypted.Status != project.FileMissing {
 				return keyChangedMsg{err: errors.New("an encrypted document already exists; no files changed")}
 			}
-			path = filepath.Join(local.Dir, setup.name+project.EncryptedSuffix)
+			path := filepath.Join(local.Dir, setup.name+project.EncryptedSuffix)
 			session, err := app.Initialize(store, path, setup.path, setup.name, setup.rows)
 			if ctx.Err() != nil && session != nil {
 				_ = session.Close(true)
@@ -293,32 +299,16 @@ func (m *model) changeKey(key *identity.PrivateKey) tea.Cmd {
 			}
 			return keyChangedMsg{created: session, path: path, err: err}
 		}
-		doc, rev, err := store.Open(path, key)
-		clear(doc)
-		if err != nil {
-			return keyChangedMsg{err: err, retry: errors.Is(err, secrets.ErrWrongKey)}
-		}
-		if err := ctx.Err(); err != nil {
-			return keyChangedMsg{err: err}
-		}
+		var err error
 		switch change {
 		case renameKey:
-			err = store.Rename(rev, key, setup.name)
+			err = store.Rename(approved, key, setup.name)
 		case rotateKey:
-			// Don't accidentally rename a file that changed during unlock.
-			// Rotate checks the revision again before replacing the file.
-			info, err := store.Inspect(path)
-			if err != nil {
-				return keyChangedMsg{err: err}
-			}
-			if info != prompt || info.PublicKey != key.PublicKey() {
-				return keyChangedMsg{err: errors.New("key details changed; check the encrypted document and retry")}
-			}
-			return keyChangedMsg{err: store.Rotate(rev, key, key, info.Name)}
+			err = store.Rotate(approved, key, key, prompt.Name, nil)
 		case replaceKey:
-			err = setup.replace(store, rev, key)
+			err = setup.replace(store, approved, key)
 		}
-		return keyChangedMsg{err: err}
+		return keyChangedMsg{err: err, retry: errors.Is(err, secrets.ErrWrongKey)}
 	}
 }
 
@@ -327,13 +317,18 @@ func (s keySetup) replace(store Store, rev secrets.Revision, old *identity.Priva
 	if err != nil {
 		return err
 	}
-	if err := key.WritePrivate(s.path, s.name); err != nil {
-		return err
-	}
-	if err := store.Rotate(rev, old, key, s.name); err != nil {
+	saved := false
+	err = store.Rotate(rev, old, key, s.name, func() error {
+		if err := key.WritePrivate(s.path, s.name); err != nil {
+			return err
+		}
+		saved = true
+		return nil
+	})
+	if err != nil && saved {
 		return fmt.Errorf("new private key saved to %q; keep both private keys and check the encrypted document before retrying: %w", s.path, err)
 	}
-	return nil
+	return err
 }
 
 func (m *model) finishChange(msg keyChangedMsg) tea.Cmd {

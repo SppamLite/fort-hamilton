@@ -176,7 +176,10 @@ func TestSetupCannotConfirmClippedDestination(t *testing.T) {
 
 type rotationFailure struct{ Store }
 
-func (rotationFailure) Rotate(secrets.Revision, *identity.PrivateKey, *identity.PrivateKey, string) error {
+func (rotationFailure) Rotate(_ secrets.Revision, _, _ *identity.PrivateKey, _ string, saveKey func() error) error {
+	if err := saveKey(); err != nil {
+		return err
+	}
 	return errors.New("replacement failed")
 }
 
@@ -262,7 +265,7 @@ func TestAuthenticatedKeyChanges(t *testing.T) {
 		case renameKey:
 			name = "renamed"
 		}
-		info, err := m.store.Inspect(file)
+		info, _, err := m.store.Inspect(file)
 		if err != nil || info.Name != name || info.PublicKey != key.PublicKey() {
 			t.Fatal("key details were not updated correctly")
 		}
@@ -270,5 +273,53 @@ func TestAuthenticatedKeyChanges(t *testing.T) {
 		if err != nil || !slices.Equal(doc, testEnvironment()) {
 			t.Fatal("key change did not preserve the entire environment")
 		}
+	}
+}
+
+func updateWithSameKey(t *testing.T, m *model, key *identity.PrivateKey) []byte {
+	t.Helper()
+	path := m.config.Project.Encrypted.Path
+	doc, rev, err := m.store.Open(path, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc[0].Value += "-updated"
+	if _, err := m.store.Save(rev, doc, key); err != nil {
+		t.Fatal(err)
+	}
+	return readFile(t, path)
+}
+
+func TestKeyChangesRejectSameKeyUpdate(t *testing.T) {
+	for _, action := range []rune{'n', 'r', 'k'} {
+		t.Run(string(action), func(t *testing.T) {
+			m, key := existing(t)
+			openKeyDetails(m)
+			press(m, action, 0)
+			path := filepath.Join(t.TempDir(), "new.private")
+			if action != 'r' {
+				m.Update(tea.PasteMsg{Content: "replacement"})
+				press(m, tea.KeyEnter, 0)
+			}
+			if action == 'k' {
+				m.Update(tea.PasteMsg{Content: path})
+				press(m, tea.KeyEnter, 0)
+			}
+			updated := updateWithSameKey(t, m, key)
+			if action == 'k' {
+				press(m, 'y', 0)
+			}
+			if m.screen != unlock {
+				t.Fatal("missing unlock prompt")
+			}
+			m.Update(tea.PasteMsg{Content: key.ExportPrivate()})
+			complete(t, m, press(m, tea.KeyEnter, 0))
+			if m.screen != setupResult || !m.warning || !strings.Contains(m.result, "changed") || !bytes.Equal(updated, readFile(t, m.config.Project.Encrypted.Path)) {
+				t.Fatal("stale approval did not preserve the new revision")
+			}
+			if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+				t.Fatal("stale approval exported a key")
+			}
+		})
 	}
 }

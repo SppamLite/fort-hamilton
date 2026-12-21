@@ -190,7 +190,11 @@ def self_test(binary):
 case "$*" in
   '--remote=false compose version') /bin/cat "$HOME/version" ;;
   '--remote=false info --format {{.Host.Security.Rootless}}') echo true ;;
-  '--remote=false image exists '*) exit 1 ;;
+  '--remote=false image inspect --format {{.Id}} {{.Digest}} '*)
+    test -f "$HOME/image" || exit 1
+    /bin/cat "$HOME/image"
+    /bin/rm "$HOME/image" ;;
+  '--remote=false ps --all --no-trunc --format json') echo '[]' ;;
   *) : > "$HOME/unexpected"; exit 125 ;;
 esac
 ''')
@@ -208,6 +212,7 @@ esac
             if error:
                 confirm_up(binary, project, env, expected_error=error)
             else:
+                (root / 'image').write_text('a' * 64 + ' sha256:' + 'b' * 64)
                 confirm_up(binary, project, env, (fixtures / 'launch.private').read_bytes(),
                            expected_error=b'not available in the local Podman store')
         assert not (root / 'unexpected').exists(), 'Unexpected runtime call during preflight.'
@@ -273,7 +278,7 @@ import os
 import pathlib
 import sys
 args = sys.argv[1:]
-if args != ['--remote=false', 'compose', 'version'] and args[:1] != ['--version']:
+if args != ['--remote=false', 'compose', 'version'] and args[:1] != ['--version'] and args[:3] != ['--remote=false', 'image', 'inspect']:
     pathlib.Path({str(called)!r}).touch()
 if any('private-sample-' in a or 'AGE-SECRET-KEY-' in a for a in [*args, *os.environ.values()]):
     pathlib.Path({str(violation)!r}).touch()
@@ -337,7 +342,7 @@ os.execv({real!r}, [{real!r}, *args])
             encrypted.unlink()
             initial.rename(encrypted)
             up((fixtures / "wrong.private").read_bytes(), wrong_key=True)
-            assert not called.exists(), "failed discovery or unlock invoked more than the version probe"
+            assert not called.exists(), "failed discovery or unlock invoked more than version and image probes"
             assert not ids() and not containers() and not pods(), "failed discovery or unlock started the stack"
 
             up(key.read_bytes())
@@ -350,7 +355,7 @@ os.execv({real!r}, [{real!r}, *args])
             old_ids = ids()
             assert len(old_ids) == 2, "Fort should stage exactly the two selected keys"
             compose.write_text(definition.replace(IMAGE, f"localhost/{scope}-missing:1"))
-            up(key.read_bytes(), expected_error=b"not available in the local Podman store")
+            up(expected_error=b"not available in the local Podman store")
             assert ids() == old_ids and check_values(VALUES[1]) == original_container, "failed preflight changed the stack"
             if args.debian13:
                 reserved = scope + '-reserved'

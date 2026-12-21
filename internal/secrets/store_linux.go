@@ -42,21 +42,37 @@ func (e *DurabilityError) Unwrap() error { return e.Err }
 type FileStore struct{}
 
 // Inspect returns validated but unauthenticated hints for the unlock prompt.
-func (FileStore) Inspect(path string) (identity.KeyInfo, error) {
+func (FileStore) Inspect(path string) (identity.KeyInfo, Revision, error) {
 	t, err := openTarget(path)
 	if err != nil {
-		return identity.KeyInfo{}, err
+		return identity.KeyInfo{}, Revision{}, err
 	}
 	defer t.close()
-	data, _, err := t.read()
+	data, rev, err := t.read()
 	if err != nil {
-		return identity.KeyInfo{}, err
+		return identity.KeyInfo{}, Revision{}, err
 	}
 	e, err := parse(data)
 	if err != nil {
-		return identity.KeyInfo{}, err
+		return identity.KeyInfo{}, Revision{}, err
 	}
-	return identity.KeyInfo{Name: e.Encryption.Name, PublicKey: e.Encryption.PublicKey}, nil
+	return identity.KeyInfo{Name: e.Encryption.Name, PublicKey: e.Encryption.PublicKey}, rev, nil
+}
+
+// Matches compares a reviewed file with the revision authenticated at unlock.
+func (r Revision) Matches(other Revision) bool {
+	return r.info != nil && other.info != nil && r.path == other.path && sameFileState(r.info, other.info) && r.digest == other.digest
+}
+
+// Check rereads the reviewed ciphertext. The caller holds the directory lock.
+func (r Revision) Check() error {
+	t, err := openTarget(r.path)
+	if err != nil {
+		return err
+	}
+	defer t.close()
+	_, err = t.readMatching(r)
+	return err
 }
 
 // Create installs a new file without overwriting any existing directory entry.
@@ -112,13 +128,25 @@ func (FileStore) Rename(before Revision, key *identity.PrivateKey, name string) 
 	return err
 }
 
-func (FileStore) Rotate(before Revision, oldKey, newKey *identity.PrivateKey, name string) error {
+func (FileStore) Rotate(before Revision, oldKey, newKey *identity.PrivateKey, name string, saveKey func() error) error {
 	_, err := replace(before, oldKey, func(o *opened) ([]byte, error) {
 		data, err := sealNew(o.rows, name, newKey)
 		if err != nil {
 			return nil, err
 		}
-		return data, verify(data, newKey, name, o.rows)
+		if err := verify(data, newKey, name, o.rows); err != nil {
+			return nil, err
+		}
+		// Export only after authenticating the approved revision under the directory lock.
+		if saveKey != nil {
+			if err := before.Check(); err != nil {
+				return nil, err
+			}
+			if err := saveKey(); err != nil {
+				return nil, err
+			}
+		}
+		return data, nil
 	})
 	return err
 }
@@ -258,7 +286,7 @@ func (t target) readMatching(before Revision) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	if !sameFileState(before.info, latest.info) || before.digest != latest.digest {
+	if !before.Matches(latest) {
 		return nil, ErrConflict
 	}
 	return data, nil

@@ -63,7 +63,7 @@ func TestFileStoreCreateAndReplace(t *testing.T) {
 	if err := store.Rename(after, key, "renamed"); err != nil {
 		t.Fatal(err)
 	}
-	info, err := store.Inspect(path)
+	info, _, err := store.Inspect(path)
 	if err != nil || info.Name != "renamed" || info.PublicKey != key.PublicKey() {
 		t.Fatal("bad name update")
 	}
@@ -72,7 +72,7 @@ func TestFileStoreCreateAndReplace(t *testing.T) {
 		t.Fatal(err)
 	}
 	replacement := testKey(t)
-	if err := store.Rotate(rev, key, replacement, "next"); err != nil {
+	if err := store.Rotate(rev, key, replacement, "next", nil); err != nil {
 		t.Fatal(err)
 	}
 	if got, _, err := store.Open(path, key); !errors.Is(err, ErrWrongKey) || got != nil {

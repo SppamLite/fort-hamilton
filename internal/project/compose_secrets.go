@@ -40,6 +40,10 @@ type composeConfig struct {
 }
 
 func rewriteCompose(data []byte, scope, generation string) (composeConfig, error) {
+	return rewriteWithImages(data, scope, generation, nil)
+}
+
+func rewriteWithImages(data []byte, scope, generation string, resolve func([]string) (map[string]string, error)) (composeConfig, error) {
 	prefix := scope + "-" + generation + "-"
 	var root yaml.Node
 	if err := yaml.Load(data, &root); err != nil || root.Kind != yaml.DocumentNode || len(root.Content) != 1 {
@@ -131,6 +135,17 @@ func rewriteCompose(data []byte, scope, generation string) (composeConfig, error
 		cfg.images = append(cfg.images, image)
 	}
 	slices.Sort(cfg.images)
+	// Validate the entire definition before running any Podman command.
+	if resolve != nil {
+		ids, err := resolve(cfg.images)
+		if err != nil {
+			return composeConfig{}, err
+		}
+		for i := 1; i < len(services.Content); i += 2 {
+			image := field(services.Content[i], "image")
+			image.Value = ids[image.Value]
+		}
+	}
 	var err error
 	cfg.yaml, err = yaml.Dump(top, yaml.WithV3Defaults())
 	if err != nil {

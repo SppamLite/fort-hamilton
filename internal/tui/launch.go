@@ -15,6 +15,9 @@ import (
 )
 
 type launchPreview struct {
+	hint        identity.KeyInfo
+	revision    secrets.Revision
+	compose     string
 	name        string
 	secretCount int
 	run         func(context.Context, secrets.Document) (bool, error)
@@ -32,14 +35,12 @@ type launchFinishedMsg struct {
 }
 
 func prepareProjectLaunch(ctx context.Context, local project.Project) (launchPreview, error) {
-	plan, err := project.PrepareLaunch(local)
+	plan, err := project.PrepareLaunch(ctx, local)
 	if err != nil {
 		return launchPreview{}, err
 	}
-	if err := plan.CheckProvider(ctx); err != nil {
-		return launchPreview{}, err
-	}
-	return launchPreview{name: plan.Name(), secretCount: plan.SecretCount(), run: plan.Run}, nil
+	hint, rev := plan.Document()
+	return launchPreview{hint: hint, revision: rev, compose: plan.ComposePath(), name: plan.Name(), secretCount: plan.SecretCount(), run: plan.Run}, nil
 }
 
 func (m *model) reviewLaunch() tea.Cmd {
@@ -89,7 +90,8 @@ func (m *model) confirmLaunchKey(key string) tea.Cmd {
 		m.screen = home
 	case "y":
 		if m.launchPlan.run != nil && m.reviewFits(m.launchReviewRows()) {
-			return m.inspect(unlock)
+			m.screen = unlock
+			m.setNotice("", false)
 		}
 	}
 	return nil
@@ -132,8 +134,11 @@ func (m *model) finishLaunchCheck(msg launchCheckedMsg) tea.Cmd {
 		return m.showLaunchResult(false, msg.err.Error(), true)
 	default:
 		m.launchPlan = msg.plan
+		m.launchSelection.Compose.Path = msg.plan.compose
+		m.keyInfo = msg.plan.hint
 		if m.config.Command == Up {
-			return m.inspect(unlock)
+			m.screen = unlock
+			return nil
 		}
 		m.screen = confirmLaunch
 	}
@@ -141,12 +146,13 @@ func (m *model) finishLaunchCheck(msg launchCheckedMsg) tea.Cmd {
 }
 
 func (m *model) startLaunch(id *identity.PrivateKey) tea.Cmd {
+	approved := m.launchPlan.revision
 	path, run, store := m.launchSelection.Encrypted.Path, m.launchPlan.run, m.store
 	return m.launchCommand("Unlocking and launching…", func(ctx context.Context) tea.Msg {
 		if err := ctx.Err(); err != nil {
 			return launchFinishedMsg{err: err}
 		}
-		doc, _, err := store.Open(path, id)
+		doc, rev, err := store.Open(path, id)
 		id = nil // The launch command may outlive the unlock by several minutes.
 		defer clear(doc)
 		if ctxErr := ctx.Err(); ctxErr != nil {
@@ -154,6 +160,9 @@ func (m *model) startLaunch(id *identity.PrivateKey) tea.Cmd {
 		}
 		if err != nil {
 			return launchFinishedMsg{err: err, retry: errors.Is(err, secrets.ErrWrongKey)}
+		}
+		if !approved.Matches(rev) {
+			return launchFinishedMsg{err: project.ErrLaunchChanged}
 		}
 		launched, err := run(ctx, doc)
 		return launchFinishedMsg{launched: launched, err: err}

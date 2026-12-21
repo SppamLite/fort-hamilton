@@ -33,7 +33,7 @@ type Config struct {
 
 type Store interface {
 	app.Store
-	Rotate(secrets.Revision, *identity.PrivateKey, *identity.PrivateKey, string) error
+	Rotate(secrets.Revision, *identity.PrivateKey, *identity.PrivateKey, string, func() error) error
 	Rename(secrets.Revision, *identity.PrivateKey, string) error
 }
 
@@ -123,6 +123,7 @@ type model struct {
 	warning     bool
 	busyLabel   string
 	keyInfo     identity.KeyInfo
+	reviewed    secrets.Revision
 	keyChange   keyChange
 	publicPage  int
 	private     privateInput

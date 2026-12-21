@@ -20,7 +20,7 @@ var (
 )
 
 type Store interface {
-	Inspect(string) (identity.KeyInfo, error)
+	Inspect(string) (identity.KeyInfo, secrets.Revision, error)
 	Create(string, secrets.Document, string, *identity.PrivateKey) (secrets.Revision, error)
 	Open(string, *identity.PrivateKey) (secrets.Document, secrets.Revision, error)
 	Save(secrets.Revision, secrets.Document, *identity.PrivateKey) (secrets.Revision, error)

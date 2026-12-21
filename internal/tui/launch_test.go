@@ -88,7 +88,8 @@ func launchModel(t *testing.T, command Command) (*model, *identity.PrivateKey, *
 		if !reflect.DeepEqual(selected, m.config.Project) {
 			return launchPreview{}, errors.New("unexpected project selection")
 		}
-		return launchPreview{name: "fort-test", secretCount: 1, run: c.run}, nil
+		hint, rev, err := m.store.Inspect(selected.Encrypted.Path)
+		return launchPreview{hint: hint, revision: rev, compose: selected.Compose.Path, name: "fort-test", secretCount: 1, run: c.run}, err
 	}
 	if command == Up {
 		complete(t, m, m.Init())
@@ -236,5 +237,20 @@ func TestLaunchCancellationBeforeUnlock(t *testing.T) {
 	complete(t, m, cmd)
 	if m.screen != launchResult || !strings.Contains(m.notice, "No services were started") || m.launchSelection.Dir != "" || c.calls != 0 {
 		t.Fatal("canceling preparation must not open the unlock prompt")
+	}
+}
+
+func TestLaunchRejectsSameKeyUpdate(t *testing.T) {
+	for _, command := range []Command{Home, Up} {
+		m, key, c := launchModel(t, command)
+		updateWithSameKey(t, m, key)
+		if command == Home {
+			press(m, 'y', 0)
+		}
+		m.Update(tea.PasteMsg{Content: key.ExportPrivate()})
+		complete(t, m, press(m, tea.KeyEnter, 0))
+		if c.calls != 0 || m.launchPlan.run != nil || (command == Home && m.screen != launchResult) || (command == Up && m.commandErr == nil) {
+			t.Fatal("launch accepted an update after review")
+		}
 	}
 }

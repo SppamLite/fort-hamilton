@@ -89,12 +89,13 @@ import hashlib, json, os, sys
 from pathlib import Path
 assert all('dummy' not in v and 'AGE-SECRET-KEY-' not in v for v in [*sys.argv, *os.environ.values()])
 root = Path(__file__).parent
-(root / ('probe' if sys.argv[1:] == ['--remote=false', 'compose', 'version'] else 'called')).touch()
 assert sys.argv[1] == '--remote=false'
 op = sys.argv[2:4]
+(root / ('probe' if op in (['compose', 'version'], ['image', 'inspect']) else 'called')).touch()
 if op == ['compose', 'version']:
     print('podman version 6.2.1')
     print('podman-compose version 1.6.0')
+elif op == ['image', 'inspect']: print('a' * 64 + ' sha256:' + 'b' * 64)
 elif op == ['info', '--format']: print('true')
 elif op == ['ps', '--all']:
     print((root / 'containers').read_text() if (root / 'started').exists() else '[]')
@@ -108,7 +109,7 @@ elif op == ['secret', 'create']:
 elif op == ['compose', '--podman-path']:
     assert b'dummy' not in sys.stdin.buffer.read()
     (root / 'started').touch()
-elif op not in (['image', 'exists'], ['secret', 'ls']): sys.exit(1)
+elif op != ['secret', 'ls']: sys.exit(1)
 ''')
     fake.chmod(0o700)
     (tools / "podman-compose").symlink_to(fake)

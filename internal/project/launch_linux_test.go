@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"fort-hamilton.sppamlitte.us/internal/identity"
 	"fort-hamilton.sppamlitte.us/internal/secrets"
 )
 
@@ -35,17 +36,25 @@ secrets:
   preexisting: {external: true}
 `
 
+const fixtureID = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+
 func launchFixture(t *testing.T) *LaunchPlan {
 	t.Helper()
 	dir, podman := t.TempDir(), stubPodmanPath(t)
-	writeTestFile(t, podman, "#!/bin/sh\nexit 88\n", 0o700)
-	writeTestFile(t, filepath.Join(dir, ".fort.json"), "fixture", 0o600)
+	writeLauncher(t, &LaunchPlan{podman: podman}, "exit 88\n")
+	key, err := identity.Generate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := (secrets.FileStore{}).Create(filepath.Join(dir, ".fort.json"), launchDoc(), "sandbox", key); err != nil {
+		t.Fatal(err)
+	}
 	writeTestFile(t, filepath.Join(dir, "compose.yaml"), launchYAML, 0o600)
 	p, err := Discover(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	plan, err := PrepareLaunch(p)
+	plan, err := PrepareLaunch(t.Context(), p)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -66,7 +75,10 @@ shift
 case "$*" in
   'compose version') test "${PWD%/*}" = /tmp; echo 'podman-compose version 1.3.0'; echo 'podman version 5.4.2'; exit;;
   'info --format {{.Host.Security.Rootless}}') echo true; exit;;
-  'image exists localhost/app:1') exit 0;;
+  'image inspect --format {{.Id}} {{.Digest}} localhost/app:1')
+    if test -f changed-image; then /bin/cat changed-image
+    else echo '`+fixtureID+` sha256:`+fixtureID+`'; fi
+    exit;;
   'ps --all --no-trunc --format json')
     if test -f after-launch; then /bin/cat after-launch
     elif test -f before-launch; then /bin/cat before-launch
@@ -88,7 +100,7 @@ func launchDoc() secrets.Document {
 func TestLaunchScopeUsesCanonicalComposePath(t *testing.T) {
 	original := launchFixture(t)
 	aliasDir := t.TempDir()
-	writeTestFile(t, filepath.Join(aliasDir, ".fort.json"), "fixture", 0o600)
+	writeTestFile(t, filepath.Join(aliasDir, ".fort.json"), readLaunchTest(t, original, ".fort.json"), 0o600)
 	if err := os.Symlink(filepath.Join(original.dir, "compose.yaml"), filepath.Join(aliasDir, "compose.yaml")); err != nil {
 		t.Fatal(err)
 	}
@@ -96,7 +108,7 @@ func TestLaunchScopeUsesCanonicalComposePath(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	alias, err := PrepareLaunch(local)
+	alias, err := PrepareLaunch(t.Context(), local)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -107,12 +119,50 @@ func TestLaunchScopeUsesCanonicalComposePath(t *testing.T) {
 		t.Fatal(err)
 	}
 	writeTestFile(t, local.Compose.Path, launchYAML, 0o600)
-	distinct, err := PrepareLaunch(local)
+	writeLauncher(t, alias, ": > unexpected\nexit 93\n")
+	if launched, err := alias.Run(t.Context(), launchDoc()); launched || !errors.Is(err, ErrLaunchChanged) {
+		t.Fatalf("redirected Compose path: %t, %v", launched, err)
+	}
+	assertNoLaunchFile(t, alias, "unexpected")
+	distinct, err := PrepareLaunch(t.Context(), local)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if distinct.Name() == original.Name() {
 		t.Fatal("distinct Compose paths with identical content share a scope")
+	}
+}
+
+func TestLaunchRejectsChangedInputsBeforeStaging(t *testing.T) {
+	for _, change := range []string{"compose edit", "compose replacement", "document", "image ID", "image digest"} {
+		t.Run(change, func(t *testing.T) {
+			plan := launchFixture(t)
+			writeLauncher(t, plan, ": > unexpected\nexit 93\n")
+			other := strings.Repeat("b", 64)
+			switch change {
+			case "compose edit":
+				writeTestFile(t, plan.source, strings.Replace(launchYAML, "app-token", "new-token", 1), 0o600)
+				stamp := plan.compose.info.ModTime()
+				if err := os.Chtimes(plan.source, stamp, stamp); err != nil {
+					t.Fatal(err)
+				}
+			case "compose replacement":
+				writeTestFile(t, plan.source+".new", launchYAML, 0o600)
+				if err := os.Rename(plan.source+".new", plan.source); err != nil {
+					t.Fatal(err)
+				}
+			case "document":
+				writeTestFile(t, plan.document, "changed after unlock", 0o600)
+			case "image ID":
+				writeTestFile(t, filepath.Join(plan.dir, "changed-image"), other+" sha256:"+fixtureID, 0o600)
+			case "image digest":
+				writeTestFile(t, filepath.Join(plan.dir, "changed-image"), fixtureID+" sha256:"+other, 0o600)
+			}
+			if launched, err := plan.Run(t.Context(), launchDoc()); launched || !errors.Is(err, ErrLaunchChanged) {
+				t.Fatalf("stale approval: %t, %v", launched, err)
+			}
+			assertNoLaunchFile(t, plan, "unexpected")
+		})
 	}
 }
 
@@ -128,7 +178,8 @@ func TestLaunchPreflightDoesNotStageOrStart(t *testing.T) {
 case "$*" in
   '--remote=false compose version') echo 'podman-compose version %s'; echo 'podman version 6.2.1';;
   '--remote=false info --format {{.Host.Security.Rootless}}') echo '%s';;
-  '--remote=false image exists localhost/app:1') exit %s;;
+  '--remote=false image inspect --format {{.Id}} {{.Digest}} localhost/app:1') exit %s;;
+  '--remote=false ps --all --no-trunc --format json') echo '[]';;
   *) : > unexpected; exit 93;;
 esac
 `, tc.version, tc.rootless, tc.imageCode), 0o700)
@@ -214,12 +265,12 @@ esac
 		t.Fatalf("temporary delegate was not removed: %v", err)
 	}
 	got := readLaunchTest(t, plan, "received")
-	for _, unwanted := range []string{"private-sample", secretSelector, "NOT_IN_DOCUMENT", "always", "app-token", "APP_TOKEN", plan.config.bindings[0].name, plan.config.bindings[1].name} {
+	for _, unwanted := range []string{"private-sample", secretSelector, "NOT_IN_DOCUMENT", "always", "localhost/app:1", "app-token", "APP_TOKEN", plan.config.bindings[0].name, plan.config.bindings[1].name} {
 		if strings.Contains(got, unwanted) {
 			t.Fatalf("rewritten Compose contains %q", unwanted)
 		}
 	}
-	for _, needed := range []string{"preexisting", "never", "example=keep", plan.generation} {
+	for _, needed := range []string{fixtureID, "preexisting", "never", "example=keep", plan.generation} {
 		if !strings.Contains(got, needed) {
 			t.Errorf("rewritten Compose is missing %q", needed)
 		}

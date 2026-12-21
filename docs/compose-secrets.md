@@ -68,6 +68,8 @@ Use the same non-root Linux account for Fort and Podman. Each user has a separat
 4. Run [`fort up`](../README.md#launch-with-fort-up) and unlock at the prompt. Do not pass a file with `x-fort-sops` directly to `podman-compose`.
 5. Open [Logs](../README.md#read-container-status-and-logs) in `fort` or inspect the containers in Cockpit. If the application has a health endpoint, test it. A successful launch does not mean that the application is ready.
 
+Before the unlock prompt, Fort resolves the Compose path and records the local image ID and SHA-256 digest for each image. Before it stages secrets, Fort locks the project directories and compares the path, both files and the images with the versions it read before the prompt. If any of them changed, review the project and start again. Fort sends full local image IDs to Compose so that a later tag change cannot select a different image.
+
 If Fort cannot find the provider, install `podman-compose` from the Debian 13 repository. On the `fort` home screen, press `r` to refresh the project and check both versions. Fort repeats the check before it asks for the private key and again before it stages secrets. Both programs must report one stable `major.minor.patch` version each. Fort rejects prereleases, ambiguous output and `podman-compose` 2.x or later. Fort runs [`podman --remote=false compose version`](https://docs.podman.io/en/latest/markdown/podman-compose.1.html) from a temporary directory outside the project with `podman-compose` selected. This test does not start containers, report their state or fall back to Docker Compose.
 
 ## Naming and replacement

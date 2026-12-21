@@ -14,6 +14,7 @@ import (
 
 	"fort-hamilton.sppamlitte.us/internal/identity"
 	"fort-hamilton.sppamlitte.us/internal/project"
+	"fort-hamilton.sppamlitte.us/internal/secrets"
 )
 
 func TestUnlockLongMultilinePasteAndRetry(t *testing.T) {
@@ -148,8 +149,8 @@ func TestUnbracketedInputNeverSubmitsOnLineBreak(t *testing.T) {
 
 type unsafeHint struct{ Store }
 
-func (unsafeHint) Inspect(string) (identity.KeyInfo, error) {
-	return identity.KeyInfo{Name: "not-a-hint\x1b[31m"}, nil
+func (unsafeHint) Inspect(string) (identity.KeyInfo, secrets.Revision, error) {
+	return identity.KeyInfo{Name: "not-a-hint\x1b[31m"}, secrets.Revision{}, nil
 }
 
 func TestRejectUnsafeKeyNameBeforeDisplay(t *testing.T) {

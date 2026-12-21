@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	_ "embed"
 	"errors"
 	"fmt"
@@ -11,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -18,6 +20,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"fort-hamilton.sppamlitte.us/internal/identity"
 	"fort-hamilton.sppamlitte.us/internal/secrets"
 )
 
@@ -28,6 +31,8 @@ const (
 )
 
 var (
+	imageIDPattern   = regexp.MustCompile(`^[0-9a-f]{64}$`)
+	ErrLaunchChanged = errors.New("launch inputs changed; review the project and launch again")
 	ErrLaunchPartial = errors.New("the Compose launch did not finish; some resources may have started and staged secrets were retained")
 	ErrLaunchCleanup = errors.New("could not clean up all unused Fort secrets")
 )
@@ -35,15 +40,20 @@ var (
 // LaunchPlan is a single-use snapshot of the confirmed Compose configuration.
 // It contains no values from the encrypted file.
 type LaunchPlan struct {
-	dir, podman       string
-	scope, generation string
-	env               []string
-	config            composeConfig
-	used              atomic.Bool
+	dir, podman                string
+	source, resolved, document string
+	compose                    composeRevision
+	revision                   secrets.Revision
+	hint                       identity.KeyInfo
+	images                     map[string]imageRevision
+	scope, generation          string
+	env                        []string
+	config                     composeConfig
+	used                       atomic.Bool
 }
 
-// PrepareLaunch reads the trusted configuration but does not run any commands.
-func PrepareLaunch(local Project) (*LaunchPlan, error) {
+// PrepareLaunch resolves local images and snapshots both inputs before approval.
+func PrepareLaunch(ctx context.Context, local Project) (*LaunchPlan, error) {
 	if local.Compose.Status != FileRegular || !filepath.IsAbs(local.Compose.Path) {
 		return nil, errors.New("launch needs a regular compose.yaml in the current directory")
 	}
@@ -67,36 +77,67 @@ func PrepareLaunch(local Project) (*LaunchPlan, error) {
 	if err != nil {
 		return nil, err
 	}
-	data, err := readCompose(path)
+	data, revision, err := readCompose(path)
 	if err != nil {
 		return nil, err
 	}
 	plan := &LaunchPlan{
+		source: local.Compose.Path, resolved: path, compose: revision,
+		document: local.Encrypted.Path, images: make(map[string]imageRevision),
 		dir: filepath.Dir(path), podman: local.Podman, env: env,
 		scope: scope, generation: strings.ToLower(rand.Text()),
 	}
-	plan.config, err = rewriteCompose(data, plan.scope, plan.generation)
+	ctx, cancel := context.WithTimeout(ctx, launchTimeout)
+	defer cancel()
+	plan.config, err = rewriteWithImages(data, plan.scope, plan.generation, func(images []string) (map[string]string, error) {
+		if err := plan.CheckProvider(ctx); err != nil {
+			return nil, err
+		}
+		ids := make(map[string]string, len(images))
+		for _, image := range images {
+			current, err := plan.inspectImage(ctx, image)
+			if err != nil {
+				return nil, err
+			}
+			plan.images[image] = current
+			ids[image] = current.id
+		}
+		return ids, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	plan.hint, plan.revision, err = (secrets.FileStore{}).Inspect(plan.document)
 	if err != nil {
 		return nil, err
 	}
 	return plan, nil
 }
 
-func readCompose(path string) ([]byte, error) {
+func (p *LaunchPlan) Document() (identity.KeyInfo, secrets.Revision) { return p.hint, p.revision }
+func (p *LaunchPlan) ComposePath() string                            { return p.resolved }
+
+type composeRevision struct {
+	info   os.FileInfo
+	digest [sha256.Size]byte
+}
+
+func readCompose(path string) ([]byte, composeRevision, error) {
 	fd, err := unix.Open(path, unix.O_RDONLY|unix.O_CLOEXEC|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_NOCTTY, 0)
 	if err != nil {
-		return nil, errors.New("could not open the Compose file")
+		return nil, composeRevision{}, errors.New("could not open the Compose file")
 	}
 	file := os.NewFile(uintptr(fd), "Compose file")
 	defer func() { _ = file.Close() }()
-	if stat, err := file.Stat(); err != nil || !stat.Mode().IsRegular() {
-		return nil, errors.New("the Compose file must be regular")
+	stat, err := file.Stat()
+	if err != nil || !stat.Mode().IsRegular() {
+		return nil, composeRevision{}, errors.New("the Compose file must be regular")
 	}
 	data, err := io.ReadAll(io.LimitReader(file, maxComposeSize+1))
 	if err != nil || len(data) > maxComposeSize {
-		return nil, errors.New("could not read the Compose file (limit: 2 MiB)")
+		return nil, composeRevision{}, errors.New("could not read the Compose file (limit: 2 MiB)")
 	}
-	return data, nil
+	return data, composeRevision{stat, sha256.Sum256(data)}, nil
 }
 
 // Name is the Compose project name and the scope of Fort-managed secrets.
@@ -119,11 +160,18 @@ func (p *LaunchPlan) Run(ctx context.Context, doc secrets.Document) (launched bo
 		return false, err
 	}
 	defer clear(values)
-	unlock, err := p.lock()
+	unlock, err := lockDirectory(p.dir)
 	if err != nil {
 		return false, err
 	}
 	defer unlock()
+	if dir := filepath.Dir(p.document); dir != p.dir {
+		release, err := lockDirectory(dir)
+		if err != nil {
+			return false, err
+		}
+		defer release()
+	}
 	if err := p.checkRuntime(ctx); err != nil {
 		return false, err
 	}
@@ -132,6 +180,9 @@ func (p *LaunchPlan) Run(ctx context.Context, doc secrets.Document) (launched bo
 		return false, err
 	}
 	defer removeDelegate()
+	if err := p.recheck(ctx); err != nil {
+		return false, err
+	}
 	for i, b := range p.config.bindings {
 		cmd := p.command(ctx, "secret", "create", "--label", scopeLabel+"="+p.scope,
 			"--label", generationLabel+"="+p.generation, b.name, "-")
@@ -233,14 +284,14 @@ func (p *LaunchPlan) selectValues(doc secrets.Document) ([]string, error) {
 	return values, nil
 }
 
-func (p *LaunchPlan) lock() (func(), error) {
-	fd, err := unix.Open(p.dir, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_CLOEXEC|unix.O_NOFOLLOW, 0)
+func lockDirectory(dir string) (func(), error) {
+	fd, err := identity.OpenDirectory(dir)
 	if err != nil {
-		return nil, errors.New("could not open the Compose directory for launch")
+		return nil, errors.New("could not open a project directory for launch")
 	}
 	if err := unix.Flock(fd, unix.LOCK_EX|unix.LOCK_NB); err != nil {
 		_ = unix.Close(fd)
-		return nil, errors.New("could not lock the Compose directory; check for another Fort launch")
+		return nil, errors.New("could not lock a project directory; check for another Fort operation")
 	}
 	return func() { _ = unix.Close(fd) }, nil
 }
@@ -274,10 +325,44 @@ func (p *LaunchPlan) checkRuntime(ctx context.Context) error {
 	if err := checkRootlessStore(ctx, p.podman, p.dir, p.env, "launch"); err != nil {
 		return err
 	}
+	return p.checkDeployment(ctx, false)
+}
+
+type imageRevision struct{ id, digest string }
+
+func (p *LaunchPlan) inspectImage(ctx context.Context, image string) (imageRevision, error) {
+	out, err := p.command(ctx, "image", "inspect", "--format", "{{.Id}} {{.Digest}}", image).Output()
+	id, digest, ok := strings.Cut(strings.TrimSpace(string(out)), " sha256:")
+	id = strings.TrimPrefix(id, "sha256:")
+	if err != nil || !ok || !imageIDPattern.MatchString(id) || !imageIDPattern.MatchString(digest) {
+		return imageRevision{}, preflightError(ctx, fmt.Sprintf("required image %q is not available in the local Podman store with a valid SHA-256 digest", image))
+	}
+	return imageRevision{id, digest}, nil
+}
+
+func (p *LaunchPlan) recheck(ctx context.Context) error {
+	ctx, cancel := context.WithTimeout(ctx, launchTimeout)
+	defer cancel()
 	for _, image := range p.config.images {
-		if err := p.command(ctx, "image", "exists", image).Run(); err != nil {
-			return preflightError(ctx, fmt.Sprintf("required image %q is not available in the local Podman store", image))
+		imageState, err := p.inspectImage(ctx, image)
+		if err != nil {
+			return err
+		}
+		if imageState != p.images[image] {
+			return ErrLaunchChanged
 		}
 	}
-	return p.checkDeployment(ctx, false)
+	path, err := filepath.EvalSymlinks(p.source)
+	if err != nil || path != p.resolved {
+		return ErrLaunchChanged
+	}
+	_, current, err := readCompose(path)
+	if err != nil || !os.SameFile(current.info, p.compose.info) || current.digest != p.compose.digest ||
+		current.info.Mode() != p.compose.info.Mode() || !current.info.ModTime().Equal(p.compose.info.ModTime()) {
+		return ErrLaunchChanged
+	}
+	if err := p.revision.Check(); err != nil {
+		return ErrLaunchChanged
+	}
+	return ctx.Err()
 }

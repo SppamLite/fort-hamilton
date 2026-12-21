@@ -19,7 +19,9 @@ type memoryStore struct {
 	nextErr  error
 }
 
-func (s *memoryStore) Inspect(string) (identity.KeyInfo, error) { return identity.KeyInfo{}, s.nextErr }
+func (s *memoryStore) Inspect(string) (identity.KeyInfo, secrets.Revision, error) {
+	return identity.KeyInfo{}, secrets.Revision{}, s.nextErr
+}
 
 func (s *memoryStore) Create(_ string, rows secrets.Document, _ string, key *identity.PrivateKey) (secrets.Revision, error) {
 	return s.Save(secrets.Revision{}, rows, key)

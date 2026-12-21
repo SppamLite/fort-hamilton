@@ -87,6 +87,8 @@ Fort authenticates the original file and keeps `wrappedKey` on ordinary saves. I
 
 Rotate before 1 million value encryptions with one `Kv`. Never reach `2^32`. Count encryptions across abandoned edits, branches, copies and restored backups, not the number of entries. Fort has no persistent global counter. If the history is uncertain, rotate before editing.
 
+If the document changes after you open `Key details`, Fort stops the rename, rotation or replacement before it writes a new key or document. Open `Key details` again to review the new revision.
+
 `Rotate document` generates a new master key and encrypts all values again for the same key pair. `Replace key pair` also replaces the pair. Review the destination and authenticate the old document. Keep both keys until you test recovery.
 
 Fort creates the private key file first without overwriting an existing file. It uses `0600` for the file and `0700` for new directories. [Back up the plaintext key separately](../README.md#key-backup-and-recovery). If only the key exists after an interruption, keep it and retry setup with a new destination.
