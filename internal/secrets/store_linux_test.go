@@ -93,6 +93,66 @@ func readFile(t *testing.T, path string) string {
 	return string(b)
 }
 
+func TestCreateRejectsOtherEncryptedEntries(t *testing.T) {
+	key := testKey(t)
+	for _, tc := range []struct {
+		name string
+		make func(string) error
+	}{
+		{".fort.json", func(path string) error { return os.WriteFile(path, nil, 0o600) }},
+		{"other.fort.json", func(path string) error { return os.Symlink("missing", path) }},
+		{"hidden.backup.fort.json", func(path string) error { return os.Mkdir(path, 0o700) }},
+		{"pipe.fort.json", func(path string) error { return unix.Mkfifo(path, 0o600) }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			if err := tc.make(filepath.Join(dir, tc.name)); err != nil {
+				t.Fatal(err)
+			}
+			path := filepath.Join(dir, "new.fort.json")
+			if _, err := (FileStore{}).Create(path, nil, "test", key); !errors.Is(err, os.ErrExist) {
+				t.Fatalf("Create: got %v, want os.ErrExist", err)
+			}
+			entries, err := os.ReadDir(dir)
+			if err != nil || len(entries) != 1 || entries[0].Name() != tc.name {
+				t.Fatalf("unexpected directory after refusal: %v, %v", entries, err)
+			}
+		})
+	}
+}
+
+func TestCreateIgnoresNonCandidates(t *testing.T) {
+	dir := t.TempDir()
+	for _, name := range []string{"other.fort.json.bak", "other.FORT.JSON", "fort.json"} {
+		if err := os.WriteFile(filepath.Join(dir, name), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := (FileStore{}).Create(filepath.Join(dir, "new.fort.json"), nil, "test", testKey(t)); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestCreateChecksLockedDirectoryBeforeInstall(t *testing.T) {
+	root := t.TempDir()
+	dir, moved := filepath.Join(root, "project"), filepath.Join(root, "moved")
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	store := FileStore{syncFile: func(f *os.File) error {
+		if err := os.Rename(dir, moved); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Mkdir(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		return os.WriteFile(filepath.Join(moved, "other.fort.json"), nil, 0o600)
+	}}
+	if _, err := store.Create(filepath.Join(dir, ".fort.json"), nil, "test", testKey(t)); !errors.Is(err, os.ErrExist) {
+		t.Fatalf("Create: got %v, want os.ErrExist", err)
+	}
+}
+
 func TestSaveFullDiskAndDirectorySyncRetry(t *testing.T) {
 	path := filepath.Join(t.TempDir(), ".fort.json")
 	key, store := testKey(t), FileStore{}

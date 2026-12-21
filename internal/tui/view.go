@@ -58,6 +58,8 @@ func (m *model) View() tea.View {
 					lines = []string{"Directory sync failed.", "y Leave · Esc Cancel"}
 				}
 			}
+		case resolveConflict:
+			lines = []string{"Edit conflict", "Resize to at least 32 × 15.", "Esc Cancel merge"}
 		case busy:
 			lines = []string{m.busyLabel}
 		case launchBusy:
@@ -265,6 +267,17 @@ func (m *model) detailBody() (title, subtitle string, rows, keys []string) {
 		lines := m.publicKeyLines()
 		return "Public key", fmt.Sprintf("Not verified · Page %d/%d", page+1, m.publicPages()),
 			lines[page*size : min(len(lines), (page+1)*size)], []string{"↑↓ Page · Esc Back"}
+	case resolveConflict:
+		conflict, _ := m.session.Conflict()
+		local, disk := "l  Keep local value", "d  Keep value on disk"
+		if conflict.LocalDeleted {
+			local = "l  Delete as in local draft"
+		}
+		if conflict.DiskDeleted {
+			disk = "d  Keep deletion on disk"
+		}
+		return fmt.Sprintf("Edit conflict %d/%d", conflict.Number, conflict.Total), "Choose a version for this name:",
+			strings.Split(ansi.Hardwrap(conflict.Name, w, false), "\n"), []string{local, disk, "Esc  Cancel merge"}
 	case editor, rowForm, confirmRemove, confirmDiscard:
 		title, subtitle = "Environment", "Saved · "+path
 		if m.session.SyncPending() {

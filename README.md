@@ -131,6 +131,8 @@ Click a name or value to edit it. Click `Done` to apply the row in memory. Only 
 
 If the editor shows `Directory sync failed`, keep it open and choose `Save` again. The file is visible, but a crash could still undo the save. If you made no further edits, Fort retries the sync without rewriting the file.
 
+If another editor saves first, Fort combines independent edits in memory. If both editors changed the same variable differently, Fort shows the name but hides both values. Press `l` to keep your local change or `d` to keep the change on disk. Either change can be a deletion. Press `Esc` during the review to cancel all choices and return to your original draft. After the review, inspect the combined draft and choose `Save` again if you have unsaved changes. Fort does not export a plaintext copy.
+
 If the terminal does not send mouse clicks, use the keyboard. To select a button, press `←` or `→`, then `Enter`. Delete and discard confirmations start on `Cancel`.
 
 | Action | Key |

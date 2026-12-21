@@ -89,6 +89,7 @@ const (
 	searchForm
 	confirmRemove
 	confirmDiscard
+	resolveConflict
 	busy
 	confirmLaunch
 	launchBusy
@@ -296,6 +297,9 @@ func (m *model) key(key tea.KeyPressMsg) tea.Cmd {
 		return nil
 	}
 	if k == "ctrl+c" {
+		if m.screen == resolveConflict {
+			return m.conflictKey(k)
+		}
 		if m.session != nil {
 			return m.closeEditor(true)
 		}
@@ -319,6 +323,8 @@ func (m *model) key(key tea.KeyPressMsg) tea.Cmd {
 		return m.editorKey(k)
 	case confirmDiscard, confirmRemove:
 		return m.confirmKey(k)
+	case resolveConflict:
+		return m.conflictKey(k)
 	case keyDetails, publicKey:
 		return m.keyDetailsKey(k)
 	case setupResult:

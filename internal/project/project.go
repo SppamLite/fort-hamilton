@@ -10,6 +10,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+
+	"fort-hamilton.sppamlitte.us/internal/secrets"
 )
 
 // FileStatus describes the path on disk, not the file's contents.
@@ -21,7 +23,7 @@ const (
 	FileUnusable
 )
 
-const EncryptedSuffix = ".fort.json"
+const EncryptedSuffix = secrets.EncryptedSuffix
 
 var ErrMultipleEncrypted = errors.New("keep exactly one .fort.json or <name>.fort.json in the current directory")
 

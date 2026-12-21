@@ -64,12 +64,14 @@ func Initialize(store Store, path, keyPath, name string, initial secrets.Documen
 	if err != nil && !errors.As(err, &installed) {
 		return nil, fmt.Errorf("private key saved to %q; keep it and check the encrypted document before retrying with a new destination: %w", resolved, err)
 	}
-	return &Editor{store: store, key: key, revision: rev, rows: slices.Clone(initial), saved: slices.Clone(initial), syncPending: installed != nil}, nil
+	return &Editor{store: store, path: path, key: key, revision: rev, rows: slices.Clone(initial), saved: slices.Clone(initial), syncPending: installed != nil}, nil
 }
 
 // Editor holds one authenticated session. The caller serializes its use.
 type Editor struct {
 	store       Store
+	path        string
+	merge       *merge
 	key         *identity.PrivateKey
 	revision    secrets.Revision
 	rows, saved secrets.Document
@@ -83,7 +85,7 @@ func OpenEditor(store Store, path string, id *identity.PrivateKey) (*Editor, err
 		return nil, err
 	}
 	return &Editor{
-		store: store, key: id, revision: revision,
+		store: store, path: path, key: id, revision: revision,
 		rows: doc, saved: slices.Clone(doc),
 	}, nil
 }
@@ -128,9 +130,19 @@ func (e *Editor) Entry(index int) (secrets.Entry, error) {
 	return e.rows[index], nil
 }
 
-func (e *Editor) Add(row secrets.Entry) error {
+func (e *Editor) checkEditable() error {
 	if e.Locked() {
 		return ErrLocked
+	}
+	if e.merge != nil {
+		return errors.New("finish or cancel the merge first")
+	}
+	return nil
+}
+
+func (e *Editor) Add(row secrets.Entry) error {
+	if err := e.checkEditable(); err != nil {
+		return err
 	}
 	e.rows = append(e.rows, row)
 	if err := e.rows.Validate(); err != nil {
@@ -141,6 +153,9 @@ func (e *Editor) Add(row secrets.Entry) error {
 }
 
 func (e *Editor) Update(index int, row secrets.Entry) error {
+	if err := e.checkEditable(); err != nil {
+		return err
+	}
 	if err := e.checkIndex(index); err != nil {
 		return err
 	}
@@ -154,6 +169,9 @@ func (e *Editor) Update(index int, row secrets.Entry) error {
 }
 
 func (e *Editor) Remove(index int) error {
+	if err := e.checkEditable(); err != nil {
+		return err
+	}
 	if err := e.checkIndex(index); err != nil {
 		return err
 	}
@@ -162,8 +180,8 @@ func (e *Editor) Remove(index int) error {
 }
 
 func (e *Editor) Save() error {
-	if e.Locked() {
-		return ErrLocked
+	if err := e.checkEditable(); err != nil {
+		return err
 	}
 	if !e.NeedsSave() {
 		return nil

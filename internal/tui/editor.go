@@ -18,6 +18,7 @@ type openedMsg struct {
 }
 
 type savedMsg struct {
+	merge   bool
 	session *app.Editor
 	err     error
 }
@@ -263,15 +264,23 @@ func (m *model) save() tea.Cmd {
 			return nil
 		}
 		err := session.Save()
+		merge := errors.Is(err, secrets.ErrConflict)
+		if merge && ctx.Err() == nil {
+			err = session.BeginMerge()
+		}
 		if ctx.Err() != nil {
 			_ = session.Close(true)
 			return nil
 		}
-		return savedMsg{session: session, err: err}
+		return savedMsg{session: session, err: err, merge: merge}
 	}
 }
 
 func (m *model) finishSave(msg savedMsg) tea.Cmd {
+	m.session, m.screen = msg.session, editor
+	if msg.merge {
+		return m.showMerge(msg.err)
+	}
 	var durability *secrets.DurabilityError
 	if errors.As(msg.err, &durability) {
 		m.setNotice("The file is visible but may not survive a crash.", true)
@@ -280,7 +289,36 @@ func (m *model) finishSave(msg savedMsg) tea.Cmd {
 	} else {
 		m.setNotice("Encrypted document saved.", false)
 	}
-	m.session, m.screen = msg.session, editor
+	return nil
+}
+
+func (m *model) showMerge(err error) tea.Cmd {
+	m.screen, m.reveal, m.button = editor, false, noAction
+	if err != nil {
+		m.setNotice("Could not merge. Draft kept. "+err.Error(), true)
+	} else if _, ok := m.session.Conflict(); ok {
+		m.screen = resolveConflict
+		m.setNotice("", false)
+	} else {
+		m.query, m.selected = "", 0
+		if m.session.Dirty() {
+			m.setNotice("Merged in memory. Review changes and save again.", true)
+		} else {
+			m.setNotice("Your draft matches the latest file.", false)
+		}
+	}
+	return nil
+}
+
+func (m *model) conflictKey(key string) tea.Cmd {
+	switch key {
+	case "esc", "ctrl+c":
+		m.session.CancelMerge()
+		m.screen = editor
+		m.setNotice("Merge canceled. Original draft kept.", true)
+	case "l", "d":
+		return m.showMerge(m.session.ResolveConflict(key == "l"))
+	}
 	return nil
 }
 

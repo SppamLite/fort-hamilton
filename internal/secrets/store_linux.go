@@ -8,13 +8,17 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"golang.org/x/sys/unix"
 
 	"fort-hamilton.sppamlitte.us/internal/identity"
 )
 
-const tempPrefix = ".fort-tmp-"
+const (
+	EncryptedSuffix = ".fort.json"
+	tempPrefix      = ".fort-tmp-"
+)
 
 var (
 	ErrConflict   = errors.New("encrypted file changed; reopen it before saving")
@@ -85,7 +89,7 @@ func (r Revision) Check() error {
 	return err
 }
 
-// Create installs a new file without overwriting any existing directory entry.
+// Create installs the directory's first encrypted document without overwriting any entry.
 func (s FileStore) Create(path string, doc Document, name string, key *identity.PrivateKey) (Revision, error) {
 	t, err := openTarget(path)
 	if err != nil {
@@ -329,6 +333,17 @@ func (s FileStore) install(t target, data []byte, before *Revision) (Revision, e
 	}
 
 	if before == nil {
+		// Match discovery by name alone, including unusable entries. Read from
+		// the locked directory even if its original path now points elsewhere.
+		names, readErr := t.dir.Readdirnames(-1)
+		if readErr != nil {
+			return Revision{}, fmt.Errorf("inspect encrypted file directory: %w", readErr)
+		}
+		for _, name := range names {
+			if strings.HasSuffix(name, EncryptedSuffix) {
+				return Revision{}, fmt.Errorf("encrypted document already exists in the project directory: %w", os.ErrExist)
+			}
+		}
 		err = unix.Renameat2(t.fd(), temp, t.fd(), t.name, unix.RENAME_NOREPLACE)
 	} else {
 		// Check again after the write and flush. The advisory lock serializes
