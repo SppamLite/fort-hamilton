@@ -91,7 +91,7 @@ A Go helper creates fresh dummy key pairs and two encrypted environments. The te
 The test refuses to reuse a project with existing containers, secrets, or a pod. It tests [`fort up`](../../README.md#launch-with-fort-up) in a simulated terminal:
 
 - Fort rejects missing project files and a symlink in place of the encrypted document. A wrong key with the right name prompts a retry. Only the version probe can run before a successful unlock.
-- Fort masks both a multiline key paste with comments and an `@path`. After the paste, the test looks for private key text and dummy plaintext in the project’s top-level files.
+- Fort masks a multiline key paste with comments. After the paste, the test looks for private key text and dummy plaintext in the project’s top-level files.
 - Only the two selected values reach the container. Neither appears in Podman command arguments or in the Podman process environment.
 - A missing image stops the launch without changing the running container or its secrets.
 - A second launch rotates the token, replaces the container, and removes the old secrets. The container can restart without another unlock.

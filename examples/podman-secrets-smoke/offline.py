@@ -70,11 +70,13 @@ def main(root):
     name = "bath-beach-sandbox"
     session(dev, env, [], [(b"Create secrets", b"\r"), (b"Key name", paste(name.encode()) + b"\r"),
                            (b"Save private key to", b"\r"), (b"y Confirm", b"y"),
-                           (b"No secrets. Press n to add.", b"n"), (b"Add secret", b"API_TOKEN\t" + paste(VALUE)),
-                           (MASK, b"\r"), (b"Unsaved changes", b"\x13"), (b"Encrypted document saved", b"\x03")])
-    key = (root / f".config/fort/keys/{name}.private").read_bytes()
+                           (b"No rows.", b"n"), (b"[Done]", b"API_TOKEN\t" + paste(VALUE)),
+                           (MASK, b"\x1b[B\r"), (b"Unsaved changes", b"\x1b[Z\r"), (b"Encrypted document saved", b"\x03")])
+    key_file = root / f".config/fort/keys/{name}.private"
+    key = key_file.read_bytes()
     prompt = f"Enter the private key for {name}:".encode()
-    session(dev, env, [], [(b"Edit secrets", b"\r"), (prompt, paste(key)), (MASK, b"\r"),
+    session(dev, env, [], [(b"Edit secrets", b"\r"), (prompt, paste(b"@" + os.fsencode(key_file))),
+                           (MASK, b"\r"), (b"not a file path", paste(key)), (MASK, b"\r"),
                            (b"API_TOKEN", b"\x03")])
     # Only the encrypted document is transferred. Simulate a different HOME.
     env["HOME"] = str(server)

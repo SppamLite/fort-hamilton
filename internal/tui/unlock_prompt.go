@@ -49,22 +49,14 @@ func (p *privateInput) preview(width int) string {
 	return value
 }
 
-func (p *privateInput) read(dir string) (*identity.PrivateKey, error) {
+func (p *privateInput) parse() (*identity.PrivateKey, error) {
 	defer p.reset()
 	if p.overflow {
 		return nil, errors.New("private key input is too long")
 	}
 	input := string(p.data)
-	if path, ok := strings.CutPrefix(input, "@"); ok {
-		path = strings.TrimRight(path, "\r\n")
-		if strings.ContainsAny(path, "\r\n") || strings.Contains(path, "AGE-SECRET-KEY-") {
-			return nil, errors.New("use @ followed by a private key file path")
-		}
-		resolved, err := identity.ResolvePath(dir, path)
-		if err != nil {
-			return nil, err
-		}
-		return identity.ReadPrivate(resolved)
+	if strings.HasPrefix(input, "@") {
+		return nil, errors.New("paste the private key, not a file path")
 	}
 	return identity.Parse(input)
 }
@@ -98,10 +90,7 @@ func (m *model) unlockKey(key tea.KeyPressMsg) tea.Cmd {
 			m.backToKeyDetails()
 		}
 		m.setNotice("", false)
-	case "ctrl+o":
-		if len(p.data) == 0 && !p.overflow {
-			p.append("@", false)
-		}
+
 	case "ctrl+u":
 		p.reset()
 		m.setNotice("", false)
@@ -148,7 +137,7 @@ func (m *model) submitUnlock() tea.Cmd {
 	if m.tooSmall() || (len(p.data) == 0 && !p.overflow) {
 		return nil
 	}
-	id, err := p.read(m.config.Project.Dir)
+	id, err := p.parse()
 	if err != nil {
 		m.retryUnlock(err)
 		return nil
@@ -186,7 +175,7 @@ func (m *model) unlockBody() (string, string, []string, []string) {
 	if m.keyChange == renameKey {
 		rows = append(rows, wrap("New key name: "+m.setup.name, w)...)
 	}
-	keys := []string{"Paste key or type @path", "Esc Cancel"}
+	keys := []string{"Paste the private key", "Esc Cancel"}
 	switch {
 	case m.private.overflow:
 		rows = append(rows, warn.Render("Input too long. Esc to cancel."))

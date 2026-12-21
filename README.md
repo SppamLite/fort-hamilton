@@ -113,7 +113,7 @@ Run `fort` to open the terminal user interface (TUI). Use `↑` and `↓` to mov
 
 Never put a private key in a shell command. At the masked prompt, paste one complete private key. You can paste the entire single-key file with its comments and line breaks. Fort does not save pasted keys.
 
-If the key is on this machine, you can enter `@` followed by its path, such as `@~/.config/fort/keys/bath-beach-sandbox.private`. Fort never looks up a file by the displayed key name. See the [file requirements](#key-backup-and-recovery).
+Keep the private key file on a trusted workstation. Do not copy it to the server. Fort accepts key text only, not a file path. When you unlock on a server, the server still receives the key in memory.
 
 Follow the shortcut on the prompt:
 
@@ -158,7 +158,7 @@ A compromised host, clipboard or terminal can expose keys and values. Go cannot 
 Fort writes the private key in plain text with permissions `0600`. It creates missing directories with permissions `0700`. Never commit the key or send it with a deployment. If you lose every copy, the public key cannot recover your secrets.
 
 - For each private key, keep an encrypted offline backup. Test it by unlocking a trusted copy of the document on a trusted machine.
-- To restore with `@path`, use a regular file outside the project, at most 64 KiB, with permissions `0600` or `0400`. Do not use symbolic links anywhere in the path.
+- To restore a key, open the backup on a trusted workstation. Paste the key at the [masked prompt](#unlock-prompts). Fort accepts up to 64 KiB, including comments.
 - If setup or replacement stops midway, keep all keys. Open `Key details` and try to unlock the document before you discard anything. If setup saved only the key, run `Create secrets` with a fresh destination. Fort generates a different pair.
 - Keep old keys for old backups. If a key leaks, replace the key pair on a trusted machine. Revoke and replace exposed credentials at their source, including any in backups. Update the values and redeploy. Rotating the master key alone does not block someone who knows the private key.
 

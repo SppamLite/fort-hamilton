@@ -8,19 +8,19 @@ Use an interactive Linux terminal. Put [a build of `fort` that supports dotenv i
 
 ## Open the bundled document
 
-In [`demo-staging.fort.json`](demo-staging.fort.json), you can see the variable names, but Fort [encrypts the values](../../docs/encryption.md#exact-json-profile). For `@path`, Fort requires a regular key file outside the project with permissions `0600` or `0400`. These commands put the key one directory above a temporary project and leave the checkout unchanged:
+In [`demo-staging.fort.json`](demo-staging.fort.json), you can see the variable names, but Fort [encrypts the values](../../docs/encryption.md#exact-json-profile). Open [`demo-staging.private`](demo-staging.private) on your workstation. Copy only the encrypted document into a temporary project so that edits leave the checkout unchanged:
 
 ```sh
 demo_dir=$(mktemp -d) &&
   mkdir "$demo_dir/project" &&
   cp examples/secrets-demo/demo-staging.fort.json "$demo_dir/project/" &&
-  install -m 600 examples/secrets-demo/demo-staging.private "$demo_dir/demo-staging.private" &&
+
   cd "$demo_dir/project" &&
   fort
 ```
 
 1. Choose `Edit secrets`.
-2. At the [masked prompt](../../README.md#unlock-prompts), type `@../demo-staging.private`. Press `Ctrl+]` to unlock.
+2. At the [masked prompt](../../README.md#unlock-prompts), paste the contents of `demo-staging.private`. Press the unlock shortcut shown on screen.
 3. Use `↑` or `↓` to select a row. Values start hidden. Choose `Reveal` to show the value or press `Enter` to edit the row.
 4. Press `Esc` to go back and `q` to quit.
 

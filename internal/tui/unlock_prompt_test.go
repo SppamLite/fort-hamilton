@@ -70,7 +70,8 @@ func TestUnlockPastePreview(t *testing.T) {
 	m, key := existing(t)
 	m.Update(tea.WindowSizeMsg{Width: 32, Height: 15})
 	press(m, tea.KeyEnter, 0)
-	if view := rendered(t, m); !strings.Contains(view, "Paste key or type @path") || strings.Contains(view, "Ctrl+]") {
+	press(m, 'o', tea.ModCtrl)
+	if view := rendered(t, m); !strings.Contains(view, "Paste the private key") || strings.Contains(view, "@path") || strings.Contains(view, "Ctrl+]") || len(m.private.data) != 0 {
 		t.Fatal("the empty prompt should lead with paste instructions")
 	}
 	const input = "marker\x1b[2J\nnext"

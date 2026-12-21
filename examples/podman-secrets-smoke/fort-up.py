@@ -101,8 +101,7 @@ def confirm_up(binary, project, env, unlock=None, expected_error=None, wrong_key
         assert b"y Confirm" not in captured, "fort up should go straight to unlock"
         if unlock is not None:
             assert submitted, "missing named unlock prompt or masked input"
-            if unlock.startswith(b"@"):
-                assert unlock not in captured, "private key path was echoed"
+
         if wrong_key:
             assert canceled and code == 1 and b"fort up: canceled" in captured, "expected wrong-key retry and cancellation"
         elif expected_error:
@@ -255,7 +254,7 @@ def main():
         path = pathlib.Path(directory).resolve()
         fixtures = create_fixtures(path, args.debian13)
         key = fixtures / "launch.private"
-        key_path = b"@" + os.fsencode(key)
+
         project = path / "project"
         project.mkdir()
         compose = project / "compose.yaml"
@@ -351,7 +350,7 @@ os.execv({real!r}, [{real!r}, *args])
             old_ids = ids()
             assert len(old_ids) == 2, "Fort should stage exactly the two selected keys"
             compose.write_text(definition.replace(IMAGE, f"localhost/{scope}-missing:1"))
-            up(key_path, expected_error=b"not available in the local Podman store")
+            up(key.read_bytes(), expected_error=b"not available in the local Podman store")
             assert ids() == old_ids and check_values(VALUES[1]) == original_container, "failed preflight changed the stack"
             if args.debian13:
                 reserved = scope + '-reserved'
@@ -359,7 +358,7 @@ os.execv({real!r}, [{real!r}, *args])
                 assert re.fullmatch(r'[0-9a-f]{64}', foreign)
                 try:
                     compose.write_text(definition.replace('  check:\n', f'  check:\n    container_name: {reserved}\n'))
-                    up(key_path, expected_error=b'not uniquely owned')
+                    up(key.read_bytes(), expected_error=b'not uniquely owned')
                     assert runtime('ps', '-aq', '--no-trunc', '--filter', f'name=^{reserved}$') == foreign
                     assert runtime('inspect', '--format', '{{.State.Running}}', foreign) == 'false'
                     assert ids() == old_ids and check_values(VALUES[1]) == original_container
@@ -369,14 +368,14 @@ os.execv({real!r}, [{real!r}, *args])
             (fixtures / "rotated.json").replace(encrypted)
             if args.debian13:
                 (path / 'fail-observer').touch()
-                up(key_path, expected_error=b'staged secrets were retained')
+                up(key.read_bytes(), expected_error=b'staged secrets were retained')
                 assert (path / 'injected').exists(), 'Observer failure was not exercised.'
                 (partial,) = containers('check')
                 assert partial != original_container and not containers('observer'), 'Expected only the updated app.'
                 retained = ids()
                 assert old_ids < retained and len(retained) == 4, 'Failed launch did not retain both generations.'
                 old_ids = retained
-            up(key_path)
+            up(key.read_bytes())
             rotated_container = check_values(VALUES[2])
             assert rotated_container != original_container, "rotation did not recreate the container"
             new_ids = ids()

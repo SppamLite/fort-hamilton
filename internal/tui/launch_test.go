@@ -103,7 +103,7 @@ func launchModel(t *testing.T, command Command) (*model, *identity.PrivateKey, *
 
 func TestLaunchUnlocksOnceWithoutAnEditor(t *testing.T) {
 	for _, command := range []Command{Home, Up} {
-		for _, mode := range []string{"paste", "file"} {
+		for _, mode := range []string{"paste", "retryAfterPath"} {
 			m, key, c := launchModel(t, command)
 			view := rendered(t, m)
 			labels := []string{"Environment", "Compose file"}
@@ -128,15 +128,17 @@ func TestLaunchUnlocksOnceWithoutAnEditor(t *testing.T) {
 			if m.screen != unlock || !m.warning || len(m.private.data) != 0 || !strings.Contains(m.notice, "sandbox") || c.calls != 0 {
 				t.Fatal("wrong key did not return to an empty unlock form before deployment")
 			}
-			if mode == "file" {
+			if mode == "retryAfterPath" {
 				path := filepath.Join(t.TempDir(), "changed-name.private")
 				if err := key.WritePrivate(path, "different-comment"); err != nil {
 					t.Fatal(err)
 				}
 				m.Update(tea.PasteMsg{Content: "@" + path})
-			} else {
-				m.Update(tea.PasteMsg{Content: "# dummy\r\n" + key.ExportPrivate() + "\r\n"})
+				if cmd := press(m, tea.KeyEnter, 0); cmd != nil || m.screen != unlock || !m.warning || len(m.private.data) != 0 || c.calls != 0 || !strings.Contains(m.notice, "not a file path") || strings.Contains(rendered(t, m), "changed-name.private") {
+					t.Fatal("a valid key path must be rejected without echoing it or launching")
+				}
 			}
+			m.Update(tea.PasteMsg{Content: "# dummy\r\n" + key.ExportPrivate() + "\r\n"})
 			cmd := press(m, tea.KeyEnter, 0)
 			if m.screen != launchBusy || len(m.private.data) != 0 || m.session != nil {
 				t.Fatal("launch should clear the form and never create an editor session")
