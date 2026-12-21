@@ -15,7 +15,7 @@ import time
 
 
 ROOT = Path(__file__).resolve().parent.parent.parent
-VALUE = " dummy '雪' = $HOME \"two\"\nlast line ".encode()
+VALUE = b" dummy 'one' = $HOME \"two\" \\next "
 MASK = "••••".encode()
 
 

@@ -42,7 +42,7 @@ func testKey(t *testing.T) *identity.PrivateKey {
 }
 
 func testEnvironment() secrets.Document {
-	return secrets.Document{{Key: "DEMO", Value: "dummy\npassword '$=\"☃"}, {Key: "EMPTY", Value: ""}}
+	return secrets.Document{{Key: "DEMO", Value: "dummy\\npassword '$=\"!"}, {Key: "EMPTY", Value: ""}}
 }
 
 func existing(t *testing.T) (*model, *identity.PrivateKey) {
@@ -169,7 +169,7 @@ func TestEditorPasteSaveAndReturnHome(t *testing.T) {
 	press(m, 'n', 0)
 	m.Update(tea.PasteMsg{Content: "MORE"})
 	press(m, tea.KeyTab, 0)
-	value := " dummy\r\n\ttext \" and \\ $ = ☃ "
+	value := " dummy text \" and \\ $ = ! "
 	m.Update(tea.PasteMsg{Content: value})
 	if strings.Contains(rendered(t, m), "dummy") {
 		t.Fatal("the value was rendered while masked")
@@ -362,7 +362,7 @@ func TestEditorResizesContent(t *testing.T) {
 	m, key := existing(t)
 	complete(t, m, m.open(key))
 	const name = "LONG_VALUE"
-	value := strings.Repeat("界", 31) + "_end"
+	value := strings.Repeat("XY", 31) + "_end"
 	if err := m.session.Add(secrets.Entry{Key: name, Value: value}); err != nil {
 		t.Fatal(err)
 	}
@@ -379,7 +379,7 @@ func TestEditorResizesContent(t *testing.T) {
 	}{{80, false}, {132, true}, {40, false}, {132, true}} {
 		m.Update(tea.WindowSizeMsg{Width: size.width, Height: 24})
 		view := rendered(t, m)
-		if !strings.Contains(view, "› "+name) || !strings.Contains(view, "界") || strings.Contains(view, value) != size.fits {
+		if !strings.Contains(view, "› "+name) || !strings.Contains(view, "XYXY") || strings.Contains(view, value) != size.fits {
 			t.Fatalf("unexpected selected row at terminal width %d", size.width)
 		}
 	}
@@ -411,7 +411,7 @@ func TestUnlockRevealAndDiscard(t *testing.T) {
 	press(m, tea.KeyRight, 0)
 	press(m, tea.KeyEnter, 0)
 	if !strings.Contains(rendered(t, m), `dummy\npassword`) {
-		t.Fatal("explicit reveal should show an escaped value")
+		t.Fatal("explicit reveal should show the literal value")
 	}
 	press(m, tea.KeyTab, tea.ModShift)
 	press(m, tea.KeyLeft, 0)

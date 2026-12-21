@@ -41,7 +41,7 @@ Use `environment` only for nonsecret settings. If a service uses a Fort `type: e
 
 ### Empty values and size limits
 
-Fort authenticates the whole document but sends only the values that services select. Each selected variable must exist and contain 1–511,999 UTF-8 bytes. If a value is missing, empty or too large, Fort stops before it creates any Podman secrets or changes containers.
+Fort authenticates the whole document but sends only the values that services select. Each selected variable must exist and contain 1–511,999 printable ASCII bytes. If a value is missing, empty or too large, Fort stops before it creates any Podman secrets or changes containers.
 
 Linux imposes two more limits on `type: env`:
 
@@ -87,7 +87,7 @@ A directory lock prevents two `fort up` commands from launching the same project
 
 Each launch creates a new set of Podman secrets, called a generation. Fort labels each secret with `io.fort-hamilton.scope` for the project and `io.fort-hamilton.generation` for the launch. It does not overwrite existing secrets.
 
-Fort sends the exact bytes of each value to `podman secret create` on standard input. It preserves whitespace, line breaks, Unicode, dollar signs, quotes and equals signs. It does not append a newline. Fort removes managed secret references from the Compose file that it sends to the provider. A temporary wrapper reads the service label and adds the matching Podman `--secret` options to `run` or `create`. These options contain generated names and targets, not values. Fort tests that the wrapper can run in `/tmp` before it stages secrets.
+Fort sends the exact bytes of each value to `podman secret create` on standard input. It preserves spaces, dollar signs, quotes and equals signs. It does not append a newline. Fort removes managed secret references from the Compose file that it sends to the provider. A temporary wrapper reads the service label and adds the matching Podman `--secret` options to `run` or `create`. These options contain generated names and targets, not values. Fort tests that the wrapper can run in `/tmp` before it stages secrets.
 
 Fort adds the new generation label to every service, including services that use no secrets. This can cause `podman-compose` to recreate all containers. This can interrupt service. Existing containers can restart without Fort or your private key. The default Podman secret store restricts access but does not encrypt secrets. Processes that can read the container’s files or environment can read the secrets there. Applications can also expose them in logs.
 

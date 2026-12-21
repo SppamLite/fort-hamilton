@@ -259,7 +259,7 @@ func (m *model) table(p *editorPanel) {
 		value := "••••••"
 		if i == sel && m.reveal {
 			row, _ := m.session.Entry(ids[i])
-			value = escaped(row.Value)
+			value = row.Value
 			if value == "" {
 				value = "(empty)"
 			}

@@ -285,7 +285,7 @@ func (m *model) detailBody() (title, subtitle string, rows, keys []string) {
 			}
 			keys = []string{"Tab Value · ↓ Actions", "Esc Cancel"}
 			if m.valueFocus {
-				keys = []string{"Tab / Enter insert tab / CR", "⇧Tab Name · ↓ Done · Esc Cancel"}
+				keys = []string{"Printable ASCII only", "⇧Tab Name · ↓ Done · Esc Cancel"}
 			}
 		case confirmRemove:
 			title = "Environment / Delete"

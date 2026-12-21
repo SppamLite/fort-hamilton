@@ -3,7 +3,6 @@ package tui
 import (
 	"errors"
 	"strconv"
-	"strings"
 
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
@@ -52,6 +51,7 @@ func newInput(placeholder string, masked bool) textinput.Model {
 func (m *model) resetForm() {
 	m.input, m.value = textinput.Model{}, textinput.Model{}
 	m.valueFocus, m.reveal, m.button = false, false, noAction
+	m.valueRejected = false
 }
 
 func (m *model) updateInput(msg tea.Msg) tea.Cmd {
@@ -64,11 +64,11 @@ func (m *model) updateInput(msg tea.Msg) tea.Cmd {
 	case searchForm:
 	case rowForm:
 		if m.valueFocus {
-			if paste, ok := msg.(tea.PasteMsg); ok {
-				// The field uses reversible single-line escapes. Convert a paste
-				// before the widget can normalize whitespace or strip newlines.
-				insertEscaped(&m.value, paste.Content)
+			if m.valueRejected {
 				return nil
+			}
+			if paste, ok := msg.(tea.PasteMsg); ok && !secrets.ValidValue(paste.Content) {
+				return m.rejectValue()
 			}
 			var cmd tea.Cmd
 			m.value, cmd = m.value.Update(msg)
@@ -83,17 +83,12 @@ func (m *model) updateInput(msg tea.Msg) tea.Cmd {
 	return cmd
 }
 
-func insertEscaped(input *textinput.Model, text string) {
-	current := []rune(input.Value())
-	pos := input.Position()
-	insert := fieldText(text)
-	input.SetValue(string(current[:pos]) + insert + string(current[pos:]))
-	input.SetCursor(pos + len([]rune(insert)))
-}
-
-// The widget strips U+FFFD, so represent it like other escaped data.
-func fieldText(s string) string {
-	return strings.ReplaceAll(escaped(s), "\ufffd", `\ufffd`)
+// Raw pastes arrive one key at a time. Never allow Done to commit a
+// partial value after rejecting a key, even if more text follows.
+func (m *model) rejectValue() tea.Cmd {
+	m.valueRejected = true
+	m.setNotice("Printable ASCII only. Cancel this edit and try again.", true)
+	return nil
 }
 
 func (m *model) focusField(value bool) tea.Cmd {
@@ -111,7 +106,9 @@ func (m *model) inputKey(msg tea.KeyPressMsg) tea.Cmd {
 		// Without paste markers CR, LF and Tab arrive as key presses. None
 		// of them can leave the value or activate an editor command.
 		if m.valueFocus && msg.Text != "" {
-			msg.Text = fieldText(msg.Text)
+			if !secrets.ValidValue(msg.Text) {
+				return m.rejectValue()
+			}
 			return m.updateInput(msg)
 		}
 		switch msg.String() {
@@ -126,8 +123,11 @@ func (m *model) inputKey(msg tea.KeyPressMsg) tea.Cmd {
 			if !m.valueFocus {
 				return m.focusField(true)
 			}
-			insertEscaped(&m.value, map[string]string{"tab": "\t", "enter": "\r", "ctrl+j": "\n"}[msg.String()])
-			return nil
+			return m.rejectValue()
+		case "ctrl+space", "ctrl+@":
+			if m.valueFocus {
+				return m.rejectValue()
+			}
 		}
 	}
 	switch msg.String() {
@@ -216,18 +216,17 @@ func (m *model) editRow(index int) tea.Cmd {
 	m.rowIndex = index
 	m.input.SetValue(entry.Key)
 	m.value = newInput("Empty value", true)
-	m.value.SetValue(fieldText(entry.Value))
+	m.value.SetValue(entry.Value)
 	m.sizeInputs()
 	return cmd
 }
 
 func (m *model) applyRow() {
-	val, err := strconv.Unquote(`"` + m.value.Value() + `"`)
-	if err != nil {
-		m.setNotice("Incomplete escape. Choose Reveal to inspect the value.", true)
+	if m.valueRejected {
 		return
 	}
-	entry := secrets.Entry{Key: m.input.Value(), Value: val}
+	entry := secrets.Entry{Key: m.input.Value(), Value: m.value.Value()}
+	var err error
 	if m.rowIndex < 0 {
 		err = m.session.Add(entry)
 	} else {

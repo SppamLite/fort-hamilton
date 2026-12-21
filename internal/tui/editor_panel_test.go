@@ -21,13 +21,21 @@ func (r slowInput) Read(p []byte) (int, error) {
 
 func TestValueTerminalPaste(t *testing.T) {
 	t.Setenv("TEA_TRACE", "")
+	var printable strings.Builder
+	for c := byte(0x20); c <= 0x7e; c++ {
+		printable.WriteByte(c)
+	}
 	for _, tc := range []struct{ name, data string }{
 		{"CR", "first\rsecond"},
 		{"LF", "first\nrdsnq"},
 		{"CRLF", "first\r\nsecond"},
 		{"tab", "first\trsdnq\t\r"},
 		{"unicode", "a☃界b"},
-		{"literal", "\\n\"\t\\end"},
+		{"replacement", "a\ufffdb"},
+		{"invalid", "a\xffb"},
+		{"comma", "a，b"},
+		{"NUL", "a\x00b"},
+		{"printable", printable.String() + " \\n\"\\end "},
 	} {
 		for _, mode := range []string{"raw", "bracketed"} {
 			t.Run(mode+"/"+tc.name, func(t *testing.T) {
@@ -42,7 +50,7 @@ func TestValueTerminalPaste(t *testing.T) {
 				}
 				// Stop at a sentinel after the terminal decoder processes the paste.
 				var input io.Reader = strings.NewReader(stream + "\x1d")
-				if tc.name == "CR" {
+				if tc.name == "CR" || tc.name == "replacement" {
 					input = slowInput{strings.NewReader(stream + "\x1d")}
 				}
 				finished, unsafe := false, false
@@ -59,7 +67,7 @@ func TestValueTerminalPaste(t *testing.T) {
 				})
 				ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 				defer cancel()
-				p := tea.NewProgram(m, tea.WithContext(ctx), tea.WithWindowSize(80, 24), tea.WithInput(input), tea.WithOutput(io.Discard), watch)
+				p := tea.NewProgram(m, tea.WithContext(ctx), tea.WithWindowSize(80, 24), tea.WithInput(terminalInput(input)), tea.WithOutput(io.Discard), watch)
 				if _, err := p.Run(); err != nil {
 					t.Fatal(err)
 				}
@@ -69,6 +77,15 @@ func TestValueTerminalPaste(t *testing.T) {
 				}
 				press(m, tea.KeyDown, 0)
 				press(m, tea.KeyEnter, 0)
+				if tc.name != "printable" {
+					if m.screen != rowForm || !m.warning || !strings.Contains(m.notice, "ASCII") || m.session.Dirty() {
+						t.Fatal("unsupported input was not explicitly refused")
+					}
+					if mode == "bracketed" && m.value.Value() != "" {
+						t.Fatal("partially inserted rejected paste")
+					}
+					return
+				}
 				press(m, tea.KeyTab, tea.ModShift)
 				complete(t, m, press(m, tea.KeyEnter, 0))
 				want := testEnvironment()
@@ -113,7 +130,7 @@ func TestEditorMouse(t *testing.T) {
 	clickText(t, m, "[+ Add]")
 	m.Update(tea.PasteMsg{Content: "NEW"})
 	clickText(t, m, "Empty")
-	m.Update(tea.PasteMsg{Content: "a\ufffdb"})
+	m.Update(tea.PasteMsg{Content: "a!b"})
 	clickText(t, m, "[Reveal]")
 	if !m.reveal {
 		t.Fatal("failed to reveal draft")
@@ -128,7 +145,7 @@ func TestEditorMouse(t *testing.T) {
 	clickText(t, m, "[Done]")
 	complete(t, m, clickText(t, m, "[Save]"))
 	doc, _, err := m.store.Open(m.config.Project.Encrypted.Path, key)
-	if err != nil || len(doc) != 3 || doc[2].Key != "RENAMED" || doc[2].Value != "a\ufffdb" {
+	if err != nil || len(doc) != 3 || doc[2].Key != "RENAMED" || doc[2].Value != "a!b" {
 		t.Fatal("name-only edit changed value bytes")
 	}
 	clickText(t, m, "[Delete]")

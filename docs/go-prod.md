@@ -23,7 +23,7 @@ Use a disposable non-root account and dummy credentials only. Do not run failure
 
 ## Hardening and release work
 
-- [ ] Preserve `U+FFFD` or refuse unsupported terminal input explicitly. Import, name-only edits and reopen preserve it, but the current Ultraviolet decoder drops it before Fort receives raw or bracketed input. Retest both modes in `TestValueTerminalPaste` after a decoder fix. Do not migrate affected values until they round-trip correctly.
+- [x] Restrict secret values to printable ASCII (`0x20` through `0x7E`) in the editor, dotenv imports and encrypted documents. `TestValueTerminalPaste` covers raw and bracketed input, including rejection of `U+FFFD`.
 - [ ] Enforce one encrypted document per directory under the creation lock. Test concurrent setup with different filenames. Let users reconcile conflicting edits without exporting plaintext.
 - [ ] Show complete names, paths, images and secret destinations before approval, without values. Test similar 255-byte names and deep paths at `32×15` and `80×24`, including delete confirmation and direct `fort up`.
 - [ ] Extend [package tests](../internal/dev/packages/check.go) to cover Debian metadata, the `fort-validator` conflict, executable ownership and permissions, and exactly one checksum per artifact.

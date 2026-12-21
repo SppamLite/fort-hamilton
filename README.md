@@ -101,10 +101,10 @@ When you confirm, Fort reads the source again. If the file changed, was replaced
 
 Fort leaves the original file in plain text. Keep it out of Git. Fort warns if Git tracks the file, does not ignore it or cannot report its status. An ignore rule does not remove a tracked file or its history. Back up the private key before you remove the original file.
 
-Fort accepts UTF-8 input up to 8 MiB. If it finds a duplicate name or unsupported syntax, it reports the line number. Use these rules:
+Fort accepts UTF-8 files up to 8 MiB. Secret values must contain only printable ASCII characters (space through `~`). If Fort finds a duplicate name or unsupported syntax, it reports the line number. Use these rules:
 
 - Write `KEY=value` or `export KEY=value`. Comments and empty values are valid.
-- Quote values that contain spaces or span lines. Double quotes support escapes such as `\n`, `\t`, `\\` and `\"`.
+- Quote values that contain spaces. Write each value on one line. In double quotes, use `\\` for a backslash and `\"` for a double quote. Fort rejects escapes such as `\n` and `\t`.
 - Use single quotes for literal text such as `$NAME` or `${NAME}`. Fort does not expand references, read values from the process environment or run shell commands.
 
 ## The TUI
@@ -145,9 +145,9 @@ If the terminal does not send mouse clicks, use the keyboard. To select a button
 | Save changes to disk | `Shift+Tab`, then `Enter` in the table |
 | Leave the buttons, cancel an edit or go back | `Esc` |
 
-In the value field, `Tab` inserts a tab and `Enter` inserts a carriage return. Fort treats backslashes literally. For example, typing `\n` inserts two characters, not a newline. For multiline values, use a terminal that preserves line endings during paste or import a reviewed file.
+Fort accepts only printable ASCII characters in secret values (space through `~`, bytes `0x20` to `0x7E`). Values can be empty. Fort preserves leading and trailing spaces. This rule applies to the editor, dotenv imports and encrypted documents. Fort cannot open a document that contains an unsupported value.
 
-Do not type or paste values that contain the Unicode replacement character (`U+FFFD`). The terminal decoder drops it even with bracketed paste. Import a reviewed file instead.
+In the value field, Fort treats backslashes literally. For example, `\n` means two characters. If you enter a tab, a line break or a non-ASCII character such as `，`, cancel the edit and enter the value again.
 
 ## Security
 

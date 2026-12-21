@@ -16,9 +16,9 @@ func TestParseDotenvAssignments(t *testing.T) {
 		"_TOKEN9=A=b==\n" +
 		"EMPTY=\nEMPTY_COMMENT= \t# comment\nEMPTY_SINGLE=''\nEMPTY_DOUBLE=\"\"\n" +
 		"HASH=#value\nexport = named-export\nexported=not-a-prefix\n" +
-		"SINGLE=' first\r\n# second\\n $USER ${HOME} $(cmd) `cmd`\n\n   last ' # comment\n" +
-		"DOUBLE=\"α\r\n \tsecond\nlast\"\t# comment\r\n" +
-		"ESCAPES=" + `"\a\b\f\n\r\t\v\\\"\$USER\${HOME}\$(cmd)\` + "`" + ` $/% - dollar$"` + "\n" +
+		"SINGLE=' first # second\\n $USER ${HOME} $(cmd) `cmd`   last ' # comment\n" +
+		"DOUBLE=\"  ~  \"\t# α\r\n" +
+		"ESCAPES=" + `"\\\"\$USER\${HOME}\$(cmd)\` + "`" + ` $/% - dollar$"` + "\n" +
 		"LITERAL=raw~[a]*{b,c}$%$"
 	want := Document{
 		{Key: "LAST", Value: "https://user@host:8443/a?x=y#frag"},
@@ -30,9 +30,9 @@ func TestParseDotenvAssignments(t *testing.T) {
 		{Key: "HASH", Value: "#value"},
 		{Key: "export", Value: "named-export"},
 		{Key: "exported", Value: "not-a-prefix"},
-		{Key: "SINGLE", Value: " first\n# second\\n $USER ${HOME} $(cmd) `cmd`\n\n   last "},
-		{Key: "DOUBLE", Value: "α\n \tsecond\nlast"},
-		{Key: "ESCAPES", Value: "\a\b\f\n\r\t\v\\\"$USER${HOME}$(cmd)` $/% - dollar$"},
+		{Key: "SINGLE", Value: " first # second\\n $USER ${HOME} $(cmd) `cmd`   last "},
+		{Key: "DOUBLE", Value: "  ~  "},
+		{Key: "ESCAPES", Value: "\\\"$USER${HOME}$(cmd)` $/% - dollar$"},
 		{Key: "LITERAL", Value: "raw~[a]*{b,c}$%$"},
 	}
 	for _, wrap := range []func(io.Reader) io.Reader{iotest.OneByteReader, iotest.DataErrReader} {
@@ -84,10 +84,13 @@ func TestParseDotenvSyntaxErrors(t *testing.T) {
 		{"quoted continuation", "SECRET_KEY=\"secret\\\r\nnext\"", "continuations are not supported", 1},
 		{"unterminated escape", `SECRET_KEY="secret\`, "incomplete double-quoted escape", 1},
 		{"unterminated quote", "# comment\r\nSECRET_KEY='secret\ncontinues", "unterminated quoted value", 2},
-		{"junk after multiline", "SECRET_KEY=\"secret\r\ncloses\"junk", "unexpected text after quoted value", 2},
-		{"escape after multiline", "SECRET_KEY=\"secret\r\n\\q\"", "unsupported double-quoted escape", 2},
-		{"expansion after multiline", "SECRET_KEY=\"secret\r\n$NAME\"", "dollar expansion", 2},
-		{"invalid UTF-8", "SECRET_KEY='secret\n\xff'", "invalid UTF-8", 2},
+		{"single multiline", "SECRET_KEY='secret\nvalue'", "unterminated quoted value", 1},
+		{"double multiline", "SECRET_KEY=\"secret\r\nvalue\"", "unterminated quoted value", 1},
+		{"invalid UTF-8", "GOOD=value\nSECRET_KEY='secret\xff'", "invalid UTF-8", 2},
+		{"unicode", "GOOD=value\nSECRET_KEY=secret-valueα", "printable ASCII", 2},
+		{"quoted tab", "SECRET_KEY='secret\tvalue'", "printable ASCII", 1},
+		{"DEL", "SECRET_KEY=\"secret\x7f\"", "printable ASCII", 1},
+		{"control", "SECRET_KEY=secret\x1f", "printable ASCII", 1},
 		{"NUL in comment", "GOOD=value\n# secret\x00", "NUL byte", 2},
 		{"NUL in value", "SECRET_KEY=secret\x00", "NUL byte", 1},
 		{"bare CR", "SECRET_KEY='secret\rvalue'", "bare carriage return", 1},
@@ -98,6 +101,9 @@ func TestParseDotenvSyntaxErrors(t *testing.T) {
 			checkDotenvError(t, strings.NewReader(tc.input), tc.line, tc.reason)
 		})
 	}
+	for _, escape := range "abfnrtv" {
+		checkDotenvError(t, strings.NewReader(`SECRET_KEY="secret\`+string(escape)+`"`), 1, "unsupported double-quoted escape")
+	}
 	for _, expression := range []string{"$NAME", "$_", "${NAME}", "$(cmd)", "$((1+1))", "$[1+1]", "$2", "$*", "$@", "$#", "$?", "$-", "$$", "$!"} {
 		for _, quote := range []string{"", `"`} {
 			checkDotenvError(t, strings.NewReader("SECRET_KEY="+quote+expression+quote), 1, "dollar expansion")
@@ -106,7 +112,7 @@ func TestParseDotenvSyntaxErrors(t *testing.T) {
 }
 
 func TestParseDotenvDuplicateLine(t *testing.T) {
-	input := "# comment\r\nSECRET_KEY='first\r\nline two'\n\nexport SECRET_KEY=second"
+	input := "# comment\r\nSECRET_KEY='first'\r\n# line three\n\nexport SECRET_KEY=second"
 	message := checkDotenvError(t, strings.NewReader(input), 5, "duplicate key")
 	if want := "dotenv line 5: duplicate key (first assigned on line 2)"; message != want {
 		t.Fatalf("duplicate error = %q, want %q", message, want)
@@ -123,12 +129,12 @@ func TestParseDotenvLimits(t *testing.T) {
 	}
 	checkDotenvError(t, strings.NewReader(key+"X=value"), 1, "invalid key")
 	checkDotenvError(t, strings.NewReader("SECRET_KEY="+value+"x"), 1, "value exceeds 1 MiB")
-	checkDotenvError(t, strings.NewReader("SECRET_KEY=\""+value+`\n"`), 1, "value exceeds 1 MiB")
-	checkDotenvError(t, strings.NewReader("SECRET_KEY='"+value+"\nx'"), 1, "value exceeds 1 MiB")
+	checkDotenvError(t, strings.NewReader("SECRET_KEY=\""+value+`\$"`), 1, "value exceeds 1 MiB")
+	checkDotenvError(t, strings.NewReader("SECRET_KEY='"+value+"x'"), 1, "value exceeds 1 MiB")
 
 	// Escapes count toward the value limit after decoding, not before.
-	got, err = ParseDotenv(strings.NewReader(`SECRET_KEY="` + strings.Repeat(`\n`, maxValue) + `"`))
-	if err != nil || len(got) != 1 || got[0].Value != strings.Repeat("\n", maxValue) {
+	got, err = ParseDotenv(strings.NewReader(`SECRET_KEY="` + strings.Repeat(`\$`, maxValue) + `"`))
+	if err != nil || len(got) != 1 || got[0].Value != strings.Repeat("$", maxValue) {
 		t.Fatalf("rejected exact decoded value limit: %v", err)
 	}
 
@@ -160,7 +166,7 @@ func TestParseDotenvRawLimit(t *testing.T) {
 
 func TestParseDotenvReadErrorRedaction(t *testing.T) {
 	cause := errors.New("sensitive-reader-detail")
-	for _, input := range []string{"FIRST=value\nSECRET_KEY=secret-value", "FIRST='value\nsecret-value"} {
+	for _, input := range []string{"FIRST=value\nSECRET_KEY=secret-value", "FIRST=value\nSECRET_KEY='secret-value'"} {
 		reader := io.MultiReader(strings.NewReader(input), iotest.ErrReader(cause))
 		message := checkDotenvError(t, reader, 2, "could not read input")
 		if message != "dotenv line 2: could not read input" {

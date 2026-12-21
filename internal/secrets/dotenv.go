@@ -29,11 +29,10 @@ const (
 // Values are empty, a single unquoted token, or one single- or double-quoted
 // string. An inline comment must be separated by a space or tab; a # directly
 // after = or inside an unquoted token is literal. After a value, only spaces,
-// tabs, and an optional comment are allowed. Quoted values preserve whitespace,
-// with physical LF and CRLF both becoming LF. Single quotes are entirely
-// literal (no escapes); double quotes recognize backslash, double quote, dollar,
-// backtick, and the letter escapes a, b, f, n, r, t, and v after a backslash.
-// Unknown escapes and backslash-newline continuations are rejected.
+// tabs, and an optional comment are allowed. Values must fit on one line and
+// contain only printable ASCII. Quotes preserve spaces. Single quotes are
+// literal; double quotes allow escaping backslash, double quote, dollar, and
+// backtick with a backslash.
 //
 // In unquoted and double-quoted values, bare backticks and dollars followed by
 // an ASCII letter, digit, underscore, or one of {([*@#?-$! are rejected.
@@ -82,6 +81,9 @@ func ParseDotenv(r io.Reader) (Document, error) {
 		value, err := p.value(raw)
 		if err != nil {
 			return nil, err
+		}
+		if !ValidValue(value) {
+			return nil, dotenvError(line, "value must contain only printable ASCII")
 		}
 		total += len(key) + len(value)
 		if total > maxEnvironment {
@@ -176,59 +178,41 @@ func (p *dotenvReader) value(raw []byte) (string, error) {
 }
 
 func (p *dotenvReader) quoted(text []byte) (string, error) {
-	quote, openingLine := text[0], p.line
-	text = text[1:]
+	quote := text[0]
 	var value strings.Builder
-	for {
-		for i := 0; i < len(text); i++ {
-			c := text[i]
-			if c == quote {
-				if !dotenvValueEnd(text[i+1:]) {
-					return "", dotenvError(p.line, "unexpected text after quoted value")
-				}
-				return value.String(), nil
+	for i := 1; i < len(text); i++ {
+		c := text[i]
+		if c == quote {
+			if !dotenvValueEnd(text[i+1:]) {
+				return "", dotenvError(p.line, "unexpected text after quoted value")
 			}
-			if quote == '"' {
-				switch c {
-				case '`':
-					return "", dotenvError(p.line, "command substitution is not supported")
-				case '$':
-					if dotenvExpansion(text[i+1:]) {
-						return "", dotenvError(p.line, "dollar expansion is not supported")
-					}
-				case '\\':
-					i++
-					if i == len(text) {
-						return "", dotenvError(p.line, "incomplete double-quoted escape; continuations are not supported")
-					}
-					const escapes = "\\\"$`abfnrtv"
-					const decoded = "\\\"$`\a\b\f\n\r\t\v"
-					j := strings.IndexByte(escapes, text[i])
-					if j < 0 {
-						return "", dotenvError(p.line, "unsupported double-quoted escape")
-					}
-					c = decoded[j]
+			return value.String(), nil
+		}
+		if quote == '"' {
+			switch c {
+			case '`':
+				return "", dotenvError(p.line, "command substitution is not supported")
+			case '$':
+				if dotenvExpansion(text[i+1:]) {
+					return "", dotenvError(p.line, "dollar expansion is not supported")
+				}
+			case '\\':
+				i++
+				if i == len(text) {
+					return "", dotenvError(p.line, "incomplete double-quoted escape; continuations are not supported")
+				}
+				c = text[i]
+				if strings.IndexByte("\\\"$`", c) < 0 {
+					return "", dotenvError(p.line, "unsupported double-quoted escape")
 				}
 			}
-			_ = value.WriteByte(c)
-			if value.Len() > maxValue {
-				return "", dotenvError(p.line, dotenvValueSize)
-			}
 		}
-		line := p.line
-		next, err := p.readLine()
-		if errors.Is(err, io.EOF) {
-			return "", dotenvError(openingLine, "unterminated quoted value")
-		}
-		if err != nil {
-			return "", err
-		}
-		_ = value.WriteByte('\n')
+		_ = value.WriteByte(c)
 		if value.Len() > maxValue {
-			return "", dotenvError(line, dotenvValueSize)
+			return "", dotenvError(p.line, dotenvValueSize)
 		}
-		text = next
 	}
+	return "", dotenvError(p.line, "unterminated quoted value")
 }
 
 func dotenvValueEnd(text []byte) bool {

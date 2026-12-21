@@ -4,8 +4,6 @@ package secrets
 import (
 	"fmt"
 	"regexp"
-	"strings"
-	"unicode/utf8"
 )
 
 const (
@@ -17,6 +15,17 @@ const (
 var keyName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 
 func validVariable(key string) bool { return len(key) <= 255 && keyName.MatchString(key) }
+
+// ValidValue reports whether value is empty or contains only printable ASCII.
+// Document.Validate checks size limits separately.
+func ValidValue(value string) bool {
+	for i := 0; i < len(value); i++ {
+		if value[i] < 0x20 || value[i] > 0x7e {
+			return false
+		}
+	}
+	return true
+}
 
 type Entry struct {
 	Key   string
@@ -45,10 +54,8 @@ func (d Document) Validate() error {
 			return fmt.Errorf("row %d: value exceeds 1 MiB", row)
 		case total > maxEnvironment:
 			return fmt.Errorf("environment exceeds 8 MiB at row %d", row)
-		case strings.ContainsRune(entry.Value, '\x00'):
-			return fmt.Errorf("row %d: value contains a NUL byte", row)
-		case !utf8.ValidString(entry.Value):
-			return fmt.Errorf("row %d: value is not valid UTF-8", row)
+		case !ValidValue(entry.Value):
+			return fmt.Errorf("row %d: value must contain only printable ASCII", row)
 		}
 		if _, duplicate := seen[entry.Key]; duplicate {
 			return fmt.Errorf("row %d: duplicate key", row)

@@ -48,7 +48,7 @@ Require each fixed field exactly once, with the spelling and type shown. Only th
 
 Writers use the field order above, two-space indentation and a final LF. Sort entries by increasing unsigned name bytes. Readers ignore member order and JSON whitespace. The file contains no timestamps.
 
-Each plain value contains at most 1 MiB of UTF-8 without NUL. Preserve the bytes without normalization, trimming, shell expansion or line-ending conversion. An encrypted empty string takes 28 decoded bytes and differs from a missing entry.
+Each plain value contains at most 1 MiB of printable ASCII (bytes `0x20` through `0x7E`). Preserve the bytes without normalization, trimming, or shell expansion. An encrypted empty string takes 28 decoded bytes and differs from a missing entry.
 
 Use canonical padded Base64 with the RFC 4648 standard alphabet (`+`, `/`), zero unused bits and no whitespace or line wrapping. Only encrypted values use the literal `ENC[` prefix and `]` suffix. Decode each body strictly and require 28–1,048,604 bytes.
 

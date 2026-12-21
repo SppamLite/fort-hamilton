@@ -55,7 +55,7 @@ func Run(ctx context.Context, config Config, store Store, input io.Reader, outpu
 		defer m.runtimeWork.Unlock()
 		m.clear()
 	}()
-	_, err := tea.NewProgram(m, tea.WithContext(ctx), tea.WithInput(input), tea.WithOutput(output)).Run()
+	_, err := tea.NewProgram(m, tea.WithContext(ctx), tea.WithInput(terminalInput(input)), tea.WithOutput(output)).Run()
 	if err != nil {
 		return errors.New("terminal session interrupted")
 	}
@@ -140,10 +140,11 @@ type model struct {
 	logs            logsState
 	runtimeWork     sync.Mutex
 
-	input      textinput.Model
-	value      textinput.Model
-	valueFocus bool
-	button     editorAction
+	input         textinput.Model
+	value         textinput.Model
+	valueFocus    bool
+	valueRejected bool
+	button        editorAction
 
 	query       string
 	selected    int

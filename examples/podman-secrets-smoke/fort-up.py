@@ -26,7 +26,7 @@ HERE = pathlib.Path(__file__).resolve().parent
 REPO = HERE.parent.parent
 
 IMAGE = "docker.io/library/busybox:1.38.0"
-VALUES = (b" private-sample-first\nsecond line \n", b"private-sample-env", b"private-sample-rotated")
+VALUES = (b" private-sample-first 'one' \"two\" \\next ", b"private-sample-env", b"private-sample-rotated")
 
 
 COMPOSE = f"""services:

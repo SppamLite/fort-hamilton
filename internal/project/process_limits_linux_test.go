@@ -33,7 +33,7 @@ func TestLaunchEnvironmentEntryLimit(t *testing.T) {
 	doc[0].Value = strings.Repeat("m", secretLimit-1)
 	doc[2].Value = strings.Repeat("u", secretLimit)
 	limit := 32*os.Getpagesize() - len("APP_TOKEN=") - 1
-	doc[1].Value = strings.Repeat("é", limit/2) + strings.Repeat("x", limit%2)
+	doc[1].Value = strings.Repeat("x", limit)
 	if _, err := plan.selectValues(doc); err != nil {
 		t.Fatalf("rejected the largest valid target: %v", err)
 	}

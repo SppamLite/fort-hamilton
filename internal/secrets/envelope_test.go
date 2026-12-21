@@ -67,9 +67,38 @@ func environment(n int) Document {
 	return rows
 }
 
+func TestValidValue(t *testing.T) {
+	if !ValidValue("") || !ValidValue(strings.Repeat("~", maxValue+1)) {
+		t.Fatal("character check imposed a length limit")
+	}
+	for i := range 256 {
+		value := "a" + string([]byte{byte(i)}) + "z"
+		want := i >= 0x20 && i <= 0x7e
+		err := (Document{{"KEY", value}}).Validate()
+		if ValidValue(value) != want || (err == nil) != want {
+			t.Errorf("incorrect validation for byte 0x%02x", i)
+		}
+	}
+}
+
+func TestUnlockRejectsNonASCII(t *testing.T) {
+	key := testKey(t)
+	_, o := fixture(t, key, Document{{"KEY", "value"}})
+	sealed := o.keys.values.Seal(nil, nil, []byte("🚢"), aad("KEY")) //nolint:gosec // Random-nonce AEAD requires nil.
+	o.file.Env["KEY"] = "ENC[" + base64.StdEncoding.EncodeToString(sealed) + "]"
+	o.file.MAC = base64.StdEncoding.EncodeToString(o.file.mac(o.keys.auth))
+	data, err := o.file.marshal()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := unlock(data, key); got != nil || !errors.Is(err, ErrCorrupt) {
+		t.Fatalf("expected corrupt document, got %v", err)
+	}
+}
+
 func TestRoundTrip(t *testing.T) {
 	key := testKey(t)
-	for _, doc := range []Document{nil, {{"EMPTY", ""}, {"QUOTED", " ' \"$x=🚢\r\n\t\\ "}, {"VALUE_unencrypted", strings.Repeat("v", maxValue)}}, environment(maxEntries)} {
+	for _, doc := range []Document{nil, {{"EMPTY", ""}, {"QUOTED", " ' \"$x=private-marker~\\ "}, {"VALUE_unencrypted", strings.Repeat("v", maxValue)}}, environment(maxEntries)} {
 		data, err := sealNew(doc, "demo", key)
 		if err != nil {
 			t.Fatal(err)
@@ -77,7 +106,7 @@ func TestRoundTrip(t *testing.T) {
 		if err := verify(data, key, "demo", doc); err != nil {
 			t.Fatal(err)
 		}
-		if bytes.Contains(data, []byte("🚢")) || bytes.Contains(data, []byte(key.ExportPrivate())) {
+		if bytes.Contains(data, []byte("private-marker")) || bytes.Contains(data, []byte(key.ExportPrivate())) {
 			t.Fatal("plaintext in document")
 		}
 	}

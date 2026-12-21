@@ -45,7 +45,7 @@ func TestLaunchFixtures(t *testing.T) {
 		path := filepath.Join(dir, fixture.file)
 		doc := secrets.Document{
 			{Key: "API_TOKEN", Value: fixture.token},
-			{Key: "APP_ENV", Value: " private-sample-first\nsecond line \n"},
+			{Key: "APP_ENV", Value: ` private-sample-first 'one' "two" \next `},
 			{Key: "OPTIONAL_VALUE", Value: ""},
 		}
 		if _, err := store.Create(path, doc, name, key); err != nil {

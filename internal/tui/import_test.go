@@ -35,8 +35,8 @@ func importFixture(t *testing.T, files map[string]string) *model {
 }
 
 func TestDotenvImportSavesSelectedFileDirectly(t *testing.T) {
-	const value = "dummy-do-not-show\ufffd"
-	const source = "Z_TOKEN='" + value + "'\nEMPTY=\nA_CERT=\"first\nsecond\"\n"
+	const value = "dummy-do-not-show!"
+	const source = "Z_TOKEN='" + value + "'\nEMPTY=\nA_CERT=\"first second\"\n"
 	m := importFixture(t, map[string]string{
 		".env":         "not a valid assignment\n",
 		".env.staging": source,
@@ -85,7 +85,7 @@ func TestDotenvImportSavesSelectedFileDirectly(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := secrets.Document{{Key: "Z_TOKEN", Value: value}, {Key: "EMPTY"}, {Key: "A_CERT", Value: "first\nsecond"}}
+	want := secrets.Document{{Key: "Z_TOKEN", Value: value}, {Key: "EMPTY"}, {Key: "A_CERT", Value: "first second"}}
 	for i, row := range want {
 		if got, err := m.session.Entry(i); err != nil || got != row {
 			t.Fatal("import did not preserve the assignment order in the editor")

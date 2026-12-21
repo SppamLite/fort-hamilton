@@ -90,8 +90,8 @@ esac
 
 func launchDoc() secrets.Document {
 	return secrets.Document{
-		{Key: "FILE_TOKEN", Value: " first=private-sample-file\r\n'雪' \"${HOME}\" \\ \n\n"},
-		{Key: "ENV_TOKEN", Value: "\tprivate-sample-env=α=β '$PATH' \"$$\"\nsecond line "},
+		{Key: "FILE_TOKEN", Value: " first=private-sample-file 'snow' \"${HOME}\" \\  "},
+		{Key: "ENV_TOKEN", Value: " private-sample-env=a=b '$PATH' \"$$\" more text "},
 		{Key: "IGNORED", Value: "private-sample-unused"},
 		{Key: "EMPTY", Value: ""},
 	}
@@ -285,7 +285,7 @@ func TestLaunchRejectsBadSelectionBeforePodman(t *testing.T) {
 	}{
 		{"missing", secrets.Entry{Key: "OTHER", Value: "unused"}, `missing selected variable "ENV_TOKEN"`},
 		{"empty", secrets.Entry{Key: "ENV_TOKEN"}, `"ENV_TOKEN" is empty`},
-		{"too many bytes", secrets.Entry{Key: "ENV_TOKEN", Value: strings.Repeat("é", secretLimit/2)}, "511,999 bytes"},
+		{"too many bytes", secrets.Entry{Key: "ENV_TOKEN", Value: strings.Repeat("x", secretLimit)}, "511,999 bytes"},
 		{"duplicate", secrets.Entry{Key: "FILE_TOKEN", Value: "private-sample-duplicate"}, "not valid for launch"},
 		{"NUL", secrets.Entry{Key: "ENV_TOKEN", Value: "private-sample-\x00"}, "not valid for launch"},
 	} {
