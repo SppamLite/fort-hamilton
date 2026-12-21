@@ -49,8 +49,8 @@ func Run(ctx context.Context, config Config, store Store, input io.Reader, outpu
 	m := newModel(ctx, config, store)
 	defer func() {
 		cancel()
-		// Bubble Tea does not wait for commands. Let active runtime work
-		// cancel its subprocess group before the main process exits.
+		// Bubble Tea does not wait for commands. Let active writes finish
+		// and subprocess groups stop before clearing the session.
 		m.runtimeWork.Lock()
 		defer m.runtimeWork.Unlock()
 		m.clear()

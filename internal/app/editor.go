@@ -60,10 +60,11 @@ func Initialize(store Store, path, keyPath, name string, initial secrets.Documen
 		return nil, err
 	}
 	rev, err := store.Create(path, initial, name, key)
-	if err != nil {
+	var installed *secrets.DurabilityError
+	if err != nil && !errors.As(err, &installed) {
 		return nil, fmt.Errorf("private key saved to %q; keep it and check the encrypted document before retrying with a new destination: %w", resolved, err)
 	}
-	return &Editor{store: store, key: key, revision: rev, rows: slices.Clone(initial), saved: slices.Clone(initial)}, nil
+	return &Editor{store: store, key: key, revision: rev, rows: slices.Clone(initial), saved: slices.Clone(initial), syncPending: installed != nil}, nil
 }
 
 // Editor holds one authenticated session. The caller serializes its use.
@@ -72,6 +73,7 @@ type Editor struct {
 	key         *identity.PrivateKey
 	revision    secrets.Revision
 	rows, saved secrets.Document
+	syncPending bool
 }
 
 // OpenEditor authenticates the file before exposing any editable rows.
@@ -87,6 +89,11 @@ func OpenEditor(store Store, path string, id *identity.PrivateKey) (*Editor, err
 }
 
 func (e *Editor) Locked() bool { return e.key == nil }
+
+// SyncPending means the installed revision may not survive a crash.
+func (e *Editor) SyncPending() bool { return e.syncPending }
+
+func (e *Editor) NeedsSave() bool { return e.syncPending || e.Dirty() }
 
 func (e *Editor) Dirty() bool {
 	return !e.Locked() && !slices.Equal(e.rows, e.saved)
@@ -158,13 +165,14 @@ func (e *Editor) Save() error {
 	if e.Locked() {
 		return ErrLocked
 	}
-	if !e.Dirty() {
+	if !e.NeedsSave() {
 		return nil
 	}
 	rev, err := e.store.Save(e.revision, e.rows, e.key)
 	var installed *secrets.DurabilityError
 	if err == nil || errors.As(err, &installed) {
 		e.revision = rev
+		e.syncPending = installed != nil
 		clear(e.saved)
 		e.saved = slices.Clone(e.rows)
 	}
@@ -173,7 +181,7 @@ func (e *Editor) Save() error {
 
 // Close drops unlocked state. Pass discard only after user confirmation.
 func (e *Editor) Close(discard bool) error {
-	if !discard && e.Dirty() {
+	if !discard && e.NeedsSave() {
 		return ErrDiscardRequired
 	}
 	e.lock()

@@ -129,6 +129,8 @@ Do not reveal input in a shared or recorded terminal. Press `↓` to show or hid
 
 Click a name or value to edit it. Click `Done` to apply the row in memory. Only `Save` writes the encrypted file. Values start hidden. Do not choose `Reveal` in a shared or recorded terminal.
 
+If the editor shows `Directory sync failed`, keep it open and choose `Save` again. The file is visible, but a crash could still undo the save. If you made no further edits, Fort retries the sync without rewriting the file.
+
 If the terminal does not send mouse clicks, use the keyboard. To select a button, press `←` or `→`, then `Enter`. Delete and discard confirmations start on `Cancel`.
 
 | Action | Key |

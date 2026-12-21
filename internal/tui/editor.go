@@ -246,17 +246,23 @@ func (m *model) applyRow() {
 }
 
 func (m *model) save() tea.Cmd {
-	if !m.session.Dirty() {
+	if !m.session.NeedsSave() {
 		m.setNotice("No changes to save.", false)
 		return nil
 	}
 	// The command owns the session while writing. Neither View nor Update will
 	// touch it until it is handed back in savedMsg.
-	session, ctx := m.session, m.ctx
+	session, ctx, work := m.session, m.ctx, &m.runtimeWork
 	m.session, m.screen, m.busyLabel = nil, busy, "Saving encrypted document…"
 	m.reveal = false
 	m.setNotice("", false)
 	return func() tea.Msg {
+		work.Lock()
+		defer work.Unlock()
+		if ctx.Err() != nil {
+			_ = session.Close(true)
+			return nil
+		}
 		err := session.Save()
 		if ctx.Err() != nil {
 			_ = session.Close(true)
@@ -269,7 +275,7 @@ func (m *model) save() tea.Cmd {
 func (m *model) finishSave(msg savedMsg) tea.Cmd {
 	var durability *secrets.DurabilityError
 	if errors.As(msg.err, &durability) {
-		m.setNotice("File installed, but its directory could not be synced.", true)
+		m.setNotice("The file is visible but may not survive a crash.", true)
 	} else if msg.err != nil {
 		m.setNotice(msg.err.Error(), true)
 	} else {

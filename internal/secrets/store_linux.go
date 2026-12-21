@@ -39,7 +39,17 @@ func (e *DurabilityError) Error() string {
 }
 func (e *DurabilityError) Unwrap() error { return e.Err }
 
-type FileStore struct{}
+type FileStore struct {
+	// Tests can fail the file or directory flush without changing other stores.
+	syncFile func(*os.File) error
+}
+
+func (s FileStore) sync(f *os.File) error {
+	if s.syncFile != nil {
+		return s.syncFile(f)
+	}
+	return f.Sync()
+}
 
 // Inspect returns validated but unauthenticated hints for the unlock prompt.
 func (FileStore) Inspect(path string) (identity.KeyInfo, Revision, error) {
@@ -76,7 +86,7 @@ func (r Revision) Check() error {
 }
 
 // Create installs a new file without overwriting any existing directory entry.
-func (FileStore) Create(path string, doc Document, name string, key *identity.PrivateKey) (Revision, error) {
+func (s FileStore) Create(path string, doc Document, name string, key *identity.PrivateKey) (Revision, error) {
 	t, err := openTarget(path)
 	if err != nil {
 		return Revision{}, err
@@ -92,7 +102,7 @@ func (FileStore) Create(path string, doc Document, name string, key *identity.Pr
 	if err := t.lock(); err != nil {
 		return Revision{}, err
 	}
-	return t.install(data, nil)
+	return s.install(t, data, nil)
 }
 
 // Open returns an authenticated document and its opaque change token.
@@ -117,19 +127,19 @@ func (FileStore) Open(path string, key *identity.PrivateKey) (Document, Revision
 }
 
 // Save replaces the file only if it still matches the opened revision.
-func (FileStore) Save(before Revision, doc Document, key *identity.PrivateKey) (Revision, error) {
-	return replace(before, key, func(o *opened) ([]byte, error) {
+func (s FileStore) Save(before Revision, doc Document, key *identity.PrivateKey) (Revision, error) {
+	return s.replace(before, key, func(o *opened) ([]byte, error) {
 		return o.updated(doc, o.file.Encryption.Name, key)
 	})
 }
 
-func (FileStore) Rename(before Revision, key *identity.PrivateKey, name string) error {
-	_, err := replace(before, key, func(o *opened) ([]byte, error) { return o.updated(o.rows, name, key) })
+func (s FileStore) Rename(before Revision, key *identity.PrivateKey, name string) error {
+	_, err := s.replace(before, key, func(o *opened) ([]byte, error) { return o.updated(o.rows, name, key) })
 	return err
 }
 
-func (FileStore) Rotate(before Revision, oldKey, newKey *identity.PrivateKey, name string, saveKey func() error) error {
-	_, err := replace(before, oldKey, func(o *opened) ([]byte, error) {
+func (s FileStore) Rotate(before Revision, oldKey, newKey *identity.PrivateKey, name string, saveKey func() error) error {
+	_, err := s.replace(before, oldKey, func(o *opened) ([]byte, error) {
 		data, err := sealNew(o.rows, name, newKey)
 		if err != nil {
 			return nil, err
@@ -159,7 +169,7 @@ func (o *opened) updated(rows Document, name string, key *identity.PrivateKey) (
 	return data, verify(data, key, name, rows)
 }
 
-func replace(before Revision, key *identity.PrivateKey, update func(*opened) ([]byte, error)) (Revision, error) {
+func (s FileStore) replace(before Revision, key *identity.PrivateKey, update func(*opened) ([]byte, error)) (Revision, error) {
 	if before.info == nil {
 		return Revision{}, errors.New("an opened revision is required to save")
 	}
@@ -188,9 +198,11 @@ func replace(before Revision, key *identity.PrivateKey, update func(*opened) ([]
 		return Revision{}, err
 	}
 	if data == nil {
-		return before, nil
+		// A previous rename may still need a directory sync. The revision
+		// was checked under the lock, so retry without rewriting ciphertext.
+		return s.syncDirectory(t, before)
 	}
-	return t.install(data, &before)
+	return s.install(t, data, &before)
 }
 
 // Keep operations relative to one open directory so a concurrent directory
@@ -296,7 +308,7 @@ func sameFileState(a, b os.FileInfo) bool {
 	return os.SameFile(a, b) && a.Size() == b.Size() && a.Mode() == b.Mode() && a.ModTime().Equal(b.ModTime())
 }
 
-func (t target) install(data []byte, before *Revision) (Revision, error) {
+func (s FileStore) install(t target, data []byte, before *Revision) (Revision, error) {
 	if len(data) > maxCiphertextSize {
 		return Revision{}, ErrTooLarge
 	}
@@ -311,7 +323,7 @@ func (t target) install(data []byte, before *Revision) (Revision, error) {
 			_ = unix.Unlinkat(t.fd(), temp, 0)
 		}
 	}()
-	info, err := writeTemp(os.NewFile(uintptr(fd), temp), data)
+	info, err := s.writeTemp(os.NewFile(uintptr(fd), temp), data)
 	if err != nil {
 		return Revision{}, fmt.Errorf("prepare encrypted temporary file: %w", err)
 	}
@@ -331,13 +343,17 @@ func (t target) install(data []byte, before *Revision) (Revision, error) {
 	}
 	installed = true
 	rev := Revision{path: t.path, info: info, digest: sha256.Sum256(data)}
-	if err := t.dir.Sync(); err != nil {
+	return s.syncDirectory(t, rev)
+}
+
+func (s FileStore) syncDirectory(t target, rev Revision) (Revision, error) {
+	if err := s.sync(t.dir); err != nil {
 		return rev, &DurabilityError{Err: err}
 	}
 	return rev, nil
 }
 
-func writeTemp(file *os.File, data []byte) (_ os.FileInfo, err error) {
+func (s FileStore) writeTemp(file *os.File, data []byte) (_ os.FileInfo, err error) {
 	defer func() {
 		if closeErr := file.Close(); err == nil {
 			err = closeErr
@@ -354,7 +370,7 @@ func writeTemp(file *os.File, data []byte) (_ os.FileInfo, err error) {
 	if _, err := file.Write(data); err != nil {
 		return nil, err
 	}
-	if err := file.Sync(); err != nil {
+	if err := s.sync(file); err != nil {
 		return nil, err
 	}
 	return file.Stat()

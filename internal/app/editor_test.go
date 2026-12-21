@@ -129,6 +129,30 @@ func TestEditValidateSearchAndSave(t *testing.T) {
 	}
 }
 
+func TestInitializePendingSyncAndLaterEdits(t *testing.T) {
+	store := &memoryStore{nextErr: &secrets.DurabilityError{Err: errors.New("sync failed")}}
+	path := filepath.Join(t.TempDir(), ".fort.json")
+	keyPath := filepath.Join(t.TempDir(), "demo.private")
+	editor, err := Initialize(store, path, keyPath, "demo", nil)
+	if err != nil || !editor.SyncPending() || editor.Dirty() || !editor.NeedsSave() {
+		t.Fatalf("installed document should allow a sync retry: %v", err)
+	}
+	if err := editor.Close(false); !errors.Is(err, ErrDiscardRequired) {
+		t.Fatal("closed without confirming the outstanding sync")
+	}
+	if err := editor.Add(secrets.Entry{Key: "DEMO"}); err != nil {
+		t.Fatal(err)
+	}
+	store.nextErr = secrets.ErrBusy
+	if err := editor.Save(); !errors.Is(err, secrets.ErrBusy) || !editor.SyncPending() || !editor.Dirty() {
+		t.Fatal("a failed later save lost the draft or cleared the warning")
+	}
+	store.nextErr = nil
+	if err := editor.Save(); err != nil || editor.NeedsSave() || len(store.rows) != 1 {
+		t.Fatal("successful write did not resolve both edits and sync")
+	}
+}
+
 func generateIdentity(t *testing.T) *identity.PrivateKey {
 	t.Helper()
 	id, err := identity.Generate()

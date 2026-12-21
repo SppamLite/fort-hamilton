@@ -93,6 +93,62 @@ func readFile(t *testing.T, path string) string {
 	return string(b)
 }
 
+func TestSaveFullDiskAndDirectorySyncRetry(t *testing.T) {
+	path := filepath.Join(t.TempDir(), ".fort.json")
+	key, store := testKey(t), FileStore{}
+	before, err := store.Create(path, nil, "test", key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	original := readFile(t, path)
+	rows := Document{{Key: "DEMO", Value: "changed"}}
+	var fileSyncs, dirSyncs int
+	store.syncFile = func(f *os.File) error {
+		info, err := f.Stat()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if info.IsDir() {
+			dirSyncs++
+			if dirSyncs <= 2 {
+				return unix.EIO
+			}
+		} else {
+			fileSyncs++
+			if fileSyncs == 1 {
+				return unix.ENOSPC
+			}
+		}
+		return f.Sync()
+	}
+	var installed *DurabilityError
+	if _, err := store.Save(before, rows, key); !errors.Is(err, unix.ENOSPC) || errors.As(err, &installed) {
+		t.Fatalf("full disk reported as an installed file: %v", err)
+	}
+	assertFile(t, path, original)
+	assertNoTemps(t, path)
+	rev, err := store.Save(before, rows, key)
+	if !errors.As(err, &installed) || !errors.Is(err, unix.EIO) {
+		t.Fatalf("missing directory sync warning: %v", err)
+	}
+	got, current, err := store.Open(path, key)
+	if err != nil || !slices.Equal(got, rows) || !rev.Matches(current) {
+		t.Fatal("installed revision was not usable after a failed sync")
+	}
+	if _, err := store.Save(before, rows, key); !errors.Is(err, ErrConflict) {
+		t.Fatal("sync retry accepted a stale revision")
+	}
+	retry, err := store.Save(rev, rows, key)
+	if !errors.As(err, &installed) || !rev.Matches(retry) {
+		t.Fatalf("failed retry lost the installed revision: %v", err)
+	}
+	synced, err := store.Save(retry, rows, key)
+	if err != nil || !rev.Matches(synced) || fileSyncs != 2 || dirSyncs != 3 {
+		t.Fatalf("retry rewrote the file or skipped sync: files=%d dirs=%d err=%v", fileSyncs, dirSyncs, err)
+	}
+	assertNoTemps(t, path)
+}
+
 func TestFileStoreDetectsExternalChangeDuringSave(t *testing.T) {
 	path := filepath.Join(t.TempDir(), ".fort.json")
 	key, store := testKey(t), FileStore{}
@@ -101,7 +157,7 @@ func TestFileStoreDetectsExternalChangeDuringSave(t *testing.T) {
 		t.Fatal(err)
 	}
 	changed := strings.Replace(readFile(t, path), "test", "edit", 1)
-	_, err = replace(before, key, func(o *opened) ([]byte, error) {
+	_, err = store.replace(before, key, func(o *opened) ([]byte, error) {
 		if err := os.WriteFile(path, []byte(changed), 0o600); err != nil {
 			t.Fatal(err)
 		}
@@ -173,7 +229,7 @@ func TestFileStoreSerializesWriters(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = replace(rev, key, func(o *opened) ([]byte, error) {
+	_, err = store.replace(rev, key, func(o *opened) ([]byte, error) {
 		if _, err := store.Save(rev, nil, key); !errors.Is(err, ErrBusy) {
 			t.Fatal("missing writer lock")
 		}

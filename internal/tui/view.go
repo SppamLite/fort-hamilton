@@ -52,6 +52,12 @@ func (m *model) View() tea.View {
 		switch m.screen {
 		case confirmDiscard:
 			lines = []string{"Discard unsaved changes?", "y Discard · Esc Cancel"}
+			if m.session.SyncPending() {
+				lines = append([]string{"Directory sync failed."}, lines...)
+				if !m.session.Dirty() {
+					lines = []string{"Directory sync failed.", "y Leave · Esc Cancel"}
+				}
+			}
 		case busy:
 			lines = []string{m.busyLabel}
 		case launchBusy:
@@ -90,6 +96,9 @@ func (m *model) View() tea.View {
 		head = append(head, "")
 	}
 	var foot []string
+	if m.session != nil && m.session.SyncPending() {
+		foot = append(foot, warn.Render("Directory sync failed. Use Save."))
+	}
 	if m.notice != "" && m.screen != launchResult {
 		style := good
 		if m.warning {
@@ -258,6 +267,9 @@ func (m *model) detailBody() (title, subtitle string, rows, keys []string) {
 			lines[page*size : min(len(lines), (page+1)*size)], []string{"↑↓ Page · Esc Back"}
 	case editor, rowForm, confirmRemove, confirmDiscard:
 		title, subtitle = "Environment", "Saved · "+path
+		if m.session.SyncPending() {
+			subtitle = "Sync pending · " + path
+		}
 		if m.session.Dirty() {
 			subtitle = "Unsaved changes · " + path
 		}
@@ -280,6 +292,9 @@ func (m *model) detailBody() (title, subtitle string, rows, keys []string) {
 			subtitle, _ = m.session.Key(m.rowIndex)
 		case confirmDiscard:
 			title, subtitle = "Unsaved changes", "The file will not change."
+			if !m.session.Dirty() {
+				title, subtitle = "Sync pending", "A crash could lose this save."
+			}
 		}
 		if m.button != noAction {
 			keys = []string{"←→ Action · Enter Select", "Esc Back"}

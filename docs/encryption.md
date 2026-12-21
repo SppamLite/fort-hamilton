@@ -93,7 +93,7 @@ If the document changes after you open `Key details`, Fort stops the rename, rot
 
 Fort creates the private key file first without overwriting an existing file. It uses `0600` for the file and `0700` for new directories. [Back up the plaintext key separately](../README.md#key-backup-and-recovery). If only the key exists after an interruption, keep it and retry setup with a new destination.
 
-To replace a document, Fort writes an encrypted temporary file with mode `0600` in the same directory. It syncs and closes that file, compares the original revision again, renames the temporary file atomically and syncs the directory. If the last sync fails, the new file is visible but may not survive a crash. Reopen it before retrying.
+To replace a document, Fort writes an encrypted temporary file with mode `0600` in the same directory. It syncs and closes that file, compares the original revision again, renames the temporary file atomically and syncs the directory. If the last sync fails, the new file is visible but may not survive a crash. In the editor, choose `Save` again. If you made no further edits, Fort checks the installed revision under the directory lock and retries the sync without rewriting the file. If another process changed the file, reopen it and review the changes.
 
 Use trusted directories. Fort rejects symbolic links. Its locks coordinate Fort processes but cannot stop an external writer from changing the file just before the final rename. A crash can leave an encrypted temporary file or an incomplete private key file. Test recovery before removing anything.
 

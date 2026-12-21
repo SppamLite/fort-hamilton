@@ -1,14 +1,20 @@
 package tui
 
 import (
+	"context"
+	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
+	"golang.org/x/sys/unix"
 
 	"fort-hamilton.sppamlitte.us/internal/identity"
 	"fort-hamilton.sppamlitte.us/internal/project"
@@ -201,6 +207,154 @@ func TestEditorPasteSaveAndReturnHome(t *testing.T) {
 	doc, _, err := m.store.Open(m.config.Project.Encrypted.Path, key)
 	if err != nil || !slices.Equal(doc, append(testEnvironment(), secrets.Entry{Key: "MORE", Value: value})) {
 		t.Fatal("pasting and saving changed the environment")
+	}
+}
+
+type saveStore struct {
+	Store
+	save func(secrets.Revision, secrets.Document, *identity.PrivateKey) (secrets.Revision, error)
+}
+
+func (s saveStore) Save(rev secrets.Revision, doc secrets.Document, key *identity.PrivateKey) (secrets.Revision, error) {
+	return s.save(rev, doc, key)
+}
+
+func TestSaveWarningSurvivesNavigationAndRetry(t *testing.T) {
+	m, key := existing(t)
+	base, calls := m.store, 0
+	m.store = saveStore{base, func(rev secrets.Revision, doc secrets.Document, key *identity.PrivateKey) (secrets.Revision, error) {
+		calls++
+		if calls == 2 {
+			return secrets.Revision{}, secrets.ErrBusy
+		}
+		installed, err := base.Save(rev, doc, key)
+		if calls == 1 && err == nil {
+			err = &secrets.DurabilityError{Err: errors.New("sync failed")}
+		}
+		return installed, err
+	}}
+	complete(t, m, m.open(key))
+	if err := m.session.Add(secrets.Entry{Key: "EXTRA"}); err != nil {
+		t.Fatal(err)
+	}
+	save := func() {
+		t.Helper()
+		press(m, tea.KeyTab, tea.ModShift)
+		complete(t, m, press(m, tea.KeyEnter, 0))
+	}
+	save()
+	if m.session.Dirty() || !m.session.SyncPending() || strings.Contains(rendered(t, m), "Saved ·") {
+		t.Fatal("installed but unsynced file reported as saved or dirty")
+	}
+	m.Update(tea.WindowSizeMsg{Width: 32, Height: 15})
+	press(m, '/', 0)
+	press(m, tea.KeyEscape, 0)
+	press(m, tea.KeyEscape, 0)
+	if m.screen != confirmDiscard || !strings.Contains(rendered(t, m), "Directory sync failed") || !strings.Contains(rendered(t, m), "Leave") {
+		t.Fatal("missing warning before leaving the editor")
+	}
+	press(m, tea.KeyEscape, 0)
+	save()
+	if !strings.Contains(rendered(t, m), "Directory sync failed") || !m.session.NeedsSave() {
+		t.Fatal("failed retry cleared the warning")
+	}
+	save()
+	if calls != 3 || m.session.NeedsSave() || strings.Contains(rendered(t, m), "Directory sync failed") {
+		t.Fatal("successful retry did not clear the warning")
+	}
+}
+
+func testTerminal(t *testing.T) (*os.File, *os.File) {
+	t.Helper()
+	master, err := os.OpenFile("/dev/ptmx", os.O_RDWR|unix.O_NOCTTY, 0)
+	if err != nil {
+		t.Skipf("pseudoterminal unavailable: %v", err)
+	}
+	t.Cleanup(func() { _ = master.Close() })
+	fd := int(master.Fd())
+	if err := unix.IoctlSetPointerInt(fd, unix.TIOCSPTLCK, 0); err != nil {
+		t.Fatal(err)
+	}
+	n, err := unix.IoctlGetInt(fd, unix.TIOCGPTN)
+	if err != nil {
+		t.Fatal(err)
+	}
+	terminal, err := os.OpenFile("/dev/pts/"+strconv.Itoa(n), os.O_RDWR|unix.O_NOCTTY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = terminal.Close() })
+	if err := unix.IoctlSetWinsize(fd, unix.TIOCSWINSZ, &unix.Winsize{Row: 24, Col: 80}); err != nil {
+		t.Fatal(err)
+	}
+	return master, terminal
+}
+
+func TestTerminalDisconnectWaitsForSave(t *testing.T) {
+	t.Setenv("TEA_TRACE", "")
+	t.Setenv("TEA_DEBUG", "")
+	m, key := existing(t)
+	started, release := make(chan struct{}), make(chan struct{})
+	store := saveStore{m.store, func(rev secrets.Revision, doc secrets.Document, key *identity.PrivateKey) (secrets.Revision, error) {
+		close(started)
+		<-release
+		return m.store.Save(rev, doc, key)
+	}}
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	master, terminal := testTerminal(t)
+	done := make(chan error, 1)
+	go func() { done <- Run(ctx, m.config, store, terminal, terminal) }()
+	go func() {
+		buf := make([]byte, 4096)
+		var output strings.Builder
+		for _, step := range []struct{ prompt, keys string }{
+			{"Edit secrets", "\r"},
+			{"Enter the private key", "\x1b[200~" + key.ExportPrivate() + "\x1b[201~\r"},
+			{"DEMO", "nEXTRA\x1b[B\r\x1b[Z\r"},
+		} {
+			output.Reset()
+			for !strings.Contains(output.String(), step.prompt) {
+				n, err := master.Read(buf)
+				if err != nil {
+					return
+				}
+				output.Write(buf[:n])
+			}
+			if _, err := io.WriteString(master, step.keys); err != nil {
+				return
+			}
+		}
+	}()
+	select {
+	case <-started:
+	case err := <-done:
+		close(release)
+		t.Fatalf("terminal exited before save: %v", err)
+	case <-ctx.Done():
+		close(release)
+		t.Fatal("terminal did not start save")
+	}
+	cancel() // The CLI cancels this context on SIGHUP.
+	_ = master.Close()
+	select {
+	case err := <-done:
+		close(release)
+		t.Fatalf("terminal exited during the active write: %v", err)
+	case <-time.After(100 * time.Millisecond):
+	}
+	close(release)
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Fatal("disconnect was not reported")
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("terminal did not stop after the write finished")
+	}
+	rows, _, err := m.store.Open(m.config.Project.Encrypted.Path, key)
+	if err != nil || !slices.Contains(rows, secrets.Entry{Key: "EXTRA"}) {
+		t.Fatal("disconnect lost the active save")
 	}
 }
 

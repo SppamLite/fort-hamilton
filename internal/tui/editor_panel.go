@@ -42,10 +42,13 @@ func (m *model) buttons() []editorButton {
 	case confirmRemove:
 		return []editorButton{cancel, {acceptRemoval, "Delete", false}}
 	case confirmDiscard:
+		if !m.session.Dirty() {
+			return []editorButton{cancel, {acceptDiscard, "Leave", false}}
+		}
 		return []editorButton{cancel, {acceptDiscard, "Discard", false}}
 	default:
 		empty := len(m.session.Find(m.query)) == 0
-		return []editorButton{{addRow, "+ Add", false}, {findRow, "Find", false}, {revealRow, visibility, empty}, {deleteRow, "Delete", empty}, {saveRows, "Save", !m.session.Dirty()}}
+		return []editorButton{{addRow, "+ Add", false}, {findRow, "Find", false}, {revealRow, visibility, empty}, {deleteRow, "Delete", empty}, {saveRows, "Save", !m.session.NeedsSave()}}
 	}
 }
 
@@ -176,7 +179,11 @@ func (m *model) editorPanel() editorPanel {
 	case confirmRemove:
 		p.lines = append(p.lines, "Delete the row from this draft?")
 	case confirmDiscard:
-		p.lines = append(p.lines, "Discard this draft?")
+		if m.session.Dirty() {
+			p.lines = append(p.lines, "Discard this draft?")
+		} else {
+			p.lines = append(p.lines, "Leave without retrying sync?")
+		}
 	}
 	w := m.innerWidth()
 	p.lines = append(p.lines, muted.Render(strings.Repeat("─", w)))
@@ -233,7 +240,11 @@ func (m *model) table(p *editorPanel) {
 		p.lines = append(p.lines, muted.Render("No rows. Choose Add or Find."))
 		return
 	}
-	visible := max(1, m.height-14)
+	visible := m.height - 14
+	if m.session.SyncPending() {
+		visible--
+	}
+	visible = max(1, visible)
 	start := max(0, sel-visible+1)
 	end := min(start+visible, len(ids))
 	for i := start; i < end; i++ {
