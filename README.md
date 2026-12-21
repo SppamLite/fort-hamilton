@@ -83,7 +83,7 @@ For a first run, start in an empty directory on a trusted machine. Use dummy val
 
 1. Run `fort` in an interactive terminal. Choose `Create secrets`.
 2. Enter a key name such as `bath-beach-sandbox`, or press `Enter` to accept the suggested directory name. Use 1–128 ASCII letters, digits, hyphens, underscores or periods. Fort rejects `.` and `..` alone and names that contain `AGE-SECRET-KEY-` in any letter case.
-3. Choose a new private key file outside the project. Press `Enter` to accept the suggested path under `$XDG_CONFIG_HOME/fort/keys/`, normally `~/.config/fort/keys/bath-beach-sandbox.private`.
+3. Choose a new private key file outside the project and any Git repository. If Fort finds a `.git` file or directory above the destination, it warns you before you confirm. Press `Enter` to accept the suggested path under `$XDG_CONFIG_HOME/fort/keys/`, normally `~/.config/fort/keys/bath-beach-sandbox.private`.
 4. Review both paths. For `bath-beach-sandbox`, Fort creates `bath-beach-sandbox.private` at the suggested location and `bath-beach-sandbox.fort.json` in the project. Press `y` to create both files, `n` to edit the private key path or `Esc` to cancel. Fort never overwrites either file during setup.
 5. In the editor, press `n` to add a row. Type `API_TOKEN`. Press `Tab` and enter `not-a-real-token`.
 6. Choose `Done` to apply the row. Choose `Save` to write the encrypted file.

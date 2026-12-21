@@ -162,6 +162,38 @@ func TestSetupStopsIfAnotherDocumentAppearsBeforeConfirmation(t *testing.T) {
 	}
 }
 
+func TestKeyDestinationWarningFollowsEdits(t *testing.T) {
+	for _, action := range []string{"create", "replace"} {
+		t.Run(action, func(t *testing.T) {
+			repo := t.TempDir()
+			if err := os.Mkdir(filepath.Join(repo, ".git"), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			t.Setenv("XDG_CONFIG_HOME", filepath.Join(repo, "config"))
+			var m *model
+			if action == "replace" {
+				m, _ = existing(t)
+				openKeyDetails(m)
+				press(m, 'k', 0)
+			} else {
+				m = fixture(t, project.FileMissing)
+				press(m, tea.KeyEnter, 0)
+			}
+			press(m, tea.KeyEnter, 0)
+			press(m, tea.KeyEnter, 0)
+			if m.screen != confirmSetup || !strings.Contains(rendered(t, m), "Git worktree") {
+				t.Fatal("review did not warn about the suggested key path")
+			}
+			press(m, 'n', 0)
+			m.Update(tea.PasteMsg{Content: filepath.Join(t.TempDir(), "new.private")})
+			press(m, tea.KeyEnter, 0)
+			if m.screen != confirmSetup || strings.Contains(rendered(t, m), "Git worktree") {
+				t.Fatal("review kept the warning after editing the destination")
+			}
+		})
+	}
+}
+
 func TestSetupCannotConfirmClippedDestination(t *testing.T) {
 	m := fixture(t, project.FileMissing)
 	m.Update(tea.WindowSizeMsg{Width: 32, Height: 15})

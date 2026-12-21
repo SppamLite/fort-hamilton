@@ -33,6 +33,7 @@ type keySetup struct {
 	source     string
 	rows       secrets.Document
 	gitWarning string
+	keyWarning string
 }
 
 func (m *model) beginSetup(setup keySetup) tea.Cmd {
@@ -168,6 +169,7 @@ func (m *model) setupKey(key tea.KeyPressMsg) tea.Cmd {
 				return nil
 			}
 			m.setup.path = resolved
+			m.setup.keyWarning = identity.KeyGitWarning(resolved)
 			m.resetForm()
 			m.setNotice("", false)
 			m.screen = confirmSetup
@@ -197,6 +199,11 @@ func (m *model) setupReview() []string {
 	rows := wrap("Key name: "+m.setup.name, w)
 	rows = append(rows, muted.Render("Save private key to"))
 	rows = append(rows, strings.Split(ansi.Hardwrap(escaped(m.setup.path), w, true), "\n")...)
+	if m.setup.keyWarning != "" {
+		for _, row := range wrap(m.setup.keyWarning, w) {
+			rows = append(rows, warn.Render(row))
+		}
+	}
 	if m.keyChange == replaceKey {
 		return append(rows, wrap("Replace the key pair for this document. Keep your old private key for backups.", w)...)
 	}

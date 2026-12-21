@@ -85,6 +85,23 @@ func ResolvePath(projectDir, input string) (string, error) {
 	return "", errors.New("private key path must not be a link or a special file")
 }
 
+// KeyGitWarning checks a resolved destination without running Git. Linked
+// worktrees and submodules use a .git file instead of a directory.
+func KeyGitWarning(path string) string {
+	for dir := filepath.Dir(path); ; dir = filepath.Dir(dir) {
+		_, err := os.Lstat(filepath.Join(dir, ".git"))
+		switch {
+		case err == nil:
+			return "This private key path is inside a Git worktree. Choose a path outside the repository."
+		case !errors.Is(err, os.ErrNotExist):
+			return "Fort could not check whether the private key path is inside a Git worktree."
+		}
+		if dir == filepath.Dir(dir) {
+			return ""
+		}
+	}
+}
+
 func validFilePath(path string) bool {
 	_, leaf := filepath.Split(path)
 	return leaf != "" && leaf != "." && leaf != ".." && safePath(path)

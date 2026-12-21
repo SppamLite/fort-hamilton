@@ -61,6 +61,41 @@ func TestResolvePath(t *testing.T) {
 	}
 }
 
+func TestKeyGitWarningForSiblingOfNestedProject(t *testing.T) {
+	base := t.TempDir()
+	repo := filepath.Join(base, "repo")
+	project := filepath.Join(repo, "services", "api")
+	if err := os.MkdirAll(project, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	path, err := ResolvePath(project, "../keys/new.private")
+	if err != nil {
+		t.Fatal(err)
+	}
+	marker := filepath.Join(repo, ".git")
+	if err := os.Mkdir(marker, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if warning := KeyGitWarning(path); !strings.Contains(warning, "Git worktree") {
+		t.Fatalf("missing worktree warning: %q", warning)
+	}
+	if err := os.Remove(marker); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(marker, []byte("gitdir: ../metadata/worktrees/repo\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if warning := KeyGitWarning(path); !strings.Contains(warning, "Git worktree") {
+		t.Fatalf("missing linked worktree warning: %q", warning)
+	}
+	if warning := KeyGitWarning(filepath.Join(base, "repo-keys", "new.private")); warning != "" {
+		t.Fatalf("unexpected warning outside worktree: %q", warning)
+	}
+	if _, err := os.Stat(filepath.Dir(path)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("preview created the key directory")
+	}
+}
+
 func TestOpenDirectory(t *testing.T) {
 	base := t.TempDir()
 	if fd, err := OpenDirectory(base + "/missing"); fd != -1 || !errors.Is(err, os.ErrNotExist) {
