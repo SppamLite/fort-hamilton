@@ -22,8 +22,12 @@ func (r slowInput) Read(p []byte) (int, error) {
 func TestValueTerminalPaste(t *testing.T) {
 	t.Setenv("TEA_TRACE", "")
 	for _, tc := range []struct{ name, data string }{
-		{"CR", "first\rsecond"}, {"LF", "first\nrdsnq"}, {"CRLF", "first\r\nsecond"},
-		{"tab", "first\trsdnq\t\r"}, {"unicode", "a☃界b"}, {"literal", "\\n\"\t\\end"},
+		{"CR", "first\rsecond"},
+		{"LF", "first\nrdsnq"},
+		{"CRLF", "first\r\nsecond"},
+		{"tab", "first\trsdnq\t\r"},
+		{"unicode", "a☃界b"},
+		{"literal", "\\n\"\t\\end"},
 	} {
 		for _, mode := range []string{"raw", "bracketed"} {
 			t.Run(mode+"/"+tc.name, func(t *testing.T) {
