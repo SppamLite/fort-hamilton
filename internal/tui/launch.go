@@ -4,10 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/charmbracelet/x/ansi"
 
 	"fort-hamilton.sppamlitte.us/internal/identity"
 	"fort-hamilton.sppamlitte.us/internal/project"
@@ -20,6 +18,7 @@ type launchPreview struct {
 	compose     string
 	name        string
 	secretCount int
+	services    []project.ServiceReview
 	run         func(context.Context, secrets.Document) (bool, error)
 }
 
@@ -40,7 +39,10 @@ func prepareProjectLaunch(ctx context.Context, local project.Project) (launchPre
 		return launchPreview{}, err
 	}
 	hint, rev := plan.Document()
-	return launchPreview{hint: hint, revision: rev, compose: plan.ComposePath(), name: plan.Name(), secretCount: plan.SecretCount(), run: plan.Run}, nil
+	return launchPreview{
+		hint: hint, revision: rev, compose: plan.ComposePath(), name: plan.Name(),
+		secretCount: plan.SecretCount(), services: plan.Review(), run: plan.Run,
+	}, nil
 }
 
 func (m *model) reviewLaunch() tea.Cmd {
@@ -56,45 +58,34 @@ func (m *model) reviewLaunch() tea.Cmd {
 }
 
 func (m *model) launchReviewRows() []string {
-	p, w := m.launchSelection, m.innerWidth()
-	rows := wrap("Project: "+m.launchPlan.name, w)
-	rows = append(rows, m.launchPathRows(p)...)
-	rows = append(rows, fmt.Sprintf("Selected secrets: %d", m.launchPlan.secretCount))
+	plan, w := m.launchPlan, m.innerWidth()
+	rows := reviewLines("Project: "+plan.name, w)
+	add := func(line string) { rows = append(rows, reviewLines(line, w)...) }
+	add("Compose file")
+	add(plan.compose)
+	add("Environment")
+	add(m.launchSelection.Encrypted.Path)
+	add("Key name: " + plan.hint.Name)
+	add(fmt.Sprintf("Selected secrets: %d", plan.secretCount))
+	for _, service := range plan.services {
+		add("Service: " + service.Name)
+		add("Image: " + service.Image)
+		add("ID: sha256:" + service.ImageID)
+		add("Digest: sha256:" + service.Digest)
+		for _, secret := range service.Secrets {
+			add("Variable: " + secret.Key)
+			add("Alias: " + secret.Alias)
+			if secret.Type == "env" {
+				add("Env: " + secret.Target)
+			} else {
+				add("File: /run/secrets/" + secret.Target)
+			}
+		}
+	}
 	for _, line := range wrap("Only launch trusted Compose files. Services may access the host or be recreated.", w) {
 		rows = append(rows, warn.Render(line))
 	}
 	return rows
-}
-
-func (m *model) launchPathRows(p project.Project) []string {
-	var rows []string
-	for _, field := range [][2]string{{"Compose file", p.Compose.Path}, {"Environment", p.Encrypted.Path}} {
-		rows = append(rows, muted.Render(field[0]))
-		rows = append(rows, strings.Split(ansi.Hardwrap(escaped(field[1]), m.innerWidth(), true), "\n")...)
-	}
-	return rows
-}
-
-func (m *model) reviewFits(rows []string) bool {
-	height := m.height - 3 // Heading, subtitle, and keys.
-	if m.framed() {
-		height -= 4 // Frame and its two blank lines.
-	}
-	return len(rows) <= height
-}
-
-func (m *model) confirmLaunchKey(key string) tea.Cmd {
-	switch key {
-	case "esc", "n":
-		m.clearLaunch()
-		m.screen = home
-	case "y":
-		if m.launchPlan.run != nil && m.reviewFits(m.launchReviewRows()) {
-			m.screen = unlock
-			m.setNotice("", false)
-		}
-	}
-	return nil
 }
 
 func (m *model) launchCommand(label string, run func(context.Context) tea.Msg) tea.Cmd {
@@ -136,11 +127,7 @@ func (m *model) finishLaunchCheck(msg launchCheckedMsg) tea.Cmd {
 		m.launchPlan = msg.plan
 		m.launchSelection.Compose.Path = msg.plan.compose
 		m.keyInfo = msg.plan.hint
-		if m.config.Command == Up {
-			m.screen = unlock
-			return nil
-		}
-		m.screen = confirmLaunch
+		m.startReview(confirmLaunch)
 	}
 	return nil
 }

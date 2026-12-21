@@ -33,7 +33,7 @@ func TestSetupNamesBothFilesAndOpensEditor(t *testing.T) {
 		t.Fatal("setup did not suggest the private key filename")
 	}
 	press(m, tea.KeyEnter, 0)
-	if m.screen != confirmSetup || m.setup.path != private || !strings.Contains(rendered(t, m), name+".fort.json") {
+	if m.screen != confirmSetup || m.setup.path != private || !strings.Contains(readReview(t, m), encrypted) {
 		t.Fatal("setup did not review both destinations")
 	}
 	for _, output := range []string{private, encrypted} {
@@ -201,7 +201,7 @@ func TestSetupCannotConfirmClippedDestination(t *testing.T) {
 	press(m, tea.KeyEnter, 0)
 	m.Update(tea.PasteMsg{Content: filepath.Join(t.TempDir(), strings.Repeat("nested/", 100), "key.private")})
 	press(m, tea.KeyEnter, 0)
-	if !strings.Contains(rendered(t, m), "Enlarge") || press(m, 'y', 0) != nil || m.screen != confirmSetup {
+	if !strings.Contains(rendered(t, m), "↓ Next") || press(m, 'y', 0) != nil || m.screen != confirmSetup {
 		t.Fatal("setup allowed confirmation of a clipped destination")
 	}
 }
@@ -260,8 +260,8 @@ func TestAuthenticatedKeyChanges(t *testing.T) {
 			press(m, tea.KeyEnter, 0)
 			m.Update(tea.PasteMsg{Content: path})
 			press(m, tea.KeyEnter, 0)
-			press(m, 'y', 0)
 		}
+		press(m, 'y', 0)
 		if m.screen != unlock || !strings.Contains(rendered(t, m), "sandbox") {
 			t.Fatal("key change did not prompt for the current private key")
 		}
@@ -338,9 +338,7 @@ func TestKeyChangesRejectSameKeyUpdate(t *testing.T) {
 				press(m, tea.KeyEnter, 0)
 			}
 			updated := updateWithSameKey(t, m, key)
-			if action == 'k' {
-				press(m, 'y', 0)
-			}
+			press(m, 'y', 0)
 			if m.screen != unlock {
 				t.Fatal("missing unlock prompt")
 			}

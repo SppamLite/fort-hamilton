@@ -222,6 +222,26 @@ func (m *model) editRow(index int) tea.Cmd {
 	return cmd
 }
 
+// The one-line input can scroll past the only difference between two names.
+func (m *model) needsRowReview() bool {
+	name := m.input.Value()
+	if m.valueRejected || (secrets.Document{{Key: name}}).Validate() != nil {
+		return false
+	}
+	old, _ := m.session.Key(m.rowIndex)
+	return len(name) >= m.input.Width() || len(old) >= m.input.Width()
+}
+
+func (m *model) rowReview() []string {
+	name, w := m.input.Value(), m.innerWidth()
+	old, _ := m.session.Key(m.rowIndex)
+	if old != "" && old != name {
+		rows := append([]string{"Rename"}, reviewLines(old, w)...)
+		return append(append(rows, "To"), reviewLines(name, w)...)
+	}
+	return reviewLines(name, w)
+}
+
 func (m *model) applyRow() {
 	if m.valueRejected {
 		return

@@ -3,7 +3,7 @@
 
 import argparse
 import errno
-import fcntl
+
 import functools
 import hashlib
 import os
@@ -14,7 +14,7 @@ import re
 import select
 import shutil
 import signal
-import struct
+
 import subprocess
 import tempfile
 import termios
@@ -66,12 +66,12 @@ def create_fixtures(directory, debian):
 
 def confirm_up(binary, project, env, unlock=None, expected_error=None, wrong_key=False):
     master, slave = pty.openpty()
-    fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 24, 100, 0, 0))
+    termios.tcsetwinsize(slave, (48, 140))
     args = [binary, "up"]
     process = subprocess.Popen(args, cwd=project, env=dict(env, TERM="xterm-256color"), stdin=slave, stdout=slave, stderr=slave)
     os.close(slave)
     captured = bytearray()
-    entered = submitted = canceled = False
+    confirmed = entered = submitted = canceled = False
     deadline = time.monotonic() + 45
     try:
         while time.monotonic() < deadline:
@@ -86,8 +86,16 @@ def confirm_up(binary, project, env, unlock=None, expected_error=None, wrong_key
             if not chunk:
                 break
             captured.extend(chunk)
+            if unlock is None:
+                assert b"Confirm launch" not in captured and b"Enter the private key for" not in captured, "preflight reached review or unlock"
+                continue
+            if not confirmed:
+                assert b"Enter the private key for" not in captured, "unlock before review"
+                if b"Confirm launch" in captured and b"y Confirm" in captured:
+                    os.write(master, b"y")
+                    confirmed = True
+                continue
             if not entered and b"Enter the private key for fort-smoke:" in captured:
-                assert unlock is not None, "unexpected private key prompt"
                 os.write(master, b"\x1b[200~" + unlock + b"\x1b[201~")
                 entered = True
             if entered and not submitted and "••••".encode() in captured:
@@ -98,8 +106,8 @@ def confirm_up(binary, project, env, unlock=None, expected_error=None, wrong_key
                 canceled = True
         code = process.wait(timeout=1)
         assert b"private-sample-" not in captured and b"AGE-SECRET-KEY-" not in captured
-        assert b"y Confirm" not in captured, "fort up should go straight to unlock"
         if unlock is not None:
+            assert confirmed, "missing launch review"
             assert submitted, "missing named unlock prompt or masked input"
 
         if wrong_key:

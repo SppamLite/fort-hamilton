@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -102,6 +103,12 @@ func (m *model) activate(action editorAction) tea.Cmd {
 	case saveRows:
 		return m.save()
 	case doneRow:
+		if m.needsRowReview() {
+			m.reveal = false
+			m.value.EchoMode = textinput.EchoPassword
+			m.startReview(confirmRow)
+			return nil
+		}
 		m.applyRow()
 		if m.screen == rowForm {
 			return m.focusField(m.valueFocus)
@@ -177,7 +184,8 @@ func (m *model) editorPanel() editorPanel {
 	case editor, rowForm:
 		m.table(&p)
 	case confirmRemove:
-		p.lines = append(p.lines, "Delete the row from this draft?")
+		name, _ := m.session.Key(m.rowIndex)
+		p.lines = append(p.lines, reviewLines(name, m.innerWidth())...)
 	case confirmDiscard:
 		if m.session.Dirty() {
 			p.lines = append(p.lines, "Discard this draft?")

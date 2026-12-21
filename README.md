@@ -4,7 +4,7 @@ Your secrets. Your machine.
 
 Fort Hamilton (`fort`) is a terminal editor for application secrets on Linux. It encrypts the values you normally put in a `.env` file and saves them in `<name>.fort.json`. You can edit the file offline without Podman or a key service.
 
-To start services on a server, transfer the encrypted file, not the private key. Run `fort up` beside `compose.yaml` and unlock the file at the prompt. Each service gets only the secrets you select for it.
+To start services on a server, transfer the encrypted file, not the private key. Run `fort up` beside `compose.yaml`, review the launch plan and unlock the file at the prompt. Each service gets only the secrets you select for it.
 
 The [version 1 encryption format](docs/encryption.md) needs independent security review before production use.
 
@@ -111,6 +111,10 @@ Fort accepts UTF-8 files up to 8 MiB. Secret values must contain only printable 
 
 Run `fort` to open the terminal user interface (TUI). Use `↑` and `↓` to move, `Enter` to select and `q` to quit from the home screen. To reopen a file, choose `Edit secrets`.
 
+### Review before you confirm
+
+If a review needs more than one page, press `↓` for the next page or `↑` to go back. Fort accepts `y` only on the last page. If you resize the terminal, the review starts again on the first page. Press `Esc` to cancel.
+
 ### Unlock prompts
 
 Never put a private key in a shell command. At the masked prompt, paste one complete private key. You can paste the entire single-key file with its comments and line breaks. Fort does not save pasted keys.
@@ -133,7 +137,7 @@ If the editor shows `Directory sync failed`, keep it open and choose `Save` agai
 
 If another editor saves first, Fort combines independent edits in memory. If both editors changed the same variable differently, Fort shows the name but hides both values. Press `l` to keep your local change or `d` to keep the change on disk. Either change can be a deletion. Press `Esc` during the review to cancel all choices and return to your original draft. After the review, inspect the combined draft and choose `Save` again if you have unsaved changes. Fort does not export a plaintext copy.
 
-If the terminal does not send mouse clicks, use the keyboard. To select a button, press `←` or `→`, then `Enter`. Delete and discard confirmations start on `Cancel`.
+If the terminal does not send mouse clicks, use the keyboard. To select a button, press `←` or `→`, then `Enter`. If a variable name does not fit in the edit field, Fort shows the full name before it applies the edit. For a rename, review both names. The delete prompt shows the full name and hides the value. Delete and discard confirmations start on `Cancel`.
 
 | Action | Key |
 | --- | --- |
@@ -170,7 +174,7 @@ Fort writes the private key in plain text with permissions `0600`. It creates mi
 
 ### Inspect, rename, or rotate keys
 
-Choose `Key details` in `fort`. The name and fingerprint are hints until you unlock. Fort compares the entire public key, not the fingerprint. Changes require the current private key.
+Choose `Key details` in `fort`. The name and fingerprint are hints until you unlock. Fort compares the entire public key, not the fingerprint. Before a change, review the document path and key name. Press `y` to confirm, then unlock with the current private key.
 
 | Key | Result |
 | --- | --- |
@@ -194,7 +198,8 @@ Use local rootless Podman (Podman without root) 5.4.2 or newer and `podman-compo
    fort up
    ```
 
-4. At the [unlock prompt](#unlock-prompts), make sure that both paths are correct. Unlock to launch immediately, or press `Esc` to cancel. To review a plan first, run `fort` instead and choose `Up`. Press `y` to approve the plan before unlocking.
+4. Review the resolved Compose path, encrypted document path and key name. For each service, check the image reference, image ID and digest. Check each variable name and alias against the destination file or environment variable. Fort hides the values.
+5. On the last page, press `y` to approve the plan or `Esc` to cancel. At the [unlock prompt](#unlock-prompts), paste the private key and unlock to launch. The `Up` menu option uses the same review.
 
 Fort authenticates the entire document before it sends selected values to Podman. Canceling at the prompt or failing authentication leaves containers untouched. Once Compose starts, a failure can leave some services updated and others unchanged.
 

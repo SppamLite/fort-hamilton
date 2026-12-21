@@ -4,6 +4,10 @@ Use dummy values only. Never adapt these tests for real credentials. The default
 
 Run the build commands from the repository root on Linux `amd64`. Use Make, Go 1.27.4 or newer and Python 3.11 or newer. The Debian kit includes compiled programs, so its guest does not need Make or Go.
 
+The offline launch test uses a 15-row terminal to exercise a two-page review. The Debian kit uses a larger terminal so the test plan fits on one page.
+
+If you run `fort up` manually, review `Confirm launch` before you enter the private key. If the review spans several pages, the subtitle shows your position, for example `Page 1/3`. When the footer shows `↓ Next`, press Down once to read the next page. On the last page, press `y` when you see `y Confirm`. Use the same keys to review setup in `Create secrets`.
+
 ## Test without Podman or containers
 
 To test only the creation and decryption of two encrypted environments, run this command with Go 1.27.4 or newer. Leave `FORT_SMOKE_DIR` unset so Go removes the temporary files:
@@ -37,7 +41,7 @@ python3 -B fort-up.py --self-test
 
 By default, Make rebuilds `./fort` and copies it into a new kit directory. To keep an earlier kit, set `DEBIAN_KIT` to another unused path. For release acceptance, use `make debian-acceptance DEBIAN_FORT=dist/fort_linux_amd64_v1/fort` instead. This copies the exact tagged executable without rebuilding it. Compare its digest in `SHA256SUMS` with the approved release digest.
 
-The offline check uses the same executable for both simulated runtime pairs: Podman 5.4.2 with `podman-compose` 1.3.0 and Podman 6.2.1 with `podman-compose` 1.6.0. It tests the packaged fixture generator, key prompt and missing-image refusal. Older versions and `podman-compose` 2.0.0 must fail before unlock. The check does not call real Podman.
+The offline check uses the same executable for both simulated runtime pairs: Podman 5.4.2 with `podman-compose` 1.3.0 and Podman 6.2.1 with `podman-compose` 1.6.0. It tests the packaged fixture generator, launch review, key prompt and missing-image refusal. Older versions and `podman-compose` 2.0.0 must fail before unlock. The check does not call real Podman.
 
 Transfer the entire directory to the guest through a trusted channel. The kit contains no private keys. `fixtures.test` generates disposable keys and documents on the guest.
 
@@ -90,7 +94,7 @@ A Go helper creates fresh dummy key pairs and two encrypted environments. The te
 
 The test refuses to reuse a project with existing containers, secrets, or a pod. It tests [`fort up`](../../README.md#launch-with-fort-up) in a simulated terminal:
 
-- Fort rejects missing project files and a symlink in place of the encrypted document. A wrong key with the right name prompts a retry. Before unlock, Fort can only ask Podman for the runtime versions and local image details.
+- Fort rejects missing project files and a symlink in place of the encrypted document. After the test confirms the launch, a wrong key with the right name prompts a retry. Before unlock, Fort can only ask Podman for the runtime versions and local image details.
 - Fort masks a multiline key paste with comments. After the paste, the test looks for private key text and dummy plaintext in the project’s top-level files.
 - Only the two selected values reach the container. Neither appears in Podman command arguments or in the Podman process environment.
 - A missing image stops the launch without changing the running container or its secrets.

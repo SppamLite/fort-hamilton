@@ -59,7 +59,7 @@ func TestDotenvImportSavesSelectedFileDirectly(t *testing.T) {
 	press(m, tea.KeyEnter, 0)
 	private := m.setup.path
 	encrypted := filepath.Join(m.config.Project.Dir, "staging.fort.json")
-	view := rendered(t, m)
+	view := readReview(t, m)
 	for _, label := range []string{".env.staging", "3 variables", "staging.fort.json", "plaintext file stays unchanged", "could not determine whether Git"} {
 		if !strings.Contains(view, label) {
 			t.Fatalf("import review is missing %q", label)

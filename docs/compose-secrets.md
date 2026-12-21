@@ -72,7 +72,7 @@ Use the same non-root Linux account for Fort and Podman. Each user has a separat
 1. Go to the directory that contains `compose.yaml` and the encrypted document.
 2. For a new service, add its definition to `compose.yaml`. For an update, change the `image:` tag. [Select the secrets](#opt-in-syntax) that the service needs.
 3. For each new registry image, run `podman pull IMAGE`. Replace `IMAGE` with its full reference from `compose.yaml`. Fort does not pull or build images.
-4. Run [`fort up`](../README.md#launch-with-fort-up) and unlock at the prompt. Do not pass a file with `x-fort-sops` directly to `podman-compose`.
+4. Run [`fort up`](../README.md#launch-with-fort-up), review the images and secret destinations, then confirm and unlock. Do not pass a file with `x-fort-sops` directly to `podman-compose`.
 5. Open [Logs](../README.md#read-container-status-and-logs) in `fort` or inspect the containers in Cockpit. If the application has a health endpoint, test it. A successful launch does not mean that the application is ready.
 
 Before the unlock prompt, Fort resolves the Compose path and records the local image ID and SHA-256 digest for each image. Before it stages secrets, Fort locks the project directories and compares the path, both files and the images with the versions it read before the prompt. If any of them changed, review the project and start again. Fort sends full local image IDs to Compose so that a later tag change cannot select a different image.

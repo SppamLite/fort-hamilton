@@ -11,7 +11,6 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/charmbracelet/x/ansi"
 
 	"fort-hamilton.sppamlitte.us/internal/identity"
 	"fort-hamilton.sppamlitte.us/internal/project"
@@ -96,7 +95,7 @@ func launchModel(t *testing.T, command Command) (*model, *identity.PrivateKey, *
 	} else {
 		complete(t, m, press(m, tea.KeyEnter, 0))
 	}
-	if command == Up && m.screen != unlock || command == Home && m.screen != confirmLaunch {
+	if m.screen != confirmLaunch {
 		t.Fatalf("unexpected launch screen %v in mode %v", m.screen, command)
 	}
 	return m, key, c
@@ -107,20 +106,13 @@ func TestLaunchUnlocksOnceWithoutAnEditor(t *testing.T) {
 		for _, mode := range []string{"paste", "retryAfterPath"} {
 			m, key, c := launchModel(t, command)
 			view := rendered(t, m)
-			labels := []string{"Environment", "Compose file"}
-			if command == Home {
-				labels = append(labels, "fort-test", "Selected secrets: 1", "may access the host", "y Confirm")
-			} else if strings.Contains(view, "y Confirm") {
-				t.Fatal("CLI up requires a redundant confirmation")
-			}
+			labels := []string{"Environment", "Compose file", "fort-test", "Selected secrets: 1", "may access the host", "y Confirm"}
 			for _, label := range labels {
 				if !strings.Contains(view, label) {
 					t.Fatalf("launch view is missing %q", label)
 				}
 			}
-			if command == Home {
-				press(m, 'y', 0)
-			}
+			press(m, 'y', 0)
 			if m.screen != unlock || !strings.Contains(rendered(t, m), "Enter the private key for sandbox:") {
 				t.Fatal("launch must show the named prompt")
 			}
@@ -163,6 +155,7 @@ func TestLaunchFailureAndCancellation(t *testing.T) {
 	for _, mode := range []string{"cancel", "corrupt", "deployment"} {
 		t.Run(mode, func(t *testing.T) {
 			m, key, c := launchModel(t, Up)
+			press(m, 'y', 0)
 			m.Update(tea.PasteMsg{Content: key.ExportPrivate()})
 			if mode == "corrupt" {
 				if err := os.WriteFile(m.config.Project.Encrypted.Path, []byte("{}"), 0o600); err != nil {
@@ -186,37 +179,6 @@ func TestLaunchFailureAndCancellation(t *testing.T) {
 				t.Fatal("launch called the deployment boundary before verification or after cancellation")
 			}
 		})
-	}
-}
-
-func TestLaunchReviewFitsOrRequiresResize(t *testing.T) {
-	m, _, _ := launchModel(t, Home)
-	m.launchSelection.Dir = "/tmp/fort"
-	m.launchSelection.Encrypted.Path = "/tmp/fort/.fort.json"
-	m.launchSelection.Compose.Path = "/tmp/fort/compose.yaml"
-	for _, size := range []tea.WindowSizeMsg{{Width: 80, Height: 24}, {Width: 32, Height: 15}} {
-		m.Update(size)
-		view := rendered(t, m)
-		for _, part := range []string{"/tmp/fort/.fort.json", "/tmp/fort/compose.yaml", "y Confirm"} {
-			if !strings.Contains(view, part) {
-				t.Fatalf("launch review at %dx%d is missing %q", size.Width, size.Height, part)
-			}
-		}
-		if len(strings.Split(view, "\n")) > size.Height {
-			t.Fatal("launch review exceeds the terminal height")
-		}
-		for _, line := range strings.Split(view, "\n") {
-			if ansi.StringWidth(line) > size.Width {
-				t.Fatal("launch review exceeds the terminal width")
-			}
-		}
-	}
-	m.launchSelection.Compose.Path = "/" + strings.Repeat("nested/", 100) + "compose.yaml"
-	if cmd := press(m, 'y', 0); cmd != nil || m.screen != confirmLaunch {
-		t.Fatal("should not confirm a path that doesn't fit on the review screen")
-	}
-	if !strings.Contains(rendered(t, m), "Enlarge the terminal") {
-		t.Fatal("launch review should explain how to show all paths")
 	}
 }
 
@@ -244,9 +206,7 @@ func TestLaunchRejectsSameKeyUpdate(t *testing.T) {
 	for _, command := range []Command{Home, Up} {
 		m, key, c := launchModel(t, command)
 		updateWithSameKey(t, m, key)
-		if command == Home {
-			press(m, 'y', 0)
-		}
+		press(m, 'y', 0)
 		m.Update(tea.PasteMsg{Content: key.ExportPrivate()})
 		complete(t, m, press(m, tea.KeyEnter, 0))
 		if c.calls != 0 || m.launchPlan.run != nil || (command == Home && m.screen != launchResult) || (command == Up && m.commandErr == nil) {

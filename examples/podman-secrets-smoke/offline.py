@@ -23,9 +23,9 @@ def paste(data):
     return b"\x1b[200~" + data + b"\x1b[201~"
 
 
-def session(directory, env, args, steps, status=0, *, rows=32, timeout=12, binary=ROOT / "fort"):
+def session(directory, env, args, steps, status=0, *, rows=48, timeout=12, binary=ROOT / "fort"):
     master, slave = pty.openpty()
-    termios.tcsetwinsize(slave, (rows, 110))
+    termios.tcsetwinsize(slave, (rows, 140))
     proc = subprocess.Popen([binary, *args], cwd=directory, env=env,
                             stdin=slave, stdout=slave, stderr=slave)
     os.close(slave)
@@ -116,7 +116,8 @@ elif op != ['secret', 'ls']: sys.exit(1)
     good = path.read_bytes()
     legacy = server / ".fort.json"
     legacy.write_bytes(good)
-    assert b"keep exactly one" in session(server, env, ["up"], [], status=1)
+    output = session(server, env, ["up"], [], status=1)
+    assert b"keep exactly one" in output and b"Confirm launch" not in output and prompt not in output
     legacy.unlink()
     compose = server / "compose.yaml"
     original = compose.read_text()
@@ -125,19 +126,23 @@ elif op != ['secret', 'ls']: sys.exit(1)
         mixed = original.replace("type: mount", "type: env").replace("target: api-token", "target: API_TOKEN")
         compose.write_text(mixed.replace("    secrets:", f"    {setting}\n    secrets:"))
         output = session(server, env, ["up"], [], status=1)
-        assert error in output and b"private-marker" not in output and prompt not in output
+        assert error in output and b"private-marker" not in output
+        assert b"Confirm launch" not in output and prompt not in output
         assert not (tools / "probe").exists() and not (tools / "called").exists()
     compose.write_text(original)
     bad = json.loads(good)
     bad["mac"] = ("A" if bad["mac"][0] != "A" else "B") + bad["mac"][1:]
     path.write_text(json.dumps(bad))
-    steps = [(prompt, paste(key)), (MASK, b"\r")]
-    output = session(server, env, ["up"], steps, status=1)
-    assert b"authenticate" in output and b"y Confirm" not in output
+    # At 15 rows this fixture needs two pages. Wait for each footer, not
+    # page numbers: the terminal can redraw just the changed digits.
+    steps = [("↓ Next".encode(), b"\x1b[B"), (b"y Confirm", b"y"), (prompt, paste(key)), (MASK, b"\r")]
+    output = session(server, env, ["up"], steps, status=1, rows=15)
+    assert b"Confirm launch" in output and b"authenticate" in output
+    assert b"API_TOKEN" in output and b"/run/secrets/api-token" in output
     assert os.fsencode(path) in output and os.fsencode(server / "compose.yaml") in output
     assert (tools / "probe").exists() and not (tools / "called").exists()
     path.write_bytes(good)
-    assert b"started" in session(server, env, ["up"], steps)
+    assert b"started" in session(server, env, ["up"], steps, rows=15)
     assert (tools / "started").exists()
     assert (tools / "digest").read_text() == hashlib.sha256(VALUE).hexdigest()
     assert set(server.iterdir()) == {path, server / "compose.yaml"}

@@ -35,7 +35,14 @@ type envSecret struct {
 	key, target string
 }
 
+// SecretReview describes a managed secret's selector and literal destination.
+type SecretReview struct {
+	Key, Alias, Type, Target string
+}
+
 type servicePlan struct {
+	image      string
+	secrets    []SecretReview
 	options    []string // Native Podman --secret options, never values.
 	env        []envSecret
 	fixedBytes int // Known Compose environment and argument sizes, including pointers.
@@ -110,7 +117,7 @@ func rewriteWithImages(data []byte, scope, generation string, resolve func([]str
 		setField(service, "image", str(image))
 		setField(service, "pull_policy", str("never"))
 		images[image] = true
-		var plan servicePlan
+		plan := servicePlan{image: image}
 		if err := plan.rewriteReferences(service, managed, used); err != nil {
 			return composeConfig{}, fmt.Errorf("service %q: %w", name, err)
 		}
@@ -218,6 +225,7 @@ func (plan *servicePlan) rewriteReferences(service *yaml.Node, managed map[strin
 			return errors.New("a service has duplicate Fort secret targets")
 		}
 		targets[slot] = true
+		plan.secrets = append(plan.secrets, SecretReview{Key: b.key, Alias: alias, Type: mode, Target: target})
 		plan.options = append(plan.options, b.name+",type="+mode+",target="+target)
 		used[alias] = true
 	}

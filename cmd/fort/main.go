@@ -27,6 +27,7 @@ Run fort in your project directory to create and edit secrets, manage keys,
 and view container status and logs.
 Run fort up to start services detached. The current directory needs
 compose.yaml and exactly one encrypted document (.fort.json or <name>.fort.json).
+Review the images and secret destinations. Press y on the last page to confirm.
 At the masked prompt, paste the private key. Keep the key file off the server.`
 
 var version = "development"

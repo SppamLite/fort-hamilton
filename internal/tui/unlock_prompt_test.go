@@ -184,6 +184,7 @@ func TestTerminalPaste(t *testing.T) {
 			press(m, 'n', 0)
 			m.Update(tea.PasteMsg{Content: "updated"})
 			press(m, tea.KeyEnter, 0)
+			press(m, 'y', 0)
 			comment := "# private-marker"
 			if mode == "bracketed" {
 				comment += strings.Repeat("z", 5000)

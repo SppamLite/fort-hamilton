@@ -98,7 +98,7 @@ awk -v file="$deb" '$2 == file' SHA256SUMS | sha256sum --strict -c - &amp;&amp;
       <div class="rail">
         <h2 id="editor-title">Secrets editor</h2>
         <p class="note">Run <code>fort</code> and choose <strong>Create secrets</strong>. Name the key pair and edit secrets offline without Podman. Back up the private key separately.</p>
-        <p class="note">Transfer only the encrypted document (for example, <code>bath-beach-sandbox.fort.json</code>) to your Compose project. Run <code>fort up</code> and unlock at the prompt.</p>
+        <p class="note">Transfer only the encrypted document (for example, <code>bath-beach-sandbox.fort.json</code>) to your Compose project. Run <code>fort up</code>, review the launch plan and unlock at the prompt.</p>
       </div>
       <figure>
         <a href="fort-editor.png"><img src="fort-editor.png" width="880" height="391" alt="Open full-size Fort editor screenshot: three example keys with hidden values, DB_PASSWORD selected, encrypted file saved."></a>

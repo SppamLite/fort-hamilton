@@ -87,6 +87,7 @@ const (
 	editor
 	rowForm
 	searchForm
+	confirmRow
 	confirmRemove
 	confirmDiscard
 	resolveConflict
@@ -127,6 +128,8 @@ type model struct {
 	reviewed    secrets.Revision
 	keyChange   keyChange
 	publicPage  int
+	reviewPage  int
+	reviewRows  []string
 	private     privateInput
 	setup       keySetup
 	importIndex int
@@ -202,8 +205,14 @@ func (m *model) failAction(err error) tea.Cmd {
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
-		m.width, m.height = msg.Width, msg.Height
-		m.sizeInputs()
+		if m.width != msg.Width || m.height != msg.Height {
+			m.width, m.height = msg.Width, msg.Height
+			m.sizeInputs()
+			switch m.screen {
+			case confirmLaunch, confirmSetup, confirmRow:
+				m.startReview(m.screen)
+			}
+		}
 	case refreshedMsg:
 		if msg.err != nil {
 			if msg.probe {
@@ -337,12 +346,16 @@ func (m *model) key(key tea.KeyPressMsg) tea.Cmd {
 			m.setNotice("", false)
 			return m.refresh(false)
 		}
-	case keyName, keyPath, confirmSetup:
+	case keyName, keyPath:
 		return m.setupKey(key)
 	case rowForm, searchForm:
 		return m.inputKey(key)
-	case confirmLaunch:
-		return m.confirmLaunchKey(k)
+	case confirmLaunch, confirmSetup, confirmRow:
+		cmd := m.reviewKey(k)
+		if m.screen != confirmLaunch && m.screen != confirmRow && m.screen != confirmSetup {
+			m.reviewRows = nil
+		}
+		return cmd
 	case launchResult:
 		if k == "enter" || k == "esc" {
 			m.screen = home

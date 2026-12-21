@@ -85,7 +85,7 @@ func (m *model) unlockKey(key tea.KeyPressMsg) tea.Cmd {
 		}
 		m.screen = home
 		if m.action == launchContainers {
-			m.screen = confirmLaunch
+			m.startReview(confirmLaunch)
 		} else if m.keyChange != noKeyChange {
 			m.backToKeyDetails()
 		}
@@ -191,9 +191,5 @@ func (m *model) unlockBody() (string, string, []string, []string) {
 		keys = []string{visibility, submit + " · Esc Cancel"}
 	}
 	path := m.displayPath(m.config.Project.Encrypted.Path)
-	if m.config.Command == Up {
-		rows = append(rows, m.launchPathRows(m.launchSelection)...)
-		path = "Podman Compose"
-	}
 	return title, path, rows, keys
 }

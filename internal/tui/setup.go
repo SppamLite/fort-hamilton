@@ -8,7 +8,6 @@ import (
 	"unicode"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/charmbracelet/x/ansi"
 
 	"fort-hamilton.sppamlitte.us/internal/app"
 	"fort-hamilton.sppamlitte.us/internal/identity"
@@ -80,7 +79,8 @@ func (m *model) keyDetailsKey(key string) tea.Cmd {
 		return m.beginInput(keyName, "New key name", false)
 	case "r":
 		m.keyChange = rotateKey
-		return m.unlockReviewedKey()
+		m.startReview(confirmSetup)
+		return nil
 	case "k":
 		m.keyChange = replaceKey
 		return m.beginSetup(keySetup{})
@@ -148,7 +148,8 @@ func (m *model) setupKey(key tea.KeyPressMsg) tea.Cmd {
 			m.setup.name = name
 			if m.keyChange == renameKey {
 				m.resetForm()
-				return m.unlockReviewedKey()
+				m.startReview(confirmSetup)
+				return nil
 			}
 			m.setup.path = identity.DefaultPath(m.config.Project.Dir, name)
 			if strings.Contains(m.setup.path, "AGE-SECRET-KEY-") {
@@ -172,34 +173,34 @@ func (m *model) setupKey(key tea.KeyPressMsg) tea.Cmd {
 			m.setup.path = resolved
 			m.setup.keyWarning = identity.KeyGitWarning(resolved)
 			m.resetForm()
-			m.setNotice("", false)
-			m.screen = confirmSetup
+			m.startReview(confirmSetup)
 		}
 	default:
-		if m.screen != confirmSetup {
-			return m.updateInput(key)
-		}
-		switch key.String() {
-		case "n":
-			return m.beginInput(keyPath, m.setup.path, false)
-		case "y":
-			if !m.reviewFits(m.setupReview()) {
-				return nil
-			}
-			if m.keyChange == replaceKey {
-				return m.unlockReviewedKey()
-			}
-			return m.changeKey(nil)
-		}
+		return m.updateSetup(key)
 	}
 	return nil
 }
 
 func (m *model) setupReview() []string {
-	w := m.innerWidth()
-	rows := wrap("Key name: "+m.setup.name, w)
-	rows = append(rows, muted.Render("Save private key to"))
-	rows = append(rows, strings.Split(ansi.Hardwrap(escaped(m.setup.path), w, true), "\n")...)
+	w, projectDir := m.innerWidth(), m.config.Project.Dir
+	var rows []string
+	add := func(line string) { rows = append(rows, reviewLines(line, w)...) }
+	if m.keyChange != noKeyChange {
+		add("Encrypted document")
+		add(m.config.Project.Encrypted.Path)
+		add("Current key: " + m.keyInfo.Name)
+		if m.keyChange == rotateKey {
+			return append(rows, wrap("Encrypt all values again with the same key pair.", w)...)
+		}
+		add("New key name: " + m.setup.name)
+		if m.keyChange == renameKey {
+			return rows
+		}
+	} else {
+		add("Key name: " + m.setup.name)
+	}
+	add("Save private key to")
+	add(m.setup.path)
 	if m.setup.keyWarning != "" {
 		for _, row := range wrap(m.setup.keyWarning, w) {
 			rows = append(rows, warn.Render(row))
@@ -208,11 +209,11 @@ func (m *model) setupReview() []string {
 	if m.keyChange == replaceKey {
 		return append(rows, wrap("Replace the key pair for this document. Keep your old private key for backups.", w)...)
 	}
-	rows = append(rows, muted.Render("Create encrypted document"))
-	rows = append(rows, strings.Split(ansi.Hardwrap(m.setup.name+project.EncryptedSuffix, w, true), "\n")...)
+	add("Create encrypted document")
+	add(filepath.Join(projectDir, m.setup.name+project.EncryptedSuffix))
 	if m.setup.source != "" {
-		rows = append(rows, muted.Render(fmt.Sprintf("Import %s from", variableCount(len(m.setup.rows)))))
-		rows = append(rows, strings.Split(ansi.Hardwrap(escaped(m.setup.source), w, true), "\n")...)
+		add(fmt.Sprintf("Import %s from", variableCount(len(m.setup.rows))))
+		add(filepath.Join(projectDir, m.setup.source))
 		rows = append(rows, wrap("The plaintext file stays unchanged.", w)...)
 		if m.setup.gitWarning != "" {
 			for _, row := range wrap(m.setup.gitWarning, w) {
@@ -237,11 +238,10 @@ func (m *model) setupBody() (string, string, []string, []string) {
 	}
 	switch m.screen {
 	case confirmSetup:
-		rows := m.setupReview()
-		if !m.reviewFits(rows) {
-			return title, "Confirm key pair", wrap("Enlarge the terminal to read the full review.", w), []string{"Esc Cancel"}
+		if m.keyChange == rotateKey {
+			title = "Rotate document"
 		}
-		return title, "Confirm key pair", rows, []string{"y Confirm · n Edit · Esc Cancel"}
+		return m.reviewBody(title, "Review before confirming")
 	case setupResult:
 		style, status := good, "Ready"
 		if m.warning {

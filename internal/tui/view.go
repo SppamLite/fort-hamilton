@@ -263,7 +263,7 @@ func (m *model) detailBody() (title, subtitle string, rows, keys []string) {
 		rows = append(rows, "p  View full public key", "n  Rename key", "r  Rotate document", "k  Replace key pair")
 		return "Key details", path + " · Not verified", rows, []string{"Esc Back"}
 	case publicKey:
-		page, size := m.currentPublicPage(), m.publicPageSize()
+		page, size := m.currentPublicPage(), m.pageSize()
 		lines := m.publicKeyLines()
 		return "Public key", fmt.Sprintf("Not verified · Page %d/%d", page+1, m.publicPages()),
 			lines[page*size : min(len(lines), (page+1)*size)], []string{"↑↓ Page · Esc Back"}
@@ -301,8 +301,7 @@ func (m *model) detailBody() (title, subtitle string, rows, keys []string) {
 				keys = []string{"Printable ASCII only", "⇧Tab Name · ↓ Done · Esc Cancel"}
 			}
 		case confirmRemove:
-			title = "Environment / Delete"
-			subtitle, _ = m.session.Key(m.rowIndex)
+			title, subtitle = "Environment / Delete", "Delete this name from the draft?"
 		case confirmDiscard:
 			title, subtitle = "Unsaved changes", "The file will not change."
 			if !m.session.Dirty() {
@@ -319,12 +318,9 @@ func (m *model) detailBody() (title, subtitle string, rows, keys []string) {
 	case searchForm:
 		return "Find secrets", "Search matches variable names only.", []string{m.input.View()}, []string{"Enter Apply · Esc Cancel"}
 	case confirmLaunch:
-		rows := m.launchReviewRows()
-		if !m.reviewFits(rows) {
-			return "Confirm launch", "Review the launch plan", wrap("Enlarge the terminal to review all paths before confirming.", w), []string{"Esc Cancel"}
-		}
-		return "Confirm launch", "Review the launch plan", rows, []string{"y Confirm · Esc Cancel"}
-
+		return m.reviewBody("Confirm launch", "Review the launch plan")
+	case confirmRow:
+		return m.reviewBody("Confirm variable", "Apply this edit to the draft?")
 	case launchBusy:
 		return m.busyLabel, "Podman Compose", nil, []string{"Esc Cancel launch"}
 	case launchResult:
@@ -353,7 +349,7 @@ func (m *model) publicKeyLines() []string {
 	return strings.Split(ansi.Hardwrap(m.keyInfo.PublicKey, m.innerWidth(), true), "\n")
 }
 
-func (m *model) publicPageSize() int {
+func (m *model) pageSize() int {
 	height := m.height - 3 // Header, subtitle, and keys.
 	if m.framed() {
 		height -= 4
@@ -362,7 +358,7 @@ func (m *model) publicPageSize() int {
 }
 
 func (m *model) publicPages() int {
-	size := m.publicPageSize()
+	size := m.pageSize()
 	return (len(m.publicKeyLines()) + size - 1) / size
 }
 
