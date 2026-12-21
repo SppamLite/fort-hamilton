@@ -52,7 +52,7 @@ Before the next production upgrade, make these changes to Fort:
 
 [Fort](../internal/project/launch_linux.go) now uses `pull_policy: never`, `up -d --no-build` and `--in-pod=false`. It tests the temporary wrapper before staging. [The Compose rewrite](../internal/project/compose_secrets.go) removes managed secret references and sets the generation label on every service. The [wrapper](../internal/project/delegate.sh) uses `com.docker.compose.service` to add native [Podman secret options](https://github.com/containers/podman/blob/v5.4.2/docs/source/markdown/options/secret.md) to `run` and `create`. It rejects `pull`, `build`, missing or duplicate service labels and missing or unsafe pull policies.
 
-The wrapper records failed creation attempts. Fort reports partial failure and skips cleanup even if Compose returns zero. Fort also checks the running containers after Compose exits (item 3). Item 6 still requires validation of mixed sources.
+The wrapper records failed creation attempts. Fort reports partial failure and skips cleanup even if Compose returns zero. Fort also checks the running containers after Compose exits (item 3). Fort also checks for conflicting sources before unlock (item 6).
 
 The [provider test](../internal/project/delegate_linux_test.go) exercises the launch path directly without changing the 1.6.0 version restriction. Run it with `FORT_TEST_LAUNCH_PROVIDER=/usr/bin/podman-compose go test -mod=readonly -count=1 -run '^TestLaunchProvider$' ./internal/project`. Use a trusted provider. Both tested providers passed with a Podman stand-in. Before production use, test real container networking without a shared pod, delivery, rotation and recovery on Debian 13.
 
@@ -87,9 +87,11 @@ Use a dedicated non-root account and trusted images. Protect the actual Podman s
 
 ### 6. Server: an explicit `env_file` can undo the protection of a Fort migration
 
-Fort disables automatic `.env` loading but [passes other service fields through](../internal/project/compose_secrets.go#L69-L90). Both [1.3.0](https://github.com/containers/podman-compose/blob/v1.3.0/podman_compose.py#L1069-L1089) and [1.6.0](https://github.com/containers/podman-compose/blob/v1.6.0/podman_compose.py#L1346-L1375) convert `env_file` entries to `-e NAME=value` arguments. With 1.6.0, I observed a dummy marker in `create` arguments when a service used an explicit file alongside an external secret. The separate `make test-compose-argv` test also exposed both of its ordinary Compose variables as expected. Neither result shows that Fort put a managed value in an argument.
+At the reviewed revision, Fort disabled automatic `.env` loading but passed explicit `env_file` entries through. Both [1.3.0](https://github.com/containers/podman-compose/blob/v1.3.0/podman_compose.py#L1069-L1089) and [1.6.0](https://github.com/containers/podman-compose/blob/v1.6.0/podman_compose.py#L1346-L1375) convert `env_file` entries to `-e NAME=value` arguments. With 1.6.0, I observed a dummy marker in `create` arguments when a service used an explicit file alongside an external secret. The separate `make test-compose-argv` test also exposed both of its ordinary Compose variables as expected. Neither result shows that Fort put a managed value in an argument.
 
-Remove old plaintext inputs from Compose, including explicit `env_file`, literal secret values and overlapping `environment` targets. Prefer `x-fort-sops` mounts. [Target validation](../internal/project/compose_secrets.go#L127-L178) only compares managed references. Reject ambiguous destinations or require an explicit review of mixed sources. Test a different dummy marker per service and an unselected marker. Make sure that only the intended service receives each value and that no marker appears in provider arguments or logs.
+[Fort now rejects](../internal/project/compose_secrets.go) explicit `env_file` on every service before unlock. For each service, it checks Fort environment targets against both forms of `environment` and checks Fort targets against other secret references. It cannot identify plaintext credentials under unrelated names. Remove those values from Compose. Prefer `x-fort-sops` mounts.
+
+For the live Debian test, use a different dummy marker per service and an unselected marker. Make sure that only the intended service receives each value and that no marker appears in provider arguments or logs.
 
 ### 7. Both hosts: approval does not bind all inputs to the same revision
 

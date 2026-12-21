@@ -32,10 +32,12 @@ For secrets that Fort manages, follow these rules:
 
 - Put only `x-fort-sops` under each top-level alias.
 - Select at least one secret in at least one service. Use literal `source` and `target` fields. The only other field you can add is `type`.
-- Use a different target for each secret of the same type in a service.
+- Use a different target for each secret of the same type in a service. Do not point another Compose secret at a Fort mount or environment variable.
 - Do not set `io.fort-hamilton.generation` or `com.docker.compose.service` on any service. Fort uses these labels to track generations and select secrets for each service.
 
-Fort does not load `.env` automatically. It does not supply decrypted values to `environment:`, `env_file:` or `${...}` expressions. Compose still handles any explicit `env_file:` entries.
+Fort disables automatic `.env` loading and rejects `env_file` on every service, including services that use no Fort secrets. Compose can put values from these files in Podman command arguments. Move secrets into the encrypted document and select them with `x-fort-sops`.
+
+Use `environment` only for nonsecret settings. If a service uses a Fort `type: env` secret, use literal variable names in its `environment` mapping or list. For example, if the secret targets `API_TOKEN`, remove both `API_TOKEN=value` and bare `API_TOKEN` entries from that service. Other services can use the same variable name. Fort does not supply decrypted values to `${...}` expressions or detect credentials stored under unrelated names.
 
 ### Empty values and size limits
 

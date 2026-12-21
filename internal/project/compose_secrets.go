@@ -3,6 +3,7 @@ package project
 import (
 	"errors"
 	"fmt"
+	"path"
 	"regexp"
 	"slices"
 	"strings"
@@ -95,9 +96,9 @@ func rewriteCompose(data []byte, scope, generation string) (composeConfig, error
 		setField(service, "image", str(image))
 		setField(service, "pull_policy", str("never"))
 		images[image] = true
-		options, err := rewriteReferences(field(service, "secrets"), managed, used)
+		options, err := rewriteReferences(service, managed, used)
 		if err != nil {
-			return composeConfig{}, err
+			return composeConfig{}, fmt.Errorf("service %q: %w", name, err)
 		}
 		cfg.services[name] = options
 		if err := cfg.planReplicas(scope, name, service); err != nil {
@@ -138,7 +139,11 @@ func rewriteCompose(data []byte, scope, generation string) (composeConfig, error
 	return cfg, nil
 }
 
-func rewriteReferences(refs *yaml.Node, managed map[string]binding, used map[string]bool) ([]string, error) {
+func rewriteReferences(service *yaml.Node, managed map[string]binding, used map[string]bool) ([]string, error) {
+	if field(service, "env_file") != nil {
+		return nil, errors.New("remove env_file because Compose can expose its values in command arguments")
+	}
+	refs := field(service, "secrets")
 	if refs == nil {
 		return nil, nil
 	}
@@ -148,6 +153,7 @@ func rewriteReferences(refs *yaml.Node, managed map[string]binding, used map[str
 	var options []string
 	unmanaged := refs.Content[:0]
 	targets := make(map[string]bool)
+	hasEnv := false
 	for _, ref := range refs.Content {
 		source := ref
 		if ref.Kind == yaml.MappingNode {
@@ -178,6 +184,7 @@ func rewriteReferences(refs *yaml.Node, managed map[string]binding, used map[str
 		}
 		mode := "mount"
 		if isEnv {
+			hasEnv = true
 			mode = "env"
 		}
 		slot := mode + ":" + target
@@ -188,8 +195,71 @@ func rewriteReferences(refs *yaml.Node, managed map[string]binding, used map[str
 		options = append(options, b.name+",type="+mode+",target="+target)
 		used[alias] = true
 	}
+	if hasEnv {
+		if err := checkEnvironment(field(service, "environment"), targets); err != nil {
+			return nil, err
+		}
+	}
+	if len(options) != 0 {
+		for _, ref := range unmanaged {
+			if err := checkUnmanagedTarget(ref, targets); err != nil {
+				return nil, err
+			}
+		}
+	}
 	refs.Content = unmanaged
 	return options, nil
+}
+
+func checkEnvironment(env *yaml.Node, targets map[string]bool) error {
+	if env == nil || env.ShortTag() == "!!null" {
+		return nil
+	}
+	if env.Kind != yaml.MappingNode && env.Kind != yaml.SequenceNode {
+		return errors.New("use an environment mapping or list with literal variable names")
+	}
+	for i, entry := range env.Content {
+		if env.Kind == yaml.MappingNode && i%2 != 0 {
+			continue
+		}
+		key := text(entry)
+		if env.Kind == yaml.SequenceNode {
+			key, _, _ = strings.Cut(key, "=")
+		}
+		if key == "" || strings.TrimSpace(key) != key || strings.ContainsAny(key, "=$*\x00\r\n") {
+			return errors.New("use literal variable names in environment alongside Fort env secrets")
+		}
+		if targets["env:"+key] {
+			return fmt.Errorf("remove %q from environment because a Fort secret supplies it", key)
+		}
+	}
+	return nil
+}
+
+// Check after collecting all managed targets so the order of references is irrelevant.
+func checkUnmanagedTarget(ref *yaml.Node, targets map[string]bool) error {
+	target := text(ref)
+	if ref.Kind == yaml.MappingNode {
+		target = text(field(ref, "source"))
+		if explicit := field(ref, "target"); explicit != nil {
+			target = text(explicit)
+		}
+	}
+	kind := field(ref, "type")
+	if target == "" || strings.ContainsAny(target, "$,\x00") || (kind != nil && text(kind) != "mount" && text(kind) != "env") {
+		return errors.New("use literal secret targets and types alongside Fort secrets")
+	}
+	slot := "env:" + target
+	if text(kind) != "env" {
+		if !path.IsAbs(target) {
+			target = path.Join("/run/secrets", target)
+		}
+		slot = "mount:" + strings.TrimPrefix(path.Clean(target), "/run/secrets/")
+	}
+	if targets[slot] {
+		return errors.New("a Compose secret and a Fort secret share the same target")
+	}
+	return nil
 }
 
 func addGenerationLabel(service *yaml.Node, generation string) error {

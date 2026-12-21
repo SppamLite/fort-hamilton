@@ -113,6 +113,16 @@ elif op not in (['image', 'exists'], ['secret', 'ls']): sys.exit(1)
     legacy.write_bytes(good)
     assert b"keep exactly one" in session(server, env, ["up"], [], status=1)
     legacy.unlink()
+    compose = server / "compose.yaml"
+    original = compose.read_text()
+    for setting, error in [("env_file: private-marker.env", b"env_file"),
+                           ("environment: [API_TOKEN=private-marker]", b"environment")]:
+        mixed = original.replace("type: mount", "type: env").replace("target: api-token", "target: API_TOKEN")
+        compose.write_text(mixed.replace("    secrets:", f"    {setting}\n    secrets:"))
+        output = session(server, env, ["up"], [], status=1)
+        assert error in output and b"private-marker" not in output and prompt not in output
+        assert not (tools / "probe").exists() and not (tools / "called").exists()
+    compose.write_text(original)
     bad = json.loads(good)
     bad["mac"] = ("A" if bad["mac"][0] != "A" else "B") + bad["mac"][1:]
     path.write_text(json.dumps(bad))
@@ -127,7 +137,7 @@ elif op not in (['image', 'exists'], ['secret', 'ls']): sys.exit(1)
     assert (tools / "digest").read_text() == hashlib.sha256(VALUE).hexdigest()
     assert set(server.iterdir()) == {path, server / "compose.yaml"}
     assert path.read_bytes() == good and b"AGE-SECRET-KEY-" not in good
-    print("PASS: named setup, editor, transfer, rejected MAC, exact secret stdin, no server key file")
+    print("PASS: named setup, editor, transfer, rejected mixed sources and MAC, exact secret stdin, no server key file")
 
 
 if __name__ == "__main__":

@@ -385,6 +385,67 @@ func TestComposeOptInValidation(t *testing.T) {
 	}
 }
 
+func TestComposeRefusesMixedSecretSources(t *testing.T) {
+	for _, tc := range []struct{ setting, want string }{
+		{"env_file: private-marker.env", "env_file"},
+		{"env_file: [private-marker.env]", "env_file"},
+		{"env_file: [{path: private-marker.env, required: false}]", "env_file"},
+		{"env_file: null", "env_file"},
+		{"environment: {APP_TOKEN: private-marker}", "environment"},
+		{"environment: {APP_TOKEN: null}", "environment"},
+		{"environment: [APP_TOKEN]", "environment"},
+		{"environment: ['APP_TOKEN=private-marker=more']", "environment"},
+		{"environment: ['${KEY}=private-marker']", "literal"},
+		{"environment: {'APP_TOKEN=private-marker': null}", "literal"},
+		{"environment: APP_TOKEN=private-marker", "environment"},
+	} {
+		data := strings.Replace(launchYAML, "pull_policy: always", tc.setting, 1)
+		_, err := rewriteCompose([]byte(data), "fort", "gen")
+		if err == nil || !strings.Contains(err.Error(), tc.want) || strings.Contains(err.Error(), "private-marker") {
+			t.Errorf("expected safe %s error, got %v", tc.want, err)
+		}
+	}
+	data := strings.Replace(launchYAML, "  helper:", "  helper:\n    env_file: private-marker.env", 1)
+	if _, err := rewriteCompose([]byte(data), "fort", "gen"); err == nil || !strings.Contains(err.Error(), `service "helper"`) {
+		t.Fatalf("env_file on a service without secrets: %v", err)
+	}
+}
+
+func TestComposeRefusesOverlappingUnmanagedSecrets(t *testing.T) {
+	for _, ref := range []string{
+		"app-token",
+		"{source: preexisting, target: /run/secrets/app-token}",
+		"{source: preexisting, target: app-token, type: mount}",
+		"{source: preexisting, target: APP_TOKEN, type: env}",
+		"{source: APP_TOKEN, type: env}",
+		"{source: preexisting, target: '${TARGET}'}",
+	} {
+		data := strings.Replace(launchYAML, "      - preexisting\n", "", 1)
+		data = strings.Replace(data, "    secrets:\n", "    secrets:\n      - "+ref+"\n", 1)
+		if _, err := rewriteCompose([]byte(data), "fort", "gen"); err == nil || !strings.Contains(err.Error(), "target") {
+			t.Errorf("expected target error for %q, got %v", ref, err)
+		}
+	}
+}
+
+func TestComposeAllowsDistinctEnvironmentTargets(t *testing.T) {
+	for _, setting := range []string{
+		"environment: {LOG_LEVEL: info, PUBLIC_URL: '${URL}', app_token: lower}",
+		"environment: [LOG_LEVEL=info, 'PUBLIC_URL=${URL}', 'MESSAGE=APP_TOKEN=public', LANG]",
+	} {
+		data := strings.Replace(launchYAML, "pull_policy: always", setting, 1)
+		data = strings.Replace(data, "  helper:", "  helper:\n    environment: {APP_TOKEN: unrelated}", 1)
+		data = strings.Replace(data, "- preexisting", "- {source: preexisting, target: APP_TOKEN, type: mount}", 1)
+		cfg, err := rewriteCompose([]byte(data), "fort", "gen")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(cfg.yaml), "LOG_LEVEL") || !strings.Contains(string(cfg.yaml), "unrelated") || len(cfg.services["app"]) != 2 {
+			t.Fatal("unrelated settings or secret options changed")
+		}
+	}
+}
+
 func startLaunchTest(ctx context.Context, plan *LaunchPlan) <-chan error {
 	result := make(chan error, 1)
 	go func() { _, err := plan.Run(ctx, launchDoc()); result <- err }()
