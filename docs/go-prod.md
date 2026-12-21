@@ -21,12 +21,6 @@ Use a disposable non-root account and dummy credentials only. Do not run failure
 - [ ] Decide whether restart requires an operator. Test logout and a cold reboot before anyone logs in. Do not put a private key in a service unit or command line.
 - [ ] Install the [tagged Debian package](releases.md) in a clean guest. Test package upgrade and rollback. Keep a known-good package and recovery instructions offline.
 
-## Remaining code changes
-
-| Area | Acceptance criteria |
-| --- | --- |
-| [Launch limits](../internal/project/launch_linux.go) | Reject environment entries that exceed Linux process limits before staging. Test the single-entry and total size limits. Bound secret creation and Compose execution times. Test stalls before and after Compose starts. |
-
 ## Hardening and release work
 
 - [ ] Preserve `U+FFFD` or refuse unsupported terminal input explicitly. Import, name-only edits and reopen preserve it, but the current Ultraviolet decoder drops it before Fort receives raw or bracketed input. Retest both modes in `TestValueTerminalPaste` after a decoder fix. Do not migrate affected values until they round-trip correctly.

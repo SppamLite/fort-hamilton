@@ -322,6 +322,59 @@ esac
 	assertNoLaunchFile(t, plan, "unexpected")
 }
 
+func TestLaunchPhaseTimeouts(t *testing.T) {
+	for _, phase := range []string{"staging", "compose"} {
+		t.Run(phase, func(t *testing.T) {
+			plan := launchFixture(t)
+			stageLimit, composeLimit := stagingTimeout, composeTimeout
+			if phase == "staging" {
+				stageLimit = 250 * time.Millisecond
+			} else {
+				composeLimit = 250 * time.Millisecond
+			}
+			writeLauncher(t, plan, fmt.Sprintf(`
+case "$1:$2" in
+  secret:create)
+    if test -f staged && test '%s' = staging; then
+      : > stalled
+      exec /bin/sleep 60
+    fi
+    /bin/cat >/dev/null
+    : > staged;;
+  compose:--podman-path)
+    : > compose-started
+    : > stalled
+    /bin/sleep 60;;
+  secret:ls)
+    test "$5" = 'name=^%s-%s-'
+    : > cleanup;;
+  *) : > unexpected; exit 93;;
+esac
+`, phase, plan.scope, plan.generation))
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			result := make(chan error, 1)
+			go func() {
+				_, err := plan.run(ctx, launchDoc(), stageLimit, composeLimit)
+				result <- err
+			}()
+			err := waitForLaunchResult(t, result)
+			if !errors.Is(err, context.DeadlineExceeded) || errors.Is(err, ErrLaunchCleanup) || errors.Is(err, ErrLaunchPartial) != (phase == "compose") {
+				t.Fatalf("unexpected %s timeout: %v", phase, err)
+			}
+			readLaunchTest(t, plan, "stalled")
+			if phase == "staging" {
+				assertNoLaunchFile(t, plan, "compose-started")
+				readLaunchTest(t, plan, "cleanup")
+			} else {
+				assertNoLaunchFile(t, plan, "cleanup")
+				readLaunchTest(t, plan, "compose-started")
+			}
+			assertNoLaunchFile(t, plan, "unexpected")
+		})
+	}
+}
+
 func TestLaunchHandlesStagingCancellation(t *testing.T) {
 	plan := launchFixture(t)
 	const id = "1111111111111111111111111"
@@ -491,7 +544,7 @@ func TestComposeAllowsDistinctEnvironmentTargets(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !strings.Contains(string(cfg.yaml), "LOG_LEVEL") || !strings.Contains(string(cfg.yaml), "unrelated") || len(cfg.services["app"]) != 2 {
+		if !strings.Contains(string(cfg.yaml), "LOG_LEVEL") || !strings.Contains(string(cfg.yaml), "unrelated") || len(cfg.services["app"].options) != 2 {
 			t.Fatal("unrelated settings or secret options changed")
 		}
 	}

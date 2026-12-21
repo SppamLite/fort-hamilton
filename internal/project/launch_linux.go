@@ -28,6 +28,8 @@ const (
 	maxComposeSize = 2 << 20
 	secretLimit    = 512000 // Podman rejects this size and larger.
 	launchTimeout  = 15 * time.Second
+	stagingTimeout = time.Minute
+	composeTimeout = 5 * time.Minute
 )
 
 var (
@@ -149,6 +151,10 @@ func (p *LaunchPlan) SecretCount() int { return len(p.config.bindings) }
 // Run stages only the selected entries and starts the stack. A cleanup error
 // alone reports a successful launch with incomplete pruning.
 func (p *LaunchPlan) Run(ctx context.Context, doc secrets.Document) (launched bool, err error) {
+	return p.run(ctx, doc, stagingTimeout, composeTimeout)
+}
+
+func (p *LaunchPlan) run(ctx context.Context, doc secrets.Document, stageLimit, composeLimit time.Duration) (bool, error) {
 	if p.used.Swap(true) {
 		return false, errors.New("launch plan has already been used")
 	}
@@ -183,22 +189,21 @@ func (p *LaunchPlan) Run(ctx context.Context, doc secrets.Document) (launched bo
 	if err := p.recheck(ctx); err != nil {
 		return false, err
 	}
-	for i, b := range p.config.bindings {
-		cmd := p.command(ctx, "secret", "create", "--label", scopeLabel+"="+p.scope,
-			"--label", generationLabel+"="+p.generation, b.name, "-")
-		cmd.Stdin = strings.NewReader(values[i])
-		if err := cmd.Run(); err != nil {
-			return false, p.abandon(ctx, errors.New("could not stage a Fort secret; no Compose launch was attempted"))
-		}
-		values[i] = ""
+	if err := p.stage(ctx, values, stageLimit); err != nil {
+		return false, p.abandon(ctx, err)
 	}
-
-	cmd := p.composeUp(ctx, delegate)
+	compose, cancelCompose := context.WithTimeout(ctx, composeLimit)
+	defer cancelCompose()
+	cmd := p.composeUp(compose, delegate)
 	if err := cmd.Start(); err != nil {
-		return false, p.abandon(ctx, errors.New("could not start Podman Compose"))
+		return false, p.abandon(ctx, preflightError(compose, "could not start Podman Compose"))
 	}
-	if err := cmd.Wait(); err != nil {
-		return false, errors.Join(ctx.Err(), ErrLaunchPartial)
+	// After Start, even a timeout can leave containers using the new secrets.
+	if err := cmd.Wait(); err != nil || compose.Err() != nil {
+		if errors.Is(compose.Err(), context.DeadlineExceeded) {
+			return false, fmt.Errorf("the Compose launch timed out (%w): %w", compose.Err(), ErrLaunchPartial)
+		}
+		return false, errors.Join(compose.Err(), ErrLaunchPartial)
 	}
 	if _, err := os.Stat(filepath.Join(filepath.Dir(delegate), "failed")); !errors.Is(err, os.ErrNotExist) {
 		return false, ErrLaunchPartial
@@ -211,11 +216,32 @@ func (p *LaunchPlan) Run(ctx context.Context, doc secrets.Document) (launched bo
 	return true, p.clean(cleanup, false)
 }
 
+func (p *LaunchPlan) stage(ctx context.Context, values []string, limit time.Duration) error {
+	// Bound the entire generation, not just each individual Podman call.
+	ctx, cancel := context.WithTimeout(ctx, limit)
+	defer cancel()
+	for i, b := range p.config.bindings {
+		cmd := p.command(ctx, "secret", "create", "--label", scopeLabel+"="+p.scope,
+			"--label", generationLabel+"="+p.generation, b.name, "-")
+		cmd.Stdin = strings.NewReader(values[i])
+		cmd.WaitDelay = time.Second
+		if err := cmd.Run(); err != nil || ctx.Err() != nil {
+			if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+				return fmt.Errorf("secret creation timed out before Compose started: %w", ctx.Err())
+			}
+			return preflightError(ctx, "could not stage a Fort secret; no Compose launch was attempted")
+		}
+		values[i] = ""
+	}
+	return nil
+}
+
 func (p *LaunchPlan) composeUp(ctx context.Context, delegate string) *exec.Cmd {
 	cmd := p.command(ctx, "compose", "--podman-path", delegate,
 		"--in-pod=false", "--env-file", "/dev/null", "-f", "-", "-p", p.scope, "up", "-d", "--no-build")
 	cmd.Env = append(slices.Clone(p.env), "FORT_LOCAL_PODMAN="+p.podman)
 	cmd.Stdin = bytes.NewReader(p.config.yaml)
+	cmd.WaitDelay = time.Second
 	return cmd
 }
 
@@ -229,10 +255,10 @@ func (p *LaunchPlan) localDelegate(ctx context.Context) (string, func(), error) 
 	}
 	cleanup := func() { _ = os.RemoveAll(dir) }
 	path := filepath.Join(dir, "podman")
-	for service, options := range p.config.services {
+	for service, plan := range p.config.services {
 		// The delegate prepends each option, so write in reverse order.
 		var data strings.Builder
-		for _, option := range slices.Backward(options) {
+		for _, option := range slices.Backward(plan.options) {
 			data.WriteString(option + "\n")
 		}
 		if err := os.WriteFile(filepath.Join(dir, "service-"+service), []byte(data.String()), 0o600); err != nil {
@@ -244,6 +270,8 @@ func (p *LaunchPlan) localDelegate(ctx context.Context) (string, func(), error) 
 		cleanup()
 		return "", nil, errors.New("could not prepare a local Podman delegate")
 	}
+	ctx, cancel := context.WithTimeout(ctx, launchTimeout)
+	defer cancel()
 	if err := podmanCommand(ctx, path, dir, p.env, "--fort-check").Run(); err != nil {
 		cleanup()
 		return "", nil, preflightError(ctx, "cannot execute the Podman delegate in /tmp")
@@ -280,6 +308,10 @@ func (p *LaunchPlan) selectValues(doc secrets.Document) ([]string, error) {
 			return nil, fmt.Errorf("selected variable %q exceeds the Podman secret limit of 511,999 bytes", b.key)
 		}
 		values[i] = value
+	}
+	if err := p.config.checkProcessLimits(byKey); err != nil {
+		clear(values)
+		return nil, err
 	}
 	return values, nil
 }

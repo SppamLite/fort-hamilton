@@ -31,11 +31,21 @@ type binding struct {
 	name string
 }
 
+type envSecret struct {
+	key, target string
+}
+
+type servicePlan struct {
+	options    []string // Native Podman --secret options, never values.
+	env        []envSecret
+	fixedBytes int // Known Compose environment and argument sizes, including pointers.
+}
+
 type composeConfig struct {
 	yaml       []byte
 	images     []string
 	bindings   []binding
-	services   map[string][]string // Service name to native Podman --secret options, never values.
+	services   map[string]servicePlan
 	containers map[string]replica
 }
 
@@ -86,7 +96,7 @@ func rewriteWithImages(data []byte, scope, generation string, resolve func([]str
 	if services == nil || services.Kind != yaml.MappingNode || len(services.Content) == 0 {
 		return composeConfig{}, errors.New("expected a nonempty services mapping")
 	}
-	cfg := composeConfig{services: make(map[string][]string), containers: make(map[string]replica)}
+	cfg := composeConfig{services: make(map[string]servicePlan), containers: make(map[string]replica)}
 	used, images := make(map[string]bool), make(map[string]bool)
 	for i := 0; i < len(services.Content); i += 2 {
 		name, service := text(services.Content[i]), services.Content[i+1]
@@ -100,11 +110,14 @@ func rewriteWithImages(data []byte, scope, generation string, resolve func([]str
 		setField(service, "image", str(image))
 		setField(service, "pull_policy", str("never"))
 		images[image] = true
-		options, err := rewriteReferences(service, managed, used)
-		if err != nil {
+		var plan servicePlan
+		if err := plan.rewriteReferences(service, managed, used); err != nil {
 			return composeConfig{}, fmt.Errorf("service %q: %w", name, err)
 		}
-		cfg.services[name] = options
+		if err := plan.measureProcess(service); err != nil {
+			return composeConfig{}, fmt.Errorf("service %q: %w", name, err)
+		}
+		cfg.services[name] = plan
 		if err := cfg.planReplicas(scope, name, service); err != nil {
 			return composeConfig{}, fmt.Errorf("service %q: %w", name, err)
 		}
@@ -154,21 +167,19 @@ func rewriteWithImages(data []byte, scope, generation string, resolve func([]str
 	return cfg, nil
 }
 
-func rewriteReferences(service *yaml.Node, managed map[string]binding, used map[string]bool) ([]string, error) {
+func (plan *servicePlan) rewriteReferences(service *yaml.Node, managed map[string]binding, used map[string]bool) error {
 	if field(service, "env_file") != nil {
-		return nil, errors.New("remove env_file because Compose can expose its values in command arguments")
+		return errors.New("remove env_file because Compose can expose its values in command arguments")
 	}
 	refs := field(service, "secrets")
 	if refs == nil {
-		return nil, nil
+		return nil
 	}
 	if refs.Kind != yaml.SequenceNode {
-		return nil, errors.New("service secrets must be a sequence")
+		return errors.New("service secrets must be a sequence")
 	}
-	var options []string
 	unmanaged := refs.Content[:0]
 	targets := make(map[string]bool)
-	hasEnv := false
 	for _, ref := range refs.Content {
 		source := ref
 		if ref.Kind == yaml.MappingNode {
@@ -176,7 +187,7 @@ func rewriteReferences(service *yaml.Node, managed map[string]binding, used map[
 		}
 		alias := text(source)
 		if !aliasPattern.MatchString(alias) {
-			return nil, errors.New("services need literal secret sources")
+			return errors.New("services need literal secret sources")
 		}
 		b, ok := managed[alias]
 		if !ok {
@@ -188,42 +199,42 @@ func rewriteReferences(service *yaml.Node, managed map[string]binding, used map[
 		isEnv := text(kind) == "env"
 		if !aliasPattern.MatchString(target) || (isEnv && !keyPattern.MatchString(target)) ||
 			(kind != nil && text(kind) != "mount" && !isEnv) {
-			return nil, fmt.Errorf("managed secret %q needs a literal filename or an env variable as its target", alias)
+			return fmt.Errorf("managed secret %q needs a literal filename or an env variable as its target", alias)
 		}
 		for i := 0; i < len(ref.Content); i += 2 {
 			switch ref.Content[i].Value {
 			case "source", "target", "type":
 			default:
-				return nil, fmt.Errorf("managed secret %q supports only source, target, and type", alias)
+				return fmt.Errorf("managed secret %q supports only source, target, and type", alias)
 			}
 		}
 		mode := "mount"
 		if isEnv {
-			hasEnv = true
+			plan.env = append(plan.env, envSecret{key: b.key, target: target})
 			mode = "env"
 		}
 		slot := mode + ":" + target
 		if targets[slot] {
-			return nil, errors.New("a service has duplicate Fort secret targets")
+			return errors.New("a service has duplicate Fort secret targets")
 		}
 		targets[slot] = true
-		options = append(options, b.name+",type="+mode+",target="+target)
+		plan.options = append(plan.options, b.name+",type="+mode+",target="+target)
 		used[alias] = true
 	}
-	if hasEnv {
+	if len(plan.env) > 0 {
 		if err := checkEnvironment(field(service, "environment"), targets); err != nil {
-			return nil, err
+			return err
 		}
 	}
-	if len(options) != 0 {
+	if len(plan.options) != 0 {
 		for _, ref := range unmanaged {
 			if err := checkUnmanagedTarget(ref, targets); err != nil {
-				return nil, err
+				return err
 			}
 		}
 	}
 	refs.Content = unmanaged
-	return options, nil
+	return nil
 }
 
 func checkEnvironment(env *yaml.Node, targets map[string]bool) error {

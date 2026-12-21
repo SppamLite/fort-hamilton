@@ -41,7 +41,14 @@ Use `environment` only for nonsecret settings. If a service uses a Fort `type: e
 
 ### Empty values and size limits
 
-Fort authenticates the whole document but sends only the values that services select. For both `mount` and `env`, each selected variable must exist and contain 1–511,999 UTF-8 bytes. If a value is missing, empty or too large, Fort reports which condition failed before it creates any Podman secrets or changes containers.
+Fort authenticates the whole document but sends only the values that services select. Each selected variable must exist and contain 1–511,999 UTF-8 bytes. If a value is missing, empty or too large, Fort stops before it creates any Podman secrets or changes containers.
+
+Linux imposes two more limits on `type: env`:
+
+- Each `NAME=value` entry, including its final zero byte, must fit in 32 memory pages (131,072 bytes on Debian 13 `amd64`). Fort uses the target name, not the name in the encrypted document.
+- Each service has a shared limit for its arguments and environment. Fort estimates this limit from the host stack limit and reserves one page for the executable path and runtime settings. It counts each secret target separately, plus the Compose `environment`, `command` and `entrypoint` entries and their pointers. Image defaults, variable substitutions and container settings can change the actual space available.
+
+If an environment variable exceeds either limit, use a mounted file instead.
 
 An unused declaration needs no matching variable. An unselected variable can contain an empty string. Fort never substitutes a space or newline for an empty string.
 
@@ -91,6 +98,8 @@ After Compose exits, Fort checks that every expected replica is running with the
 Do not reuse Fort’s secret names or labels outside Fort. Fort uses them to decide what it can remove. If a crash leaves unused secrets, a later successful `fort up` removes unused generations.
 
 ### Automatic cleanup
+
+Fort allows one minute to create all secrets for a launch and five minutes for Compose to start the stack. If either operation times out, Fort stops the corresponding process group. The same cleanup rules apply as for cancellation.
 
 | When | What Fort does |
 | --- | --- |
