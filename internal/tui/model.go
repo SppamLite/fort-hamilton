@@ -142,6 +142,7 @@ type model struct {
 	input      textinput.Model
 	value      textinput.Model
 	valueFocus bool
+	button     editorAction
 
 	query       string
 	selected    int
@@ -248,6 +249,17 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.finishLaunch(msg)
 	case logsMsg:
 		return m, m.updateLogs(msg)
+	case tea.MouseClickMsg:
+		return m, m.editorClick(msg)
+	case tea.MouseWheelMsg:
+		if m.screen == editor && !m.tooSmall() && m.button == noAction {
+			switch msg.Button {
+			case tea.MouseWheelUp:
+				return m, m.editorKey("up")
+			case tea.MouseWheelDown:
+				return m, m.editorKey("down")
+			}
+		}
 	case tea.KeyPressMsg:
 		return m, m.key(msg)
 	case tea.PasteMsg:
@@ -291,6 +303,9 @@ func (m *model) key(key tea.KeyPressMsg) tea.Cmd {
 	canQuitHome := m.screen == home && k == "q"
 	if m.tooSmall() && k != "esc" && !canQuitHome && m.screen != confirmDiscard && m.screen != launchResult {
 		return nil
+	}
+	if m.button != noAction && !m.tooSmall() {
+		return m.buttonKey(k)
 	}
 	//exhaustive:enforce
 	switch m.screen {

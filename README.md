@@ -86,7 +86,7 @@ For a first run, start in an empty directory on a trusted machine. Use dummy val
 3. Choose a new private key file outside the project. Press `Enter` to accept the suggested path under `$XDG_CONFIG_HOME/fort/keys/`, normally `~/.config/fort/keys/bath-beach-sandbox.private`.
 4. Review both paths. For `bath-beach-sandbox`, Fort creates `bath-beach-sandbox.private` at the suggested location and `bath-beach-sandbox.fort.json` in the project. Press `y` to create both files, `n` to edit the private key path or `Esc` to cancel. Fort never overwrites either file during setup.
 5. In the editor, press `n` to add a row. Type `API_TOKEN`. Press `Tab` and enter `not-a-real-token`.
-6. Press `Enter` to apply the row. Press `s` to save the file.
+6. Choose `Done` to apply the row. Choose `Save` to write the encrypted file.
 7. [Back up the private key](#key-backup-and-recovery). You need it to reopen the file.
 
 ## Import an existing dotenv file
@@ -125,19 +125,25 @@ Do not reveal input in a shared or recorded terminal. Press `↓` to show or hid
 
 ### Editor controls
 
-Values start hidden. Do not reveal them in a shared or recorded terminal. For a multiline value, paste the text or type `\n` for a newline.
+Click a name or value to edit it. Click `Done` to apply the row in memory. Only `Save` writes the encrypted file. Values start hidden. Do not choose `Reveal` in a shared or recorded terminal.
+
+If the terminal does not send mouse clicks, use the keyboard. To select a button, press `←` or `→`, then `Enter`. Delete and discard confirmations start on `Cancel`.
 
 | Action | Key |
 | --- | --- |
 | Move between rows | `↑` / `↓` |
 | Add a row or edit the selected row | `n` / `Enter` |
-| Switch between name and value | `Tab` |
-| Apply the row without saving the file | `Enter` in the form |
+| Move from name to value or back to name | `Tab` / `Shift+Tab` |
+| Focus the row buttons (Done, Reveal, Cancel) | `↓` in either field |
+| Apply the row without saving the file | `↓`, then `Enter` in either field |
+| Focus the table buttons (Add, Find, Reveal, Delete, Save) | `Tab` in the table |
 | Find a variable by name | `/` |
-| Remove the selected row | `d`, then `y` |
-| Show or hide a value | `r` in the list, `↓` in the form |
-| Save changes to disk | `s` |
-| Go back | `Esc` |
+| Save changes to disk | `Shift+Tab`, then `Enter` in the table |
+| Leave the buttons, cancel an edit or go back | `Esc` |
+
+In the value field, `Tab` inserts a tab and `Enter` inserts a carriage return. Fort treats backslashes literally. For example, typing `\n` inserts two characters, not a newline. For multiline values, use a terminal that preserves line endings during paste or import a reviewed file.
+
+Do not type or paste values that contain the Unicode replacement character (`U+FFFD`). The terminal decoder drops it even with bracketed paste. Import a reviewed file instead.
 
 ## Security
 

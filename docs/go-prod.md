@@ -2,15 +2,15 @@
 
 The baseline is Debian 13 `amd64`, rootless Podman 5.4.2 and `podman-compose` 1.3.0. Fort accepts Podman 5.4.2 or newer and `podman-compose` 1.3.0 or newer in the 1.x series. Use the same Fort executable for both runtime pairs. [Live release acceptance](#live-release-acceptance) is still pending.
 
-## Next code change: prevent pasted text from running editor commands
+## Verify editor input in deployment terminals
 
-Without terminal paste markers, the [value editor](../internal/tui/editor.go) can treat part of a secret as a command. For example, paste `first`, a carriage return and `second` into a masked field. The carriage return applies `first`, then the `s` in `second` can save it without an explicit Save command.
+The [value editor](../internal/tui/editor.go) treats tabs and line breaks as data. Choose `Done` to apply a row, then `Save` to write the file. See [editor controls](../README.md#editor-controls) for the keyboard commands.
 
-- [ ] Add a terminal regression test for this sequence. Reopen the dummy document and compare the stored bytes without printing them.
-- [ ] Keep text input separate from editor shortcuts. Preserve the exact bytes or refuse the input clearly. Pasted text must never trigger Save or Reveal.
-- [ ] Test slow input, tabs, shortcut letters, CR, LF and CRLF with and without paste markers. Repeat in the workstation terminal and over SSH or Cockpit if used.
+- [x] Test `first`, a carriage return and `second` through the terminal decoder. Reopen the dummy document before and after an explicit save. Compare bytes without printing them.
+- [x] Test slow input, tabs, shortcut letters, CR, LF and CRLF with and without paste markers in [automated tests](../internal/tui/editor_panel_test.go). Make sure that the value stays masked and the editor does not apply or save the row.
+- [ ] Repeat in the workstation terminal and over SSH or Cockpit if used. Test the buttons, keyboard controls and mouse wheel after a resize. Make sure that the browser does not intercept required keys.
 
-Until this passes, avoid unmarked multiline pastes. Use a terminal with tested bracketed paste or import a reviewed file.
+Until the live tests pass, avoid unmarked multiline pastes. Use a terminal with tested bracketed paste or import a reviewed file.
 
 ## Before production use
 
@@ -43,7 +43,7 @@ Use a disposable non-root account and dummy credentials only. Do not run failure
 
 ## Hardening and release work
 
-- [ ] Preserve `U+FFFD` or refuse unsupported input explicitly. Test paste, import, a name-only edit and reopen. Do not migrate affected values until they round-trip correctly.
+- [ ] Preserve `U+FFFD` or refuse unsupported terminal input explicitly. Import, name-only edits and reopen preserve it, but the current Ultraviolet decoder drops it before Fort receives raw or bracketed input. Retest both modes in `TestValueTerminalPaste` after a decoder fix. Do not migrate affected values until they round-trip correctly.
 - [ ] Enforce one encrypted document per directory under the creation lock. Test concurrent setup with different filenames. Let users reconcile conflicting edits without exporting plaintext.
 - [ ] Show complete names, paths, images and secret destinations before approval, without values. Test similar 255-byte names and deep paths at `32×15` and `80×24`, including delete confirmation and direct `fort up`.
 - [ ] Extend [package tests](../internal/dev/packages/check.go) to cover Debian metadata, the `fort-validator` conflict, executable ownership and permissions, and exactly one checksum per artifact.

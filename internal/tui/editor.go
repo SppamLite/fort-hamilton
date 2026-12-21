@@ -3,6 +3,7 @@ package tui
 import (
 	"errors"
 	"strconv"
+	"strings"
 
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
@@ -50,10 +51,13 @@ func newInput(placeholder string, masked bool) textinput.Model {
 
 func (m *model) resetForm() {
 	m.input, m.value = textinput.Model{}, textinput.Model{}
-	m.valueFocus, m.reveal = false, false
+	m.valueFocus, m.reveal, m.button = false, false, noAction
 }
 
 func (m *model) updateInput(msg tea.Msg) tea.Cmd {
+	if m.button != noAction {
+		return nil
+	}
 	switch m.screen {
 	case keyName, keyPath:
 		return m.updateSetup(msg)
@@ -82,43 +86,59 @@ func (m *model) updateInput(msg tea.Msg) tea.Cmd {
 func insertEscaped(input *textinput.Model, text string) {
 	current := []rune(input.Value())
 	pos := input.Position()
-	insert := escaped(text)
+	insert := fieldText(text)
 	input.SetValue(string(current[:pos]) + insert + string(current[pos:]))
 	input.SetCursor(pos + len([]rune(insert)))
 }
 
+// The widget strips U+FFFD, so represent it like other escaped data.
+func fieldText(s string) string {
+	return strings.ReplaceAll(escaped(s), "\ufffd", `\ufffd`)
+}
+
+func (m *model) focusField(value bool) tea.Cmd {
+	m.valueFocus, m.button = value, noAction
+	if value {
+		m.input.Blur()
+		return m.value.Focus()
+	}
+	m.value.Blur()
+	return m.input.Focus()
+}
+
 func (m *model) inputKey(msg tea.KeyPressMsg) tea.Cmd {
+	if m.screen == rowForm {
+		// Without paste markers CR, LF and Tab arrive as key presses. None
+		// of them can leave the value or activate an editor command.
+		if m.valueFocus && msg.Text != "" {
+			msg.Text = fieldText(msg.Text)
+			return m.updateInput(msg)
+		}
+		switch msg.String() {
+		case "down":
+			m.input.Blur()
+			m.value.Blur()
+			m.button = doneRow
+			return nil
+		case "shift+tab":
+			return m.focusField(false)
+		case "tab", "enter", "ctrl+j":
+			if !m.valueFocus {
+				return m.focusField(true)
+			}
+			insertEscaped(&m.value, map[string]string{"tab": "\t", "enter": "\r", "ctrl+j": "\n"}[msg.String()])
+			return nil
+		}
+	}
 	switch msg.String() {
 	case "esc":
 		m.screen = editor
 		m.resetForm()
 		m.setNotice("", false)
 	case "enter":
-		switch m.screen {
-		case rowForm:
-			m.applyRow()
-		case searchForm:
-			m.query, m.selected = m.input.Value(), 0
-			m.screen = editor
-			m.resetForm()
-		}
-	case "tab", "shift+tab":
-		if m.screen == rowForm {
-			m.valueFocus = !m.valueFocus
-			if m.valueFocus {
-				m.input.Blur()
-				return m.value.Focus()
-			}
-			m.value.Blur()
-			return m.input.Focus()
-		}
-		return m.updateInput(msg)
-	case "down", "ctrl+r":
-		if m.screen != rowForm {
-			return m.updateInput(msg)
-		}
-		toggleVisibility(&m.value)
-		m.reveal = m.value.EchoMode == textinput.EchoNormal
+		m.query, m.selected = m.input.Value(), 0
+		m.screen = editor
+		m.resetForm()
 	default:
 		return m.updateInput(msg)
 	}
@@ -157,31 +177,27 @@ func (m *model) editorKey(key string) tea.Cmd {
 	switch key {
 	case "esc", "q":
 		return m.closeEditor(false)
-	case "up", "k", "shift+tab":
+	case "tab":
+		m.button = addRow
+	case "shift+tab":
+		m.button = saveRows
+	case "up", "k":
 		m.selected = max(0, m.selected-1)
 		m.reveal = false
-	case "down", "j", "tab":
+	case "down", "j":
 		m.selected = min(max(0, len(rows)-1), m.selected+1)
 		m.reveal = false
-	case "n", "ctrl+n":
+	case "n":
 		return m.editRow(-1)
 	case "enter":
 		if len(rows) > 0 {
 			return m.editRow(rows[m.selected])
 		}
-	case "delete", "d":
-		if len(rows) > 0 {
-			m.rowIndex, m.screen, m.reveal = rows[m.selected], confirmRemove, false
-			m.setNotice("", false)
-		}
-	case "r", "ctrl+r":
-		m.reveal = len(rows) > 0 && !m.reveal
-	case "/", "ctrl+f":
+	case "/":
 		cmd := m.beginInput(searchForm, "Search by key", false)
 		m.input.SetValue(m.query)
 		return cmd
-	case "s", "ctrl+s":
-		return m.save()
+
 	}
 	return nil
 }
@@ -200,7 +216,7 @@ func (m *model) editRow(index int) tea.Cmd {
 	m.rowIndex = index
 	m.input.SetValue(entry.Key)
 	m.value = newInput("Empty value", true)
-	m.value.SetValue(escaped(entry.Value))
+	m.value.SetValue(fieldText(entry.Value))
 	m.sizeInputs()
 	return cmd
 }
@@ -208,7 +224,7 @@ func (m *model) editRow(index int) tea.Cmd {
 func (m *model) applyRow() {
 	val, err := strconv.Unquote(`"` + m.value.Value() + `"`)
 	if err != nil {
-		m.setNotice("Invalid escape. Press ↓ to inspect, or paste literal text.", true)
+		m.setNotice("Incomplete escape. Choose Reveal to inspect the value.", true)
 		return
 	}
 	entry := secrets.Entry{Key: m.input.Value(), Value: val}
@@ -264,9 +280,10 @@ func (m *model) finishSave(msg savedMsg) tea.Cmd {
 }
 
 func (m *model) closeEditor(quit bool) tea.Cmd {
+	m.button = noAction
 	if err := m.session.Close(false); errors.Is(err, app.ErrDiscardRequired) {
 		m.resetForm()
-		m.discardQuit, m.screen = quit, confirmDiscard
+		m.discardQuit, m.screen, m.button = quit, confirmDiscard, cancelRow
 		m.setNotice("", false)
 		return nil
 	}
@@ -286,8 +303,9 @@ func (m *model) exitEditor(quit bool) tea.Cmd {
 func (m *model) confirmKey(key string) tea.Cmd {
 	switch key {
 	case "esc", "n":
-		m.screen = editor
+		m.screen, m.button = editor, noAction
 	case "y":
+		m.button = noAction
 		if m.screen == confirmDiscard {
 			return m.exitEditor(m.discardQuit)
 		}

@@ -53,7 +53,8 @@ func TestSetupNamesBothFilesAndOpensEditor(t *testing.T) {
 	if err := m.session.Add(doc[0]); err != nil {
 		t.Fatal(err)
 	}
-	complete(t, m, press(m, 's', tea.ModCtrl))
+	press(m, tea.KeyTab, tea.ModShift)
+	complete(t, m, press(m, tea.KeyEnter, 0))
 	opened, _, err := m.store.Open(encrypted, key)
 	if err != nil || !slices.Equal(opened, doc) {
 		t.Fatal("saved document did not open with the generated private key")

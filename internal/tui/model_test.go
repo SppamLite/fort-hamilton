@@ -168,19 +168,25 @@ func TestEditorPasteSaveAndReturnHome(t *testing.T) {
 	if strings.Contains(rendered(t, m), "dummy") {
 		t.Fatal("the value was rendered while masked")
 	}
-	if !strings.Contains(rendered(t, m), "↓ Show value") {
+	if !strings.Contains(rendered(t, m), "[Reveal]") {
 		t.Fatal("the form should show the reveal shortcut")
 	}
 	press(m, tea.KeyDown, 0)
-	if view := rendered(t, m); !strings.Contains(view, "dummy") || !strings.Contains(view, "Value · Visible") {
+	press(m, tea.KeyRight, 0)
+	press(m, tea.KeyEnter, 0)
+	if view := rendered(t, m); !strings.Contains(view, "dummy") || !strings.Contains(view, "VALUE · Visible") {
 		t.Fatal("the reveal action should show the value in the form")
 	}
 	press(m, tea.KeyDown, 0)
+	press(m, tea.KeyRight, 0)
+	press(m, tea.KeyEnter, 0)
 	if strings.Contains(rendered(t, m), "dummy") {
 		t.Fatal("the reveal action should hide the value again")
 	}
+	press(m, tea.KeyDown, 0)
 	press(m, tea.KeyEnter, 0)
-	cmd := press(m, 's', 0)
+	press(m, tea.KeyTab, tea.ModShift)
+	cmd := press(m, tea.KeyEnter, 0)
 	if m.screen != busy || m.session != nil || cmd == nil {
 		t.Fatal("the save command must own the session while writing")
 	}
@@ -208,7 +214,10 @@ func TestEditorResizesContent(t *testing.T) {
 	}
 	press(m, tea.KeyDown, 0)
 	press(m, tea.KeyDown, 0)
-	press(m, 'r', tea.ModCtrl)
+	press(m, tea.KeyTab, 0)
+	press(m, tea.KeyRight, 0)
+	press(m, tea.KeyRight, 0)
+	press(m, tea.KeyEnter, 0)
 
 	for _, size := range []struct {
 		width int
@@ -226,11 +235,11 @@ func TestEditorResizesContent(t *testing.T) {
 		t.Fatal("expected the selected row to open for editing")
 	}
 	for _, size := range []struct {
-		terminal, input int
-	}{{132, 125}, {40, 37}, {80, 73}} {
+		terminal, name, value int
+	}{{132, 25, 93}, {40, 17, 13}, {80, 25, 41}} {
 		m.Update(tea.WindowSizeMsg{Width: size.terminal, Height: 24})
-		if m.input.Width() != size.input || m.value.Width() != size.input {
-			t.Fatalf("inputs have widths %d and %d at terminal width %d; want %d", m.input.Width(), m.value.Width(), size.terminal, size.input)
+		if m.input.Width() != size.name || m.value.Width() != size.value {
+			t.Fatalf("inputs have widths %d and %d at terminal width %d", m.input.Width(), m.value.Width(), size.terminal)
 		}
 	}
 }
@@ -243,15 +252,21 @@ func TestUnlockRevealAndDiscard(t *testing.T) {
 	if m.screen != editor || strings.Contains(rendered(t, m), "dummy") {
 		t.Fatal("opening should show the editor with masked values")
 	}
-	press(m, 'r', 0)
+	press(m, tea.KeyTab, 0)
+	press(m, tea.KeyRight, 0)
+	press(m, tea.KeyRight, 0)
+	press(m, tea.KeyEnter, 0)
 	if !strings.Contains(rendered(t, m), `dummy\npassword`) {
 		t.Fatal("explicit reveal should show an escaped value")
 	}
-	press(m, 'd', 0)
+	press(m, tea.KeyTab, tea.ModShift)
+	press(m, tea.KeyLeft, 0)
+	press(m, tea.KeyEnter, 0)
 	if m.screen != confirmRemove || strings.Contains(rendered(t, m), "dummy") {
 		t.Fatal("removal should hide the value and require confirmation")
 	}
-	press(m, 'y', 0)
+	press(m, tea.KeyRight, 0)
+	press(m, tea.KeyEnter, 0)
 	press(m, tea.KeyEscape, 0)
 	if m.screen != confirmDiscard {
 		t.Fatal("unsaved editor changes must not be discarded without confirmation")
@@ -261,7 +276,8 @@ func TestUnlockRevealAndDiscard(t *testing.T) {
 		t.Fatal("canceling discard should keep staged edits")
 	}
 	press(m, tea.KeyEscape, 0)
-	press(m, 'y', 0)
+	press(m, tea.KeyRight, 0)
+	press(m, tea.KeyEnter, 0)
 	doc, _, err := m.store.Open(m.config.Project.Encrypted.Path, key)
 	if m.screen != home || m.session != nil || err != nil || !slices.Equal(doc, testEnvironment()) {
 		t.Fatal("confirmed discard must clear the editor without saving")

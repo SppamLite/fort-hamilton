@@ -14,7 +14,7 @@ If this directory already contains an encrypted document, use a fresh copy of th
 2. Choose [Create secrets](../../README.md#create-an-encrypted-file). Enter `secret-api-demo` as the key name.
 3. Choose a new private key file outside the checkout. Review both paths. Press `y` to save the key and open `secret-api-demo.fort.json`.
 4. Press `n` to add a row. Type `API_TOKEN`. Press `Tab` to move to the value. Enter `not-a-real-token`.
-5. Press `Enter` to apply the row. Press `s` to save. After Fort confirms the save, press `Esc` and then `q` to quit.
+5. Choose `Done` to apply the row. Choose `Save`. After Fort confirms the save, press `Esc` and then `q` to quit.
 
 ## Build and start the service
 
@@ -57,8 +57,8 @@ You do not need to rebuild the image. Fort creates a new Podman secret and repla
 
 1. Run `../../fort`. Choose `Edit secrets` and unlock with the demo private key.
 2. Select `API_TOKEN`. Press `Enter` and then `Tab` to edit the value.
-3. Replace the value with `another-demo-token`. Press `Enter` to apply the change.
-4. Press `s` to save. After Fort confirms the save, press `Esc` and then `q` to quit.
+3. Replace the value with `another-demo-token`. Choose `Done` to apply the change.
+4. Choose `Save`. After Fort confirms the save, press `Esc` and then `q` to quit.
 5. Run `../../fort up`. Unlock with the same private key.
 
 Once `/healthz` returns `200`, repeat the last `curl` request with each token. Expect `401` for `not-a-real-token` and `200` for `another-demo-token`. Compare the new `token_fingerprint` in the startup log with this output:

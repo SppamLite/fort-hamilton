@@ -21,7 +21,7 @@ demo_dir=$(mktemp -d) &&
 
 1. Choose `Edit secrets`.
 2. At the [masked prompt](../../README.md#unlock-prompts), type `@../demo-staging.private`. Press `Ctrl+]` to unlock.
-3. Use `↑` or `↓` to select a row. Values start hidden. Press `r` to reveal the value or `Enter` to edit it.
+3. Use `↑` or `↓` to select a row. Values start hidden. Choose `Reveal` to show the value or press `Enter` to edit the row.
 4. Press `Esc` to go back and `q` to quit.
 
 ## Import the dotenv file yourself

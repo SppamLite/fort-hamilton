@@ -36,6 +36,11 @@ func (m *model) innerWidth() int {
 }
 
 func (m *model) sizeInputs() {
+	if m.screen == rowForm {
+		m.input.SetWidth(max(1, m.keyWidth()-3))
+		m.value.SetWidth(max(1, m.innerWidth()-m.keyWidth()-7))
+		return
+	}
 	w := max(1, m.innerWidth()-3)
 	m.input.SetWidth(w)
 	m.value.SetWidth(w)
@@ -116,7 +121,11 @@ func (m *model) View() tea.View {
 	if m.framed() {
 		content = frame.Width(m.width).Render(content)
 	}
-	return altView(content)
+	view := altView(content)
+	if m.editorScreen() {
+		view.MouseMode = tea.MouseModeCellMotion
+	}
+	return view
 }
 
 func altView(content string) tea.View {
@@ -247,33 +256,40 @@ func (m *model) detailBody() (title, subtitle string, rows, keys []string) {
 		lines := m.publicKeyLines()
 		return "Public key", fmt.Sprintf("Not verified · Page %d/%d", page+1, m.publicPages()),
 			lines[page*size : min(len(lines), (page+1)*size)], []string{"↑↓ Page · Esc Back"}
-	case editor:
-		state := "Saved"
+	case editor, rowForm, confirmRemove, confirmDiscard:
+		title, subtitle = "Environment", "Saved · "+path
 		if m.session.Dirty() {
-			state = "Unsaved changes"
+			subtitle = "Unsaved changes · " + path
 		}
-		return "Secrets", state + " · " + path, m.rows(), editorHints(w)
-	case rowForm:
-		title := "Edit secret"
-		if m.rowIndex < 0 {
-			title = "Add secret"
+		if m.query != "" {
+			title += " / Find: " + escaped(m.query)
 		}
-		label, visibility := "Value · Hidden", "↓ Show value"
-		if m.reveal {
-			label, visibility = "Value · Visible", "↓ Hide value"
+		keys = []string{"↑↓ Row · Enter Edit · Esc Back", "Tab Actions · Shift+Tab Save"}
+		switch m.screen {
+		case rowForm:
+			title = "Environment / Edit"
+			if m.rowIndex < 0 {
+				title = "Environment / Add"
+			}
+			keys = []string{"Tab Value · ↓ Actions", "Esc Cancel"}
+			if m.valueFocus {
+				keys = []string{"Tab / Enter insert tab / CR", "⇧Tab Name · ↓ Done · Esc Cancel"}
+			}
+		case confirmRemove:
+			title = "Environment / Delete"
+			subtitle, _ = m.session.Key(m.rowIndex)
+		case confirmDiscard:
+			title, subtitle = "Unsaved changes", "The file will not change."
 		}
-		return title, "Changes are staged until you save the file.", []string{
-			m.fieldLabel("Key", !m.valueFocus), m.input.View(), "",
-			m.fieldLabel(label, m.valueFocus), m.value.View(), "",
-			muted.Render(`Paste literal text, or type escapes: \n \t \\ \"`),
-		}, []string{"Tab Field · Enter Apply", visibility + " · Esc Cancel"}
+		if m.button != noAction {
+			keys = []string{"←→ Action · Enter Select", "Esc Back"}
+		}
+		if ansi.StringWidth(strings.Join(keys, "     ")) <= w {
+			keys = []string{strings.Join(keys, "     ")}
+		}
+		return title, subtitle, m.editorPanel().lines, keys
 	case searchForm:
 		return "Find secrets", "Search matches variable names only.", []string{m.input.View()}, []string{"Enter Apply · Esc Cancel"}
-	case confirmRemove:
-		key, _ := m.session.Key(m.rowIndex)
-		return "Remove this secret?", key, []string{"The change is not written until you save."}, []string{"y Remove · Esc Cancel"}
-	case confirmDiscard:
-		return "Discard unsaved changes?", "The encrypted file will not change.", nil, []string{"y Discard · Esc Keep editing"}
 	case confirmLaunch:
 		rows := m.launchReviewRows()
 		if !m.reviewFits(rows) {
@@ -324,65 +340,6 @@ func (m *model) publicPages() int {
 
 func (m *model) currentPublicPage() int {
 	return min(m.publicPage, m.publicPages()-1)
-}
-
-func (m *model) fieldLabel(label string, active bool) string {
-	if active {
-		return primary.Render(label)
-	}
-	return muted.Render(label)
-}
-
-func (m *model) rows() []string {
-	ids := m.session.Find(m.query)
-	if len(ids) == 0 {
-		if m.query == "" {
-			return []string{"No secrets. Press n to add."}
-		}
-		return []string{"No keys match. Press / to change or clear the search."}
-	}
-	w := m.innerWidth()
-	keyWidth := min(w/2, 28)
-	valueWidth := w - keyWidth - 4 // Leave room for the row marker and column gap.
-	var lines []string
-	if m.query != "" {
-		lines = append(lines, muted.Render("Filter: "+escaped(m.query)))
-	}
-	lines = append(lines, muted.Render("  "+column("KEY", keyWidth)+"  VALUE"))
-	visible := max(1, m.height-14)
-	sel := min(m.selected, len(ids)-1)
-	start := min(max(0, sel-visible+1), max(0, len(ids)-visible))
-	end := min(start+visible, len(ids))
-	for i := start; i < end; i++ {
-		id := ids[i]
-		key, _ := m.session.Key(id)
-		value := "••••••"
-		if i == sel && m.reveal {
-			row, _ := m.session.Entry(id)
-			if row.Value == "" {
-				value = "(empty)"
-			} else {
-				value = escaped(row.Value)
-			}
-		}
-		line := column(key, keyWidth) + "  " + ansi.Truncate(value, valueWidth, "…")
-		if i == sel {
-			lines = append(lines, focus.Width(w).Render("› "+line))
-		} else {
-			lines = append(lines, text.Render("  "+line))
-		}
-	}
-	if len(ids) > visible {
-		lines = append(lines, muted.Render(fmt.Sprintf("Rows %d–%d of %d", start+1, end, len(ids))))
-	}
-	return lines
-}
-
-func editorHints(width int) []string {
-	if width < 40 {
-		return []string{"↑↓ Move · Enter Edit · / Find", "n Add · s Save · r Reveal", "d Remove · Esc Back"}
-	}
-	return []string{"↑↓ Move · Enter Edit · n Add · / Find", "s Save · r Reveal · d Remove · Esc Back"}
 }
 
 func column(value string, width int) string {
