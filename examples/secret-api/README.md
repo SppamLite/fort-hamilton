@@ -6,7 +6,7 @@ Never use real credentials here. Use a fresh key pair and only the dummy tokens 
 
 ## Create the demo environment
 
-Use Linux `amd64` with Go 1.27.4 or newer, Make, rootless Podman, `podman-compose` 1.6.0, and `curl`. [Build Fort](../../README.md#build-from-source) from the repository root. Run the remaining commands from `examples/secret-api/` as the same non-root user.
+Use Linux `amd64` with Go 1.27.4 or newer, Make, rootless Podman 5.4.2 or newer, `podman-compose` 1.3.0 or newer in the 1.x series, and `curl`. [Build Fort](../../README.md#build-from-source) from the repository root. Run the remaining commands from `examples/secret-api/` as the same non-root user.
 
 If this directory already contains an encrypted document, use a fresh copy of the example. Do not replace the existing document.
 

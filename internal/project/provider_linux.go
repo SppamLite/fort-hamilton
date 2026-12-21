@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -21,18 +22,13 @@ const (
 	ProviderNoPodmanCompose
 	ProviderAvailable
 	ProviderIncompatible
+	PodmanIncompatible
 	ProviderUnavailable
 	ProviderTimedOut
 	ProviderCanceled
 )
 
 const providerTimeout = 3 * time.Second
-
-// Only the disposable Debian acceptance build changes this at link time.
-var providerVersion = "1.6.0"
-
-// RequiredProviderVersion returns the exact provider version for this binary.
-func RequiredProviderVersion() string { return providerVersion }
 
 // ProbeProvider checks podman-compose by running "podman --remote=false compose version" with
 // that provider explicitly selected. It never starts services or falls back to
@@ -68,10 +64,42 @@ func probeProvider(ctx context.Context, podman string, env []string) ProviderSta
 	if err != nil {
 		return probeFailure(ctx)
 	}
-	if !slices.Contains(strings.Split(strings.TrimSpace(string(out)), "\n"), "podman-compose version "+providerVersion) {
+	return runtimeCompatibility(string(out))
+}
+
+func runtimeCompatibility(output string) ProviderStatus {
+	provider := versionLine(output, "podman-compose version ")
+	if len(provider) != 3 || provider[0] != 1 || provider[1] < 3 {
 		return ProviderIncompatible
 	}
+	if slices.Compare(versionLine(output, "podman version "), []uint64{5, 4, 2}) < 0 {
+		return PodmanIncompatible
+	}
 	return ProviderAvailable
+}
+
+// Both tools report a stable major.minor.patch, but their output order varies.
+// Reject ambiguous reports rather than picking a matching line from several.
+func versionLine(output, prefix string) []uint64 {
+	var version []uint64
+	for line := range strings.Lines(output) {
+		raw, ok := strings.CutPrefix(strings.TrimSpace(line), prefix)
+		if !ok {
+			continue
+		}
+		parts := strings.Split(raw, ".")
+		if version != nil || len(parts) != 3 {
+			return nil
+		}
+		for _, part := range parts {
+			n, err := strconv.ParseUint(part, 10, 64)
+			if err != nil || len(part) > 1 && part[0] == '0' {
+				return nil
+			}
+			version = append(version, n)
+		}
+	}
+	return version
 }
 
 func localPodmanCommand(ctx context.Context, podman, dir string, env []string, args ...string) *exec.Cmd {

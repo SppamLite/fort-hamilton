@@ -178,8 +178,7 @@ def check_application(runtime, observer, expected_env):
     raise AssertionError('Observer did not receive proof of the expected application credentials.')
 
 
-def self_test():
-    binary = HERE / 'fort-debian-test'
+def self_test(binary):
     with tempfile.TemporaryDirectory(prefix='fort-kit-') as directory:
         root = pathlib.Path(directory)
         fixtures = create_fixtures(root, True)
@@ -190,7 +189,7 @@ def self_test():
         stub = root / 'podman'
         stub.write_text('''#!/bin/sh
 case "$*" in
-  '--remote=false compose version') echo "podman-compose version $(/bin/cat "$HOME/version")" ;;
+  '--remote=false compose version') /bin/cat "$HOME/version" ;;
   '--remote=false info --format {{.Host.Security.Rootless}}') echo true ;;
   '--remote=false image exists '*) exit 1 ;;
   *) : > "$HOME/unexpected"; exit 125 ;;
@@ -199,11 +198,19 @@ esac
         stub.chmod(0o700)
         (root / 'podman-compose').symlink_to(stub)
         env = dict(PATH=str(root), HOME=str(root))
-        (root / 'version').write_text('1.6.0')
-        confirm_up(binary, project, env, expected_error=b'needs podman-compose 1.3.0')
-        (root / 'version').write_text('1.3.0')
-        confirm_up(binary, project, env, (fixtures / 'launch.private').read_bytes(),
-                   expected_error=b'not available in the local Podman store')
+        for provider, podman, error in [
+            ('1.2.9', '5.4.2', b'needs podman-compose 1.3.0'),
+            ('2.0.0', '6.2.1', b'needs podman-compose 1.3.0'),
+            ('1.3.0', '5.4.1', b'needs Podman 5.4.2'),
+            ('1.3.0', '5.4.2', None),
+            ('1.6.0', '6.2.1', None),
+        ]:
+            (root / 'version').write_text(f'podman-compose version {provider}\npodman version {podman}\n')
+            if error:
+                confirm_up(binary, project, env, expected_error=error)
+            else:
+                confirm_up(binary, project, env, (fixtures / 'launch.private').read_bytes(),
+                           expected_error=b'not available in the local Podman store')
         assert not (root / 'unexpected').exists(), 'Unexpected runtime call during preflight.'
     print('PASS: offline Debian kit, version gate and missing-image preflight. No containers ran.')
 
@@ -218,14 +225,12 @@ def main():
     if not __debug__ or os.geteuid() == 0:
         raise SystemExit("Use an unprivileged account and Python without -O.")
     if args.self_test:
-        if args.binary:
-            parser.error('--self-test checks the kit candidate only')
-        return self_test()
+        return self_test((args.binary or HERE / 'fort').resolve(strict=True))
     if args.debian13:
         release = platform.freedesktop_os_release()
         if (release.get("ID"), release.get("VERSION_ID"), platform.machine()) != ("debian", "13", "x86_64"):
             raise SystemExit("This test requires Debian 13 amd64.")
-    binary = (args.binary or (HERE / "fort-debian-test" if args.debian13 else REPO / "fort")).resolve(strict=True)
+    binary = (args.binary or (HERE if args.debian13 else REPO) / "fort").resolve(strict=True)
     real = shutil.which("podman")
     provider = shutil.which("podman-compose")
     assert real and provider and os.path.isabs(real) and os.path.isabs(provider), "Use absolute Podman and podman-compose paths."

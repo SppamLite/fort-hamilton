@@ -255,11 +255,13 @@ func (p *LaunchPlan) CheckProvider(ctx context.Context) error {
 	case ProviderAvailable:
 		return nil
 	case ProviderIncompatible:
-		return errors.New("launch needs podman-compose " + providerVersion)
+		return errors.New("launch needs podman-compose 1.3.0 or newer in the 1.x series")
+	case PodmanIncompatible:
+		return errors.New("launch needs Podman 5.4.2 or newer")
 	case ProviderTimedOut:
 		return context.DeadlineExceeded
 	default:
-		return preflightError(ctx, "could not check the podman-compose version")
+		return preflightError(ctx, "could not check the Podman and podman-compose versions")
 	}
 }
 

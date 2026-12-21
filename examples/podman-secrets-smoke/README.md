@@ -35,9 +35,11 @@ sha256sum -c SHA256SUMS
 python3 -B fort-up.py --self-test
 ```
 
-The build requires a new directory. To keep an earlier kit, set `DEBIAN_KIT` to another unused path when you run Make. The offline check tests the packaged fixture generator, real key prompt, provider version check and missing-image refusal. It does not call real Podman.
+By default, Make rebuilds `./fort` and copies it into a new kit directory. To keep an earlier kit, set `DEBIAN_KIT` to another unused path. For release acceptance, use `make debian-acceptance DEBIAN_FORT=dist/fort_linux_amd64_v1/fort` instead. This copies the exact tagged executable without rebuilding it. Compare its digest in `SHA256SUMS` with the approved release digest.
 
-Transfer the entire directory to the guest through a trusted channel. The kit contains no private keys. `fixtures.test` generates disposable keys and documents on the guest. `fort-debian-test` requires `podman-compose` 1.3.0 instead of 1.6.0. Do not install or publish this test build. The normal build still requires 1.6.0.
+The offline check uses the same executable for both simulated runtime pairs: Podman 5.4.2 with `podman-compose` 1.3.0 and Podman 6.2.1 with `podman-compose` 1.6.0. It tests the packaged fixture generator, key prompt and missing-image refusal. Older versions and `podman-compose` 2.0.0 must fail before unlock. The check does not call real Podman.
+
+Transfer the entire directory to the guest through a trusted channel. The kit contains no private keys. `fixtures.test` generates disposable keys and documents on the guest.
 
 On a fresh Debian 13 guest, install the runtime packages as an administrator:
 
@@ -63,13 +65,14 @@ The pull downloads the image once. The test does not pull or build images. It re
 
 Record the source revision, executable digest, runtime versions, image ID and results. Do not record keys or terminal transcripts. If the run fails, inspect the disposable guest before discarding it. A container restart does not test logout or a cold reboot.
 
-For release acceptance, test the exact approved executable in the disposable account. Replace `/usr/bin/fort` with its absolute path if necessary:
+To test an installed package instead of the bundled executable, pass its absolute path to both checks:
 
 ```sh
+python3 -B fort-up.py --self-test --binary /usr/bin/fort
 python3 -B fort-up.py --debian13 --binary /usr/bin/fort
 ```
 
-This command does not rebuild Fort or change the version check. Until a release accepts 1.3.0, it cannot pass this test. A passing kit candidate does not qualify the release.
+Neither command rebuilds Fort or changes its version policy. Only a live run with the approved executable counts for release acceptance.
 
 ## Prepare for either live test
 
@@ -77,7 +80,7 @@ Use local rootless Podman and `podman-compose`. Use absolute paths for both prog
 
 ### Test Fort launch, rotation, and logs
 
-This test requires `podman-compose` 1.6.0. The following command builds Fort and runs [the Python launch test](fort-up.py):
+This test uses the [normal launch requirements](../../docs/compose-secrets.md). The following command builds Fort and runs [the Python launch test](fort-up.py):
 
 ```sh
 make test-fort-up

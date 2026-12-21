@@ -141,6 +141,8 @@ func (m *model) homeBody() []string {
 		m.fileRow("Compose file", p.Compose))
 	if p.Podman == "" {
 		body = append(body, indicator("○", "Podman", "Not on PATH", warn))
+	} else if m.provider == project.PodmanIncompatible {
+		body = append(body, indicator("!", "Podman", "Needs 5.4.2+", warn))
 	} else {
 		body = append(body, indicator("✓", "Podman", "Available", good))
 	}
@@ -206,10 +208,10 @@ func (m *model) providerRow() string {
 	switch m.provider {
 	case project.ProviderNoPodmanCompose:
 		return indicator("○", label, "Not on PATH", warn)
-	case project.ProviderAvailable:
+	case project.ProviderAvailable, project.PodmanIncompatible:
 		return indicator("✓", label, "Available", good)
 	case project.ProviderIncompatible:
-		return indicator("!", label, "Needs "+project.RequiredProviderVersion(), warn)
+		return indicator("!", label, "Needs 1.3.0+ (1.x)", warn)
 	case project.ProviderUnavailable:
 		return indicator("!", label, "Unavailable", bad)
 	case project.ProviderTimedOut:

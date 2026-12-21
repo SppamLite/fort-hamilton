@@ -23,7 +23,7 @@ func TestProbeProviderUsesNeutralDirectoryAndFilteredEnvironment(t *testing.T) {
 		t.Setenv(key, dir)
 	}
 	podman := filepath.Join(bin, "podman")
-	writeTestFile(t, filepath.Join(bin, "podman-compose"), "#!/bin/sh\ntest \"$1\" = version && echo 'podman-compose version 1.6.0'\n", 0o700)
+	writeTestFile(t, filepath.Join(bin, "podman-compose"), "#!/bin/sh\ntest \"$1\" = version || exit 1\necho 'podman version 5.4.2'\necho 'podman-compose version 1.3.0'\n", 0o700)
 	writeTestFile(t, filepath.Join(bin, "docker-compose"), "#!/bin/sh\nexit 99\n", 0o700)
 	t.Setenv("PODMAN_COMPOSE_PROVIDER", filepath.Join(bin, "docker-compose"))
 	writeTestFile(t, podman, `#!/bin/sh
@@ -88,12 +88,36 @@ func TestProbeProviderStatuses(t *testing.T) {
 	}
 }
 
-func TestProbeProviderRequiresSupportedVersionLine(t *testing.T) {
-	podman := stubPodmanPath(t)
-	for _, output := range []string{"", "podman-compose version 1.3.0", "podman-compose version 1.6.01"} {
-		writeTestFile(t, podman, "#!/bin/sh\necho '"+output+"'\n", 0o700)
-		if got := ProbeProvider(t.Context(), podman); got != ProviderIncompatible {
-			t.Fatalf("output %q: got %v, want ProviderIncompatible", output, got)
+func TestRuntimeCompatibility(t *testing.T) {
+	const baseline = "podman-compose version 1.3.0\npodman version 5.4.2\n"
+	for _, tc := range []struct {
+		output string
+		want   ProviderStatus
+	}{
+		{baseline, ProviderAvailable},
+		{"podman version 6.2.1\npodman-compose version 1.6.0", ProviderAvailable},
+		{"podman-compose version 1.4.0\npodman version 5.4.12", ProviderAvailable},
+		{"podman-compose version 1.5.1\npodman version 5.5.0", ProviderAvailable},
+		{"podman-compose version 1.10.0\r\npodman version 5.10.0\r\n", ProviderAvailable},
+		{"podman-compose version 1.2.99\npodman version 6.2.1", ProviderIncompatible},
+		{"podman-compose version 2.0.0\npodman version 6.2.1", ProviderIncompatible},
+		{"podman-compose version 1.3.0\npodman version 5.4.1", PodmanIncompatible},
+		{"podman-compose version 1.6.0\npodman version 4.99.99", PodmanIncompatible},
+		{"podman version 5.4.2", ProviderIncompatible},
+		{"podman-compose version 1.3.0", PodmanIncompatible},
+		{baseline + "podman-compose version 2.0.0", ProviderIncompatible},
+		{baseline + "podman version 5.4.1", PodmanIncompatible},
+	} {
+		if got := runtimeCompatibility(tc.output); got != tc.want {
+			t.Errorf("%q: got %v, want %v", tc.output, got, tc.want)
+		}
+	}
+}
+
+func TestRejectMalformedRuntimeVersion(t *testing.T) {
+	for _, version := range []string{"", "1.3", "1.3.0.0", "1.6.01", "1.3.0-rc1", "1.+3.0", "1.3.0 other", "1.18446744073709551616.0"} {
+		if got := versionLine("podman-compose version "+version, "podman-compose version "); got != nil {
+			t.Errorf("accepted %q as %v", version, got)
 		}
 	}
 }

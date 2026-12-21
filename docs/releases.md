@@ -39,7 +39,7 @@ If the launcher changed, follow the [rootless Podman prerequisites](../examples/
 python3 examples/podman-secrets-smoke/fort-up.py --binary dist/fort_linux_amd64_v1/fort
 ```
 
-For Debian 13 runtime acceptance, follow the [Debian kit procedure](../examples/podman-secrets-smoke/#debian-13-acceptance-kit) with `--binary` and the approved executable. The kit candidate is not a release artifact. Its results do not qualify a tagged binary.
+For Debian 13 runtime acceptance, run `make debian-acceptance DEBIAN_FORT=dist/fort_linux_amd64_v1/fort` to copy the tagged executable without rebuilding it. Compare the bundled `fort` digest with the approved executable digest. Follow the [Debian kit procedure](../examples/podman-secrets-smoke/#debian-13-acceptance-kit) on the disposable guest. A development build or offline test alone does not qualify a release.
 
 Push only the reviewed tag. Create a draft with the four files below. The Bash array adds `--prerelease` only for a release candidate:
 

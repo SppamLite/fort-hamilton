@@ -70,18 +70,16 @@ test-compose-argv:
 test-fort-up: build
 	python3 examples/podman-secrets-smoke/fort-up.py
 
-# Keep acceptance-only binaries out of the release directory and away from ./fort.
+# Use the ordinary build unless the caller supplies an exact release executable.
 DEBIAN_KIT ?= .tools/debian13-acceptance
-debian-acceptance:
+debian-acceptance: $(if $(DEBIAN_FORT),,build)
 	mkdir -p .tools
 	mkdir -m 700 "$(DEBIAN_KIT)"
-	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 "$(GO)" build -mod=readonly -trimpath \
-		-ldflags '-X main.version=debian13-acceptance-only -X fort-hamilton.sppamlitte.us/internal/project.providerVersion=1.3.0' \
-		-o "$(DEBIAN_KIT)/fort-debian-test" ./cmd/fort
+	cp -L -- "$(or $(DEBIAN_FORT),./fort)" "$(DEBIAN_KIT)/fort"
 	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 "$(GO)" test -mod=readonly -trimpath -c \
 		-o "$(DEBIAN_KIT)/fixtures.test" ./examples/podman-secrets-smoke
 	cp examples/podman-secrets-smoke/fort-up.py examples/podman-secrets-smoke/offline.py "$(DEBIAN_KIT)/"
-	cd "$(DEBIAN_KIT)" && sha256sum fort-debian-test fixtures.test fort-up.py offline.py > SHA256SUMS
+	cd "$(DEBIAN_KIT)" && sha256sum fort fixtures.test fort-up.py offline.py > SHA256SUMS
 
 vet:
 	"$(GO)" vet -mod=readonly ./...

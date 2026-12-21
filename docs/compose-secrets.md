@@ -2,7 +2,7 @@
 
 Fort reads one encrypted document beside `compose.yaml`. It does not give Compose the whole environment. Each service names the secrets it needs and where to put them.
 
-Use local rootless Podman (Podman without root) and `podman-compose` 1.6.0. Use absolute paths on `PATH` for the directories that contain both programs. We tested this Compose provider with Podman 6.2.1. For a runnable project, see [Secret API](../examples/secret-api/).
+Use local rootless Podman (Podman without root) 5.4.2 or newer and `podman-compose` 1.3.0 or newer in the 1.x series. Use absolute paths on `PATH` for the directories that contain both programs. Debian 13 supplies the minimum versions. The second test pair is Podman 6.2.1 with `podman-compose` 1.6.0. Passing the version check does not mean that we tested every combination. For a runnable project, see [Secret API](../examples/secret-api/).
 
 ## Opt-in syntax
 
@@ -68,7 +68,7 @@ Use the same non-root Linux account for Fort and Podman. Each user has a separat
 4. Run [`fort up`](../README.md#launch-with-fort-up) and unlock at the prompt. Do not pass a file with `x-fort-sops` directly to `podman-compose`.
 5. Open [Logs](../README.md#read-container-status-and-logs) in `fort` or inspect the containers in Cockpit. If the application has a health endpoint, test it. A successful launch does not mean that the application is ready.
 
-If Fort cannot find the provider, install `podman-compose` 1.6.0. On the `fort` home screen, press `r` to refresh the project and test the provider version. Fort also checks the version before it asks for the private key and again before it stages secrets. Fort runs [`podman --remote=false compose version`](https://docs.podman.io/en/latest/markdown/podman-compose.1.html) from a temporary directory outside the project with `podman-compose` selected. This test does not start containers, report their state or fall back to Docker Compose.
+If Fort cannot find the provider, install `podman-compose` from the Debian 13 repository. On the `fort` home screen, press `r` to refresh the project and check both versions. Fort repeats the check before it asks for the private key and again before it stages secrets. Both programs must report one stable `major.minor.patch` version each. Fort rejects prereleases, ambiguous output and `podman-compose` 2.x or later. Fort runs [`podman --remote=false compose version`](https://docs.podman.io/en/latest/markdown/podman-compose.1.html) from a temporary directory outside the project with `podman-compose` selected. This test does not start containers, report their state or fall back to Docker Compose.
 
 ## Naming and replacement
 

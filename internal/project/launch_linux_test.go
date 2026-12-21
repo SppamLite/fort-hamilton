@@ -64,7 +64,7 @@ test -z "${PRIVATE_KEY+x}${AMBIENT_SECRET+x}${FILE_TOKEN+x}${ENV_TOKEN+x}${DOCKE
 test "$1" = --remote=false
 shift
 case "$*" in
-  'compose version') test "${PWD%/*}" = /tmp; echo 'podman-compose version 1.6.0'; exit;;
+  'compose version') test "${PWD%/*}" = /tmp; echo 'podman-compose version 1.3.0'; echo 'podman version 5.4.2'; exit;;
   'info --format {{.Host.Security.Rootless}}') echo true; exit;;
   'image exists localhost/app:1') exit 0;;
   'ps --all --no-trunc --format json')
@@ -118,7 +118,7 @@ func TestLaunchScopeUsesCanonicalComposePath(t *testing.T) {
 
 func TestLaunchPreflightDoesNotStageOrStart(t *testing.T) {
 	for _, tc := range []struct{ name, version, rootless, imageCode, want string }{
-		{"unsupported provider", "1.5.0", "true", "0", "podman-compose 1.6.0"},
+		{"unsupported provider", "2.0.0", "true", "0", "podman-compose 1.3.0"},
 		{"rootful store", "1.6.0", "false", "0", "local rootless Podman"},
 		{"missing image", "1.6.0", "true", "1", "not available in the local Podman store"},
 	} {
@@ -126,7 +126,7 @@ func TestLaunchPreflightDoesNotStageOrStart(t *testing.T) {
 			plan := launchFixture(t)
 			writeTestFile(t, plan.podman, fmt.Sprintf(`#!/bin/sh
 case "$*" in
-  '--remote=false compose version') echo 'podman-compose version %s';;
+  '--remote=false compose version') echo 'podman-compose version %s'; echo 'podman version 6.2.1';;
   '--remote=false info --format {{.Host.Security.Rootless}}') echo '%s';;
   '--remote=false image exists localhost/app:1') exit %s;;
   *) : > unexpected; exit 93;;

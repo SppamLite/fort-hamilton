@@ -88,8 +88,7 @@ esac
 	}
 }
 
-// TestLaunchProvider runs a trusted provider with simulated Podman, without
-// changing the production version gate or accessing the local container store.
+// TestLaunchProvider probes and launches a trusted provider with simulated Podman.
 func TestLaunchProvider(t *testing.T) {
 	provider := os.Getenv("FORT_TEST_LAUNCH_PROVIDER")
 	if !filepath.IsAbs(provider) {
@@ -123,6 +122,9 @@ esac
 	defer cancel()
 	for _, runtime := range []string{"5.4.2", "6.2.1"} {
 		plan.env = append(plan.env, "TEST_RUNTIME="+runtime)
+		if err := plan.CheckProvider(ctx); err != nil {
+			t.Fatalf("provider probe with Podman %s: %v", runtime, err)
+		}
 		for _, gen := range []string{"first", "rotated"} {
 			cfg, err := rewriteCompose([]byte(fixture), plan.scope, gen)
 			if err != nil {

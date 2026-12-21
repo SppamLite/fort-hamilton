@@ -31,7 +31,7 @@ func TestLaunchRejectsIncompatibleProviderBeforeUnlock(t *testing.T) {
 	bin := t.TempDir()
 	t.Setenv("PATH", bin)
 	podman := filepath.Join(bin, "podman")
-	if err := os.WriteFile(podman, []byte("#!/bin/sh\necho 'podman-compose version 1.3.0'\n"), 0o700); err != nil { //nolint:gosec // Only the test user can execute this Podman stub.
+	if err := os.WriteFile(podman, []byte("#!/bin/sh\necho 'podman-compose version 1.2.9'\necho 'podman version 5.4.2'\n"), 0o700); err != nil { //nolint:gosec // Only the test user can execute this Podman stub.
 		t.Fatal(err)
 	}
 	if err := os.Symlink(podman, filepath.Join(bin, "podman-compose")); err != nil {
@@ -53,13 +53,13 @@ secrets:
 		}
 		if command == Up {
 			complete(t, m, m.Init())
-			if m.commandErr == nil || !strings.Contains(m.commandErr.Error(), "needs podman-compose 1.6.0") {
+			if m.commandErr == nil || !strings.Contains(m.commandErr.Error(), "needs podman-compose 1.3.0") {
 				t.Fatalf("unexpected up result: %v", m.commandErr)
 			}
 		} else {
 			m.action = launchContainers
 			complete(t, m, press(m, tea.KeyEnter, 0))
-			if m.screen != launchResult || !strings.Contains(m.notice, "needs podman-compose 1.6.0") {
+			if m.screen != launchResult || !strings.Contains(m.notice, "needs podman-compose 1.3.0") {
 				t.Fatalf("unexpected menu result: %q", m.notice)
 			}
 		}

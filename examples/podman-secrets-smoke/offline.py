@@ -90,7 +90,9 @@ root = Path(__file__).parent
 (root / ('probe' if sys.argv[1:] == ['--remote=false', 'compose', 'version'] else 'called')).touch()
 assert sys.argv[1] == '--remote=false'
 op = sys.argv[2:4]
-if op == ['compose', 'version']: print('podman-compose version 1.6.0')
+if op == ['compose', 'version']:
+    print('podman version 6.2.1')
+    print('podman-compose version 1.6.0')
 elif op == ['info', '--format']: print('true')
 elif op == ['ps', '--all']:
     print((root / 'containers').read_text() if (root / 'started').exists() else '[]')

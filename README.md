@@ -171,7 +171,7 @@ After rotation or replacement, reopen the file to test it. Back up any new priva
 
 ## Launch with `fort up`
 
-Use local rootless Podman (Podman without root) and `podman-compose` 1.6.0. Use the same non-root account for Fort, images and containers. Fort does not pull or build images.
+Use local rootless Podman (Podman without root) 5.4.2 or newer and `podman-compose` 1.3.0 or newer in the 1.x series. The Debian 13 packages meet these minimums. Use the same non-root account for Fort, images and containers. Fort does not pull or build images.
 
 1. [Select secrets in `compose.yaml`](docs/compose-secrets.md#opt-in-syntax) and prepare the images locally. For a complete example, see [Secret API](examples/secret-api/).
 2. Transfer only the encrypted document over a trusted channel. Put it beside the trusted `compose.yaml` on the server.

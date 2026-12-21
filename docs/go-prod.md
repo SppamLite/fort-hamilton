@@ -1,6 +1,6 @@
 # Fort production review for Debian 13
 
-Fort must support the production server's Debian 13 baseline: rootless Podman 5.4.2 and `podman-compose` 1.3.0. A Fort upgrade must not require an upgrade of either Debian package. The reviewed code does not yet meet this requirement (item 2).
+Fort must support the production server's Debian 13 baseline: rootless Podman 5.4.2 and `podman-compose` 1.3.0. A Fort upgrade must not require an upgrade of either Debian package. The current build accepts these versions. Live Debian release acceptance remains pending (item 2).
 
 The operator reports successful `fort up` use, probably with Fort `v0.4.0-rc.1` or `v0.4.0-rc.2`. The exact build and the provider that Fort selected for that launch remain unconfirmed.
 
@@ -33,20 +33,15 @@ Fort writes the private key before it installs the document. An interrupted [set
 
 ### 2. Server: update Fort to support Podman 5.4.2 and `podman-compose` 1.3.0
 
-The reported versions match Debian's [podman-compose 1.3.0-1](https://packages.debian.org/trixie/podman-compose) and [Podman 5.4.2](https://packages.debian.org/trixie/podman). The [documented test pair](compose-secrets.md) is `podman-compose` 1.6.0 and Podman 6.2.1. Fort does not require Podman 6.2.1. It does require the provider output to include the line `podman-compose version 1.6.0` in this checkout and all five local tags (`v0.4.0-rc.1` through `v0.4.0-rc.4` and `v0.7.0`).
+The reported versions match Debian's [podman-compose 1.3.0-1](https://packages.debian.org/trixie/podman-compose) and [Podman 5.4.2](https://packages.debian.org/trixie/podman). The [second test pair](compose-secrets.md) is `podman-compose` 1.6.0 and Podman 6.2.1. The originally reviewed revision and five local tags required the exact line `podman-compose version 1.6.0` (`v0.4.0-rc.1` through `v0.4.0-rc.4` and `v0.7.0`).
 
 I supplied the two reported lines to a fresh build through a Podman stand-in. After unlock, [the launch test](../internal/project/launch_linux.go#L224-L242) returned `launch needs podman-compose 1.6.0` and Fort exited 1 before staging secrets. This reproduces the behavior of the reviewed build, not a failure on the production server.
 
-[Fort selects the first executable `podman-compose` on an absolute `PATH` entry](../internal/project/provider_linux.go#L114-L138). It sets `PODMAN_COMPOSE_PROVIDER` itself and runs `podman --remote=false compose version` with a limited environment. A shell alias, a different login environment or a different Fort build could explain the difference. None is confirmed. At the reviewed revision, the home screen tested only the command's exit status. The [shared probe](../internal/project/provider_linux.go) now checks for 1.6.0 on the home screen, before unlock and again before staging. It cannot identify the version used by a previous launch. Support for 1.3.0 remains pending.
+[Fort selects the first executable `podman-compose` on an absolute `PATH` entry](../internal/project/provider_linux.go#L114-L138). It sets `PODMAN_COMPOSE_PROVIDER` itself and runs `podman --remote=false compose version` with a limited environment. A shell alias, a different login environment or a different Fort build could explain the difference. None is confirmed. At the reviewed revision, the home screen tested only the command's exit status. The [shared probe](../internal/project/provider_linux.go) now requires Podman 5.4.2 or newer and `podman-compose` 1.3.0 or newer in the 1.x series. It checks both versions on the home screen, before unlock and again before staging. It cannot identify the version used by a previous launch.
 
 The version guard was not the only difference at the reviewed revision. Debian's `1.3.0-1` [boolean `--pull` flag](https://github.com/containers/podman-compose/blob/v1.3.0/podman_compose.py#L3570-L3577) takes no value, but Fort passed `--pull=never`. It also [rejects a different target name for an external mounted secret](https://github.com/containers/podman-compose/blob/v1.3.0/podman_compose.py#L640-L668). Fort gives each secret a generated name and keeps the application's target filename. The provider handles `type: env` differently. Do not remove the version guard alone.
 
-Before the next production upgrade, make these changes to Fort:
-
-1. Replace the exact 1.6.0 requirement with one compatibility test for the home screen and `fort up`. Run it before requesting a key. Accept the Debian baseline and explain any missing capability without staging secrets.
-2. Adapt the launch arguments and [secret mappings](../internal/project/compose_secrets.go#L127-L178) for 1.3.0. Preserve the requested mount filenames and environment targets across rotations. Never pull or build images, put secret values in command arguments or silently switch a mount to an environment variable.
-3. Require a live test of the release binary on Debian 13 with Podman 5.4.2 and `podman-compose` 1.3.0. In a disposable rootless account, test both secret types, service isolation, missing images, rotation, partial failure, cleanup, restart and logs with dummy values. Keep Podman 6.2.1 and `podman-compose` 1.6.0 as a second test pair, not the minimum requirement.
-4. Once those tests pass, update the [launch instructions](../README.md#launch-with-fort-up), [Compose guide](compose-secrets.md) and [live test prerequisites](../examples/podman-secrets-smoke/README.md#test-fort-launch-rotation-and-logs) to match the supported versions.
+Before the next production upgrade, run the [Debian acceptance kit](../examples/podman-secrets-smoke/README.md#debian-13-acceptance-kit) with the approved release binary on Podman 5.4.2 and `podman-compose` 1.3.0. In a disposable rootless account, test both secret types, service isolation, missing images, rotation, partial failure, cleanup, restart and logs with dummy values. Test the same binary with Podman 6.2.1 and `podman-compose` 1.6.0. An accepted version number does not establish that each combination works.
 
 #### Follow-up: shared launch path
 
@@ -54,7 +49,7 @@ Before the next production upgrade, make these changes to Fort:
 
 The wrapper records failed creation attempts. Fort reports partial failure and skips cleanup even if Compose returns zero. Fort also checks the running containers after Compose exits (item 3). Fort also checks for conflicting sources before unlock (item 6).
 
-The [provider test](../internal/project/delegate_linux_test.go) exercises the launch path directly without changing the 1.6.0 version restriction. Run it with `FORT_TEST_LAUNCH_PROVIDER=/usr/bin/podman-compose go test -mod=readonly -count=1 -run '^TestLaunchProvider$' ./internal/project`. Use a trusted provider. Both tested providers passed with a Podman stand-in. Before production use, test real container networking without a shared pod, delivery, rotation and recovery on Debian 13.
+The [provider test](../internal/project/delegate_linux_test.go) exercises the version check and launch path with a Podman stand-in. Run it with `FORT_TEST_LAUNCH_PROVIDER=/usr/bin/podman-compose go test -mod=readonly -count=1 -run '^TestLaunchProvider$' ./internal/project`. Use a trusted provider. Both tested providers passed with a Podman stand-in. Before production use, test real container networking without a shared pod, delivery, rotation and recovery on Debian 13.
 
 ### 3. Server: test that a successful launch actually updates credentials
 
@@ -198,11 +193,11 @@ loginctl show-user "$(id -u)" --property=Linger
 | Independent review, revision, reviewer and disposition of blockers | Pending |
 | Workstation package, terminal paste, import, interruption and restore from offline backup | Pending |
 | Production launch history | The operator reports success with likely Fort `v0.4.0-rc.1` or `v0.4.0-rc.2`. The exact build and provider are unconfirmed. |
-| Required Debian 13 baseline: Podman 5.4.2 and `podman-compose` 1.3.0 | The kit passed offline preflight. Live candidate and release runs are pending. The normal binary still requires 1.6.0. |
+| Required Debian 13 baseline: Podman 5.4.2 and `podman-compose` 1.3.0 | The normal binary accepts the baseline. A live run with the approved release executable is pending. |
 | Per-service isolation, rotation, wrong key, name collision, cleanup and application readiness after a change | Pending separate tests with dummy data. |
 | Logout, reboot, partial deployment recovery, measured downtime and package rollback | Pending |
 
-Build the [Debian 13 acceptance kit](../examples/podman-secrets-smoke/README.md#debian-13-acceptance-kit) with `make debian-acceptance`. Run it only in a disposable rootless account with dummy values. The kit candidate requires 1.3.0. Its results do not establish release compatibility. Repeat with `--debian13 --binary /usr/bin/fort` when the approved release permits 1.3.0. `make test-fort-up` still rebuilds `./fort` for the 1.6.0 test. Run logout, cold reboot and package rollback tests separately. Record versions, outcomes and timings, not keys, values or terminal transcripts.
+Build the [Debian 13 acceptance kit](../examples/podman-secrets-smoke/README.md#debian-13-acceptance-kit) with `make debian-acceptance`. Run it only in a disposable rootless account with dummy values. To copy an approved executable without rebuilding, set `DEBIAN_FORT` to its path when you run Make. To test an installed package, use `--debian13 --binary /usr/bin/fort`. `make test-fort-up` rebuilds `./fort` for the general runtime test. Run logout, cold reboot and package rollback tests separately. Record versions, outcomes and timings, not keys, values or terminal transcripts.
 
 ## Test record
 
@@ -219,5 +214,5 @@ The review shell reported Fedora Linux 45 `amd64`, Go 1.27.5, Podman 6.2.1 and `
 | Additional temporary terminal and provider tests | Reproduced items 3, 4, 6 and 12. Provider tests used 1.6.0. Bracketed CR, CRLF and tab input survived the tested path. These extra tests are not part of the repository suite. |
 | `make test-compose-argv` | Failed as [expected](../examples/compose-smoke/README.md#test-for-argument-leaks-without-containers) for both ordinary Compose variables. This test bypasses Fort. |
 | `go test -race -mod=readonly -count=1 ./...` | Could not run. With cgo enabled, the build failed because `gcc` was unavailable. `govulncheck` was also absent. |
-| Debian acceptance kit | The packaged `--self-test` passed on Fedora with a simulated provider. It exercised the 1.3.0-only candidate, generated dummy fixtures and verified missing-image refusal. The live mode refused the non-Debian host. |
+| Debian acceptance kit | The packaged `--self-test` uses one executable for both simulated runtime pairs. It tests version refusal before unlock and missing-image refusal after unlock. It does not launch containers. |
 | Real Debian install, upgrade, launch, power loss, restore and reboot | Not run in this review. The existing installation record covers only part of this work. |
