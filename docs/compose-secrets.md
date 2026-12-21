@@ -33,7 +33,7 @@ For secrets that Fort manages, follow these rules:
 - Put only `x-fort-sops` under each top-level alias.
 - Select at least one secret in at least one service. Use literal `source` and `target` fields. The only other field you can add is `type`.
 - Use a different target for each secret of the same type in a service.
-- Do not set `io.fort-hamilton.generation` on any service. Fort uses this label to track which secrets a container needs.
+- Do not set `io.fort-hamilton.generation` or `com.docker.compose.service` on any service. Fort uses these labels to track generations and select secrets for each service.
 
 Fort does not load `.env` automatically. It does not supply decrypted values to `environment:`, `env_file:` or `${...}` expressions. Compose still handles any explicit `env_file:` entries.
 
@@ -50,6 +50,8 @@ Use only a trusted `compose.yaml`. A service can request access to the host thro
 - Use one YAML document of at most 2 MiB. Each mapping key must be literal and unique in its mapping.
 - Omit YAML anchors, aliases, merge keys and custom tags.
 - Omit Compose `include`, `extends`, `profiles` and `build` sections.
+- Use service names of at most 247 bytes. Start each name with an ASCII letter, digit or underscore. The remaining characters can also include dots and hyphens.
+- Omit `in_pod` settings. Fort disables shared pods. Use service names instead of `localhost` to connect between services on a Compose network.
 - Give each service a literal `image:` name. Fort requires the image in the local Podman store and sets `pull_policy: never`.
 
 ## Launch
@@ -72,9 +74,9 @@ A directory lock prevents two `fort up` commands from launching the same project
 
 Each launch creates a new set of Podman secrets, called a generation. Fort labels each secret with `io.fort-hamilton.scope` for the project and `io.fort-hamilton.generation` for the launch. It does not overwrite existing secrets.
 
-Fort sends the exact bytes of each value to `podman secret create` on standard input. It preserves whitespace, line breaks, Unicode, dollar signs, quotes and equals signs. It does not append a newline. The rewritten Compose file contains references, not values. Fort keeps values out of command arguments, the provider environment, temporary files and its temporary Podman wrapper.
+Fort sends the exact bytes of each value to `podman secret create` on standard input. It preserves whitespace, line breaks, Unicode, dollar signs, quotes and equals signs. It does not append a newline. Fort removes managed secret references from the Compose file that it sends to the provider. A temporary wrapper reads the service label and adds the matching Podman `--secret` options to `run` or `create`. These options contain generated names and targets, not values. Fort tests that the wrapper can run in `/tmp` before it stages secrets.
 
-Because the secret names change, `podman-compose` recreates affected containers. This can interrupt service. Existing containers can restart without Fort or your private key. The default Podman secret store restricts access but does not encrypt secrets. Processes that can read the container’s files or environment can read the secrets there. Applications can also expose them in logs.
+Because the generation label changes, `podman-compose` can recreate affected containers. This can interrupt service. Existing containers can restart without Fort or your private key. The default Podman secret store restricts access but does not encrypt secrets. Processes that can read the container’s files or environment can read the secrets there. Applications can also expose them in logs.
 
 ## Cleanup and recovery
 

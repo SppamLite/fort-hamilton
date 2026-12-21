@@ -1,0 +1,159 @@
+package project
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestDelegateServiceOptions(t *testing.T) {
+	plan := launchFixture(t)
+	writeTestFile(t, plan.podman, "#!/bin/sh\nprintf '%s\\000' \"$@\" > args\n", 0o700)
+	path, cleanup, err := plan.localDelegate(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cleanup()
+	for _, tc := range []struct {
+		op, service string
+		pull        []string
+	}{
+		{"run", "app", []string{"--pull", "never"}},
+		{"create", "app", []string{"--pull=never"}},
+		{"create", "helper", []string{"--pull=never"}},
+	} {
+		args := []string{"--label", serviceLabel + "=" + tc.service}
+		args = append(args, tc.pull...)
+		args = append(args, "localhost/app:1", "--secret", "not a secret", "--label", serviceLabel+"=helper", "", "two\nlines")
+		cmd := podmanCommand(t.Context(), path, plan.dir, []string{"FORT_LOCAL_PODMAN=" + plan.podman}, append([]string{tc.op}, args...)...)
+		if err := cmd.Run(); err != nil {
+			t.Fatal(err)
+		}
+		want := []string{"--remote=false", tc.op}
+		if tc.service == "app" {
+			want = append(want, "--secret", plan.config.bindings[0].name+",type=mount,target=app-token",
+				"--secret", plan.config.bindings[1].name+",type=env,target=APP_TOKEN")
+		}
+		want = append(want, args...)
+		if got := readLaunchTest(t, plan, "args"); got != strings.Join(want, "\x00")+"\x00" {
+			t.Fatalf("unexpected %s arguments: %q", tc.op, got)
+		}
+	}
+}
+
+func TestDelegateRefusesUnsafeCalls(t *testing.T) {
+	plan := launchFixture(t)
+	writeTestFile(t, plan.podman, "#!/bin/sh\n: > unexpected\n", 0o700)
+	path, cleanup, err := plan.localDelegate(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cleanup()
+	for _, args := range [][]string{
+		{"pull", "example"},
+		{"build", "."},
+		{"create", "--pull=never"},
+		{"run", "--label", serviceLabel + "=missing", "--pull=never"},
+		{"run", "--label", serviceLabel + "=app", "--pull", "always"},
+		{"create", "--label", serviceLabel + "=app", "--label", serviceLabel + "=helper", "--pull=never"},
+	} {
+		if err := podmanCommand(t.Context(), path, plan.dir, []string{"FORT_LOCAL_PODMAN=" + plan.podman}, args...).Run(); err == nil {
+			t.Fatalf("accepted %v", args)
+		}
+	}
+	assertNoLaunchFile(t, plan, "unexpected")
+}
+
+func TestLaunchRetainsSecretsOnMaskedCreateFailure(t *testing.T) {
+	for _, op := range []string{"create", "run"} {
+		plan := launchFixture(t)
+		writeLauncher(t, plan, `
+case "$1" in
+  secret) if [ "$2" = create ]; then /bin/cat >/dev/null; else : > unexpected; fi ;;
+  compose) "$3" `+op+` --label com.docker.compose.service=app --pull=never localhost/app:1 || exit 0 ;;
+  create|run) : > attempted; exit 125 ;;
+  *) exit 88 ;;
+esac
+`)
+		if launched, err := plan.Run(t.Context(), launchDoc()); launched || !errors.Is(err, ErrLaunchPartial) {
+			t.Fatalf("masked %s: launched=%v err=%v", op, launched, err)
+		}
+		readLaunchTest(t, plan, "attempted")
+		assertNoLaunchFile(t, plan, "unexpected")
+	}
+}
+
+// TestLaunchProvider runs a trusted provider with simulated Podman, without
+// changing the production version gate or accessing the local container store.
+func TestLaunchProvider(t *testing.T) {
+	provider := os.Getenv("FORT_TEST_LAUNCH_PROVIDER")
+	if !filepath.IsAbs(provider) {
+		t.Skip("set FORT_TEST_LAUNCH_PROVIDER to an absolute podman-compose path")
+	}
+	plan := launchFixture(t)
+	plan.env = []string{"PATH=" + filepath.Dir(plan.podman) + ":/usr/bin", "HOME=" + t.TempDir(), "TEST_PROVIDER=" + provider}
+	fixture := strings.ReplaceAll(launchYAML, "localhost/app:1", "docker.io/library/busybox:1")
+	writeTestFile(t, plan.podman, `#!/bin/sh
+set -eu
+if [ "$1" = --remote=false ]; then shift; fi
+case "$1" in
+  compose) shift; exec "$TEST_PROVIDER" "$@" ;;
+  --version) echo "podman version $TEST_RUNTIME" ;;
+  ps) case "$*" in *json*) echo '[]';; esac ;;
+  network|start) exit 0 ;;
+  run|create)
+    for arg do
+      case "$arg" in
+        com.docker.compose.service=app|com.docker.compose.service=helper)
+          printf '%s\000' "$@" > "record-${arg#*=}"; exit 0 ;;
+      esac
+    done
+    exit 125 ;;
+  *) : > unexpected; exit 125 ;;
+esac
+`, 0o700)
+	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	defer cancel()
+	for _, runtime := range []string{"5.4.2", "6.2.1"} {
+		plan.env = append(plan.env, "TEST_RUNTIME="+runtime)
+		for _, gen := range []string{"first", "rotated"} {
+			cfg, err := rewriteCompose([]byte(fixture), "fort-"+gen+"-", gen)
+			if err != nil {
+				t.Fatal(err)
+			}
+			plan.config = cfg
+			path, cleanup, err := plan.localDelegate(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer cleanup()
+			if out, err := plan.composeUp(ctx, path).CombinedOutput(); err != nil {
+				t.Fatalf("provider: %v: %s", err, out)
+			}
+			assertNoLaunchFile(t, plan, "unexpected")
+			if _, err := os.Stat(filepath.Join(filepath.Dir(path), "failed")); !errors.Is(err, os.ErrNotExist) {
+				t.Fatal("delegate rejected a provider operation")
+			}
+			args := strings.Split(readLaunchTest(t, plan, "record-app"), "\x00")
+			for _, option := range []string{"fort-" + gen + "-1,type=mount,target=app-token", "fort-" + gen + "-2,type=env,target=APP_TOKEN", "preexisting"} {
+				if !slices.Contains(args, option) {
+					t.Fatalf("missing %s in %q", option, args)
+				}
+			}
+			if strings.Contains(readLaunchTest(t, plan, "record-helper"), "--secret") {
+				t.Fatal("helper received a secret")
+			}
+			for _, service := range []string{"app", "helper"} {
+				if err := os.Remove(filepath.Join(plan.dir, "record-"+service)); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+		plan.env = plan.env[:len(plan.env)-1]
+	}
+}

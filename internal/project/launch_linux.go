@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	_ "embed"
 	"errors"
 	"fmt"
 	"io"
@@ -126,7 +127,7 @@ func (p *LaunchPlan) Run(ctx context.Context, doc secrets.Document) (launched bo
 	if err := p.checkRuntime(ctx); err != nil {
 		return false, err
 	}
-	delegate, removeDelegate, err := localDelegate()
+	delegate, removeDelegate, err := p.localDelegate(ctx)
 	if err != nil {
 		return false, err
 	}
@@ -141,33 +142,57 @@ func (p *LaunchPlan) Run(ctx context.Context, doc secrets.Document) (launched bo
 		values[i] = ""
 	}
 
-	cmd := p.command(ctx, "compose", "--podman-path", delegate,
-		"--env-file", "/dev/null", "-f", "-", "-p", p.scope, "up", "-d", "--no-build", "--pull=never")
-	cmd.Env = append(slices.Clone(p.env), "FORT_LOCAL_PODMAN="+p.podman)
-	cmd.Stdin = bytes.NewReader(p.config.yaml)
+	cmd := p.composeUp(ctx, delegate)
 	if err := cmd.Start(); err != nil {
 		return false, p.abandon(ctx, errors.New("could not start Podman Compose"))
 	}
 	if err := cmd.Wait(); err != nil {
 		return false, errors.Join(ctx.Err(), ErrLaunchPartial)
 	}
+	if _, err := os.Stat(filepath.Join(filepath.Dir(delegate), "failed")); !errors.Is(err, os.ErrNotExist) {
+		return false, ErrLaunchPartial
+	}
 	cleanup, cancel := context.WithTimeout(ctx, launchTimeout)
 	defer cancel()
 	return true, p.clean(cleanup, false)
 }
 
-func localDelegate() (string, func(), error) {
-	// podman-compose inserts --podman-args after the subcommand, where Podman
-	// rejects --remote=false. Prefix it via a private, value-free wrapper.
+func (p *LaunchPlan) composeUp(ctx context.Context, delegate string) *exec.Cmd {
+	cmd := p.command(ctx, "compose", "--podman-path", delegate,
+		"--in-pod=false", "--env-file", "/dev/null", "-f", "-", "-p", p.scope, "up", "-d", "--no-build")
+	cmd.Env = append(slices.Clone(p.env), "FORT_LOCAL_PODMAN="+p.podman)
+	cmd.Stdin = bytes.NewReader(p.config.yaml)
+	return cmd
+}
+
+//go:embed delegate.sh
+var delegateScript []byte
+
+func (p *LaunchPlan) localDelegate(ctx context.Context) (string, func(), error) {
 	dir, err := os.MkdirTemp("/tmp", "fort-podman-")
 	if err != nil {
 		return "", nil, errors.New("could not prepare a local Podman delegate")
 	}
 	cleanup := func() { _ = os.RemoveAll(dir) }
 	path := filepath.Join(dir, "podman")
-	if err := os.WriteFile(path, []byte("#!/bin/sh\nexec \"$FORT_LOCAL_PODMAN\" --remote=false \"$@\"\n"), 0o700); err != nil { //nolint:gosec // The wrapper is executable only by its owner and contains no secrets.
+	for service, options := range p.config.services {
+		// The delegate prepends each option, so write in reverse order.
+		var data strings.Builder
+		for _, option := range slices.Backward(options) {
+			data.WriteString(option + "\n")
+		}
+		if err := os.WriteFile(filepath.Join(dir, "service-"+service), []byte(data.String()), 0o600); err != nil {
+			cleanup()
+			return "", nil, errors.New("could not prepare Podman secret options")
+		}
+	}
+	if err := os.WriteFile(path, delegateScript, 0o700); err != nil { //nolint:gosec // The wrapper is executable only by its owner and contains no secrets.
 		cleanup()
 		return "", nil, errors.New("could not prepare a local Podman delegate")
+	}
+	if err := podmanCommand(ctx, path, dir, p.env, "--fort-check").Run(); err != nil {
+		cleanup()
+		return "", nil, preflightError(ctx, "cannot execute the Podman delegate in /tmp")
 	}
 	return path, cleanup, nil
 }

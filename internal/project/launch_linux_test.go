@@ -165,7 +165,7 @@ case "$1:$2" in
     test -x "$3"
     printf '%%s' "$3" > delegate-path
     shift 3
-    test "$*" = '--env-file /dev/null -f - -p %s up -d --no-build --pull=never'
+    test "$*" = '--in-pod=false --env-file /dev/null -f - -p %s up -d --no-build'
     /bin/cat > received;;
   secret:ls)
     echo '%s %s-%s-1'
@@ -207,12 +207,12 @@ esac
 		t.Fatalf("temporary delegate was not removed: %v", err)
 	}
 	got := readLaunchTest(t, plan, "received")
-	for _, unwanted := range []string{"private-sample", secretSelector, "NOT_IN_DOCUMENT", "always"} {
+	for _, unwanted := range []string{"private-sample", secretSelector, "NOT_IN_DOCUMENT", "always", "app-token", "APP_TOKEN", plan.config.bindings[0].name, plan.config.bindings[1].name} {
 		if strings.Contains(got, unwanted) {
 			t.Fatalf("rewritten Compose contains %q", unwanted)
 		}
 	}
-	for _, needed := range []string{"preexisting", "app-token", "APP_TOKEN", "example=keep", plan.generation, plan.config.bindings[0].name, plan.config.bindings[1].name} {
+	for _, needed := range []string{"preexisting", "never", "example=keep", plan.generation} {
 		if !strings.Contains(got, needed) {
 			t.Errorf("rewritten Compose is missing %q", needed)
 		}
@@ -365,6 +365,9 @@ func TestComposeOptInValidation(t *testing.T) {
 		{"pull_policy: always", "build: .", "without build"},
 		{"target: app-token", "source: other", "unique mapping keys"},
 		{"labels: [example=keep]", "labels: [io.fort-hamilton.generation=bad]", "generation label"},
+		{"labels: [example=keep]", "labels: [com.docker.compose.service=other]", "service label"},
+		{"services:", "x-podman:\n  in_pod: true\nservices:", "shared pod"},
+		{"  app:", "  ../app:", "literal name"},
 		{"secrets:\n  file-token:", "include: [others.yaml]\nsecrets:\n  file-token:", "does not support Compose include"},
 		{"secrets:\n  file-token:", "secrets:\n  file-token: &anchor", "without aliases"},
 		{"preexisting: {external: true}\n", "preexisting: {external: true}\n---\n{}\n", "expected one valid Compose YAML document"},

@@ -13,6 +13,7 @@ import (
 const (
 	scopeLabel      = "io.fort-hamilton.scope"
 	generationLabel = "io.fort-hamilton.generation"
+	serviceLabel    = "com.docker.compose.service"
 
 	// This literal is part of existing compose.yaml files, not a choice of file format.
 	secretSelector = "x-fort-sops" //nolint:gosec // G101: existing public Compose extension name, not a credential.
@@ -33,6 +34,7 @@ type composeConfig struct {
 	yaml     []byte
 	images   []string
 	bindings []binding
+	services map[string][]string // Service name to native Podman --secret options, never values.
 }
 
 func rewriteCompose(data []byte, prefix, generation string) (composeConfig, error) {
@@ -46,6 +48,9 @@ func rewriteCompose(data []byte, prefix, generation string) (composeConfig, erro
 	}
 	if field(top, "include") != nil {
 		return composeConfig{}, errors.New("this launch mode does not support Compose include")
+	}
+	if field(top, "x-podman.in_pod") != nil || field(field(top, "x-podman"), "in_pod") != nil {
+		return composeConfig{}, errors.New("launch requires services without a shared pod; omit the in_pod setting")
 	}
 	decl := field(top, "secrets")
 	managed := make(map[string]binding)
@@ -70,9 +75,13 @@ func rewriteCompose(data []byte, prefix, generation string) (composeConfig, erro
 	if services == nil || services.Kind != yaml.MappingNode || len(services.Content) == 0 {
 		return composeConfig{}, errors.New("expected a nonempty services mapping")
 	}
+	cfg := composeConfig{services: make(map[string][]string)}
 	used, images := make(map[string]bool), make(map[string]bool)
 	for i := 0; i < len(services.Content); i += 2 {
-		service := services.Content[i+1]
+		name, service := text(services.Content[i]), services.Content[i+1]
+		if !aliasPattern.MatchString(name) || len(name) > 247 {
+			return composeConfig{}, errors.New("each service needs a literal name of at most 247 bytes")
+		}
 		image := text(field(service, "image"))
 		if !imagePattern.MatchString(image) || field(service, "build") != nil || field(service, "extends") != nil || field(service, "profiles") != nil {
 			return composeConfig{}, errors.New("each service needs a literal pre-pulled image, without build, extends, or profiles")
@@ -80,18 +89,19 @@ func rewriteCompose(data []byte, prefix, generation string) (composeConfig, erro
 		setField(service, "image", str(image))
 		setField(service, "pull_policy", str("never"))
 		images[image] = true
-		consumes, err := rewriteReferences(field(service, "secrets"), managed, used)
+		options, err := rewriteReferences(field(service, "secrets"), managed, used)
 		if err != nil {
 			return composeConfig{}, err
 		}
-		if err := addGenerationLabel(service, generation, consumes); err != nil {
+		cfg.services[name] = options
+		if err := addGenerationLabel(service, generation, len(options) != 0); err != nil {
 			return composeConfig{}, err
 		}
 	}
 	if len(used) == 0 {
 		return composeConfig{}, errors.New("no service opts into a Fort-managed secret")
 	}
-	cfg := composeConfig{}
+
 	for i := 0; i < len(decl.Content); i += 2 {
 		alias := decl.Content[i].Value
 		b, ok := managed[alias]
@@ -101,16 +111,11 @@ func rewriteCompose(data []byte, prefix, generation string) (composeConfig, erro
 			}
 			continue
 		}
-		if !used[alias] {
-			decl.Content = slices.Delete(decl.Content, i, i+2)
-			i -= 2
-			continue
+		if used[alias] {
+			cfg.bindings = append(cfg.bindings, b)
 		}
-		cfg.bindings = append(cfg.bindings, b)
-		decl.Content[i] = str(b.name)
-		decl.Content[i+1] = &yaml.Node{Kind: yaml.MappingNode, Content: []*yaml.Node{
-			str("external"), {Kind: yaml.ScalarNode, Tag: "!!bool", Value: "true"},
-		}}
+		decl.Content = slices.Delete(decl.Content, i, i+2)
+		i -= 2
 	}
 	for image := range images {
 		cfg.images = append(cfg.images, image)
@@ -124,14 +129,15 @@ func rewriteCompose(data []byte, prefix, generation string) (composeConfig, erro
 	return cfg, nil
 }
 
-func rewriteReferences(refs *yaml.Node, managed map[string]binding, used map[string]bool) (bool, error) {
+func rewriteReferences(refs *yaml.Node, managed map[string]binding, used map[string]bool) ([]string, error) {
 	if refs == nil {
-		return false, nil
+		return nil, nil
 	}
 	if refs.Kind != yaml.SequenceNode {
-		return false, errors.New("service secrets must be a sequence")
+		return nil, errors.New("service secrets must be a sequence")
 	}
-	consumes := false
+	var options []string
+	unmanaged := refs.Content[:0]
 	targets := make(map[string]bool)
 	for _, ref := range refs.Content {
 		source := ref
@@ -140,10 +146,11 @@ func rewriteReferences(refs *yaml.Node, managed map[string]binding, used map[str
 		}
 		alias := text(source)
 		if !aliasPattern.MatchString(alias) {
-			return false, errors.New("services need literal secret sources")
+			return nil, errors.New("services need literal secret sources")
 		}
 		b, ok := managed[alias]
 		if !ok {
+			unmanaged = append(unmanaged, ref)
 			continue
 		}
 		target := text(field(ref, "target"))
@@ -151,31 +158,29 @@ func rewriteReferences(refs *yaml.Node, managed map[string]binding, used map[str
 		isEnv := text(kind) == "env"
 		if !aliasPattern.MatchString(target) || (isEnv && !keyPattern.MatchString(target)) ||
 			(kind != nil && text(kind) != "mount" && !isEnv) {
-			return false, fmt.Errorf("managed secret %q needs a literal filename or an env variable as its target", alias)
+			return nil, fmt.Errorf("managed secret %q needs a literal filename or an env variable as its target", alias)
 		}
 		for i := 0; i < len(ref.Content); i += 2 {
 			switch ref.Content[i].Value {
 			case "source", "target", "type":
 			default:
-				return false, fmt.Errorf("managed secret %q supports only source, target, and type", alias)
+				return nil, fmt.Errorf("managed secret %q supports only source, target, and type", alias)
 			}
 		}
-		slot := text(kind) + ":" + target
-		if !isEnv {
-			slot = "mount:" + target
+		mode := "mount"
+		if isEnv {
+			mode = "env"
 		}
+		slot := mode + ":" + target
 		if targets[slot] {
-			return false, errors.New("a service has duplicate Fort secret targets")
+			return nil, errors.New("a service has duplicate Fort secret targets")
 		}
 		targets[slot] = true
-		setField(ref, "source", str(b.name))
-		setField(ref, "target", str(target))
-		if kind != nil {
-			setField(ref, "type", str(text(kind)))
-		}
-		used[alias], consumes = true, true
+		options = append(options, b.name+",type="+mode+",target="+target)
+		used[alias] = true
 	}
-	return consumes, nil
+	refs.Content = unmanaged
+	return options, nil
 }
 
 func addGenerationLabel(service *yaml.Node, generation string, consumes bool) error {
@@ -188,6 +193,9 @@ func addGenerationLabel(service *yaml.Node, generation string, consumes bool) er
 	}
 	switch labels.Kind {
 	case yaml.MappingNode:
+		if field(labels, serviceLabel) != nil {
+			return errors.New("the Compose service label is reserved")
+		}
 		if field(labels, generationLabel) != nil {
 			return errors.New("the Fort generation label is reserved")
 		}
@@ -197,8 +205,8 @@ func addGenerationLabel(service *yaml.Node, generation string, consumes bool) er
 	case yaml.SequenceNode:
 		for _, label := range labels.Content {
 			key, _, _ := strings.Cut(text(label), "=")
-			if key == "" || strings.Contains(key, "$") || key == generationLabel {
-				return errors.New("service labels need literal keys and may not set the Fort generation label")
+			if key == "" || strings.Contains(key, "$") || key == generationLabel || key == serviceLabel {
+				return errors.New("service labels need literal keys and may not set the Fort generation label or Compose service label")
 			}
 		}
 		if consumes {

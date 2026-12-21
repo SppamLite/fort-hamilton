@@ -11,7 +11,7 @@ SHFMT_VERSION := v3.15.0
 SHFMT_SHA256 := f2492d84c0608cccadabf7b1f94f0b669352f17c5d19ecac5f1418b6835f5e41
 SHFMT := .tools/shfmt-$(SHFMT_VERSION)
 # The public installer's pin and fixture assignments must start in column one.
-DEV_SHELL := scripts/*.sh examples/*/*.sh
+DEV_SHELL := scripts/*.sh examples/*/*.sh internal/project/delegate.sh
 # Debian trixie-slim for the offline installer test.
 APT_IMAGE := docker.io/library/debian@sha256:ab3b3c8c5159eebfca4376430132d53c4d425f869c765ecbe47177a030da575d
 VERSION ?= development

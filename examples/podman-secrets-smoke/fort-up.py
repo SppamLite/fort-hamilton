@@ -160,13 +160,15 @@ def main():
 import os
 import pathlib
 import sys
-pathlib.Path({str(called)!r}).touch()
 args = sys.argv[1:]
+if args != ['--remote=false', 'compose', 'version']:
+    pathlib.Path({str(called)!r}).touch()
 if any('private-sample-' in a or 'AGE-SECRET-KEY-' in a for a in [*args, *os.environ.values()]):
     pathlib.Path({str(violation)!r}).touch()
     sys.exit(1)
 command = args[1:] if args and args[0] == '--remote=false' else args
-if command and ((command[0] == 'create' and '--pull=never' not in command) or command[0] in ('pull', 'build')):
+no_pull = '--pull=never' in command or any(command[i:i+2] == ['--pull', 'never'] for i in range(len(command)))
+if command and ((command[0] in ('create', 'run') and not no_pull) or command[0] in ('pull', 'build')):
     pathlib.Path({str(violation)!r}).touch()
     sys.exit(1)
 os.execv({real!r}, [{real!r}, *args])
@@ -204,7 +206,7 @@ os.execv({real!r}, [{real!r}, *args])
             encrypted.unlink()
             initial.rename(encrypted)
             confirm_up(project, test_env, (fixtures / "wrong.private").read_bytes(), wrong_key=True)
-            assert not called.exists(), "failed discovery or unlock invoked Podman"
+            assert not called.exists(), "failed discovery or unlock invoked more than the version probe"
             assert not ids() and not containers() and not pods(), "failed discovery or unlock started the stack"
 
             confirm_up(project, test_env, key.read_bytes())
