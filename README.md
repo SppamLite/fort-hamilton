@@ -208,6 +208,7 @@ Run `make check` from the repository root. It tests Fort, the development comman
 | Test setup and launch [without Podman](examples/podman-secrets-smoke/#test-without-podman-or-containers) | `make build && python3 examples/podman-secrets-smoke/offline.py` (Python 3.11+) |
 | Test for [secrets in Compose arguments](examples/compose-smoke/) | `make test-compose-argv` (expect a failure with `podman-compose` 1.6.0) |
 | Test launch, rotation and logs with [rootless Podman](examples/podman-secrets-smoke/#prepare-for-either-live-test) | `make test-fort-up` |
+| Build the [Debian 13 acceptance kit](examples/podman-secrets-smoke/#debian-13-acceptance-kit) for a disposable guest | `make debian-acceptance` |
 | Build packages locally, publish a release or test the installer | [Release guide](docs/releases.md) |
 | Review the package source and signing keys | [APT distribution](docs/apt-distribution.md) |
 | Review project decisions and planned work | [Roadmap](docs/roadmap.md) |

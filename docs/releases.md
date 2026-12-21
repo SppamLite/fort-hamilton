@@ -33,13 +33,13 @@ sha256sum dist/fort_linux_amd64_v1/fort dist/fort-hamilton_*_amd64.deb
 
 Record the executable and package hashes separately for the Debian client tests. Review the [licenses and notices](#licenses-and-source) from this build.
 
-If the launcher changed, follow the [rootless Podman prerequisites](../examples/podman-secrets-smoke/#prepare-for-either-live-test) before you push. Start with no `./fort` in this checkout. Do not use `make test-fort-up` here. It builds a different binary. Run the driver against the tagged executable instead:
+If the launcher changed, follow the [rootless Podman prerequisites](../examples/podman-secrets-smoke/#prepare-for-either-live-test) before you push. Do not use `make test-fort-up` here. It builds a different binary. Run the driver against the tagged executable instead:
 
 ```bash
-(ln -sT dist/fort_linux_amd64_v1/fort ./fort || exit 1
- trap 'rm -f ./fort' EXIT
- python3 examples/podman-secrets-smoke/fort-up.py)
+python3 examples/podman-secrets-smoke/fort-up.py --binary dist/fort_linux_amd64_v1/fort
 ```
+
+For Debian 13 runtime acceptance, follow the [Debian kit procedure](../examples/podman-secrets-smoke/#debian-13-acceptance-kit) with `--binary` and the approved executable. The kit candidate is not a release artifact. Its results do not qualify a tagged binary.
 
 Push only the reviewed tag. Create a draft with the four files below. The Bash array adds `--prerelease` only for a release candidate:
 

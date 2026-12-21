@@ -17,7 +17,7 @@ APT_IMAGE := docker.io/library/debian@sha256:ab3b3c8c5159eebfca4376430132d53c4d4
 VERSION ?= development
 export GOWORK := off
 
-.PHONY: build release-snapshot release-build check-packages verify-apt promote-apt stage-homepage apt-check-installer test test-example test-compose-argv test-fort-up vet verify install-lint lint fmt check check-shell fmt-shell vuln clean
+.PHONY: build release-snapshot release-build check-packages verify-apt promote-apt stage-homepage apt-check-installer test test-example test-compose-argv test-fort-up debian-acceptance vet verify install-lint lint fmt check check-shell fmt-shell vuln clean
 
 build:
 	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 "$(GO)" build -mod=readonly -trimpath -ldflags "-X main.version=$(VERSION)" -o fort ./cmd/fort
@@ -69,6 +69,19 @@ test-compose-argv:
 
 test-fort-up: build
 	python3 examples/podman-secrets-smoke/fort-up.py
+
+# Keep acceptance-only binaries out of the release directory and away from ./fort.
+DEBIAN_KIT ?= .tools/debian13-acceptance
+debian-acceptance:
+	mkdir -p .tools
+	mkdir -m 700 "$(DEBIAN_KIT)"
+	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 "$(GO)" build -mod=readonly -trimpath \
+		-ldflags '-X main.version=debian13-acceptance-only -X fort-hamilton.sppamlitte.us/internal/project.providerVersion=1.3.0' \
+		-o "$(DEBIAN_KIT)/fort-debian-test" ./cmd/fort
+	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 "$(GO)" test -mod=readonly -trimpath -c \
+		-o "$(DEBIAN_KIT)/fixtures.test" ./examples/podman-secrets-smoke
+	cp examples/podman-secrets-smoke/fort-up.py examples/podman-secrets-smoke/offline.py "$(DEBIAN_KIT)/"
+	cd "$(DEBIAN_KIT)" && sha256sum fort-debian-test fixtures.test fort-up.py offline.py > SHA256SUMS
 
 vet:
 	"$(GO)" vet -mod=readonly ./...

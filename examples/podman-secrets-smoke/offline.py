@@ -14,7 +14,7 @@ import termios
 import time
 
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parent.parent.parent
 VALUE = " dummy '雪' = $HOME \"two\"\nlast line ".encode()
 MASK = "••••".encode()
 
@@ -23,10 +23,10 @@ def paste(data):
     return b"\x1b[200~" + data + b"\x1b[201~"
 
 
-def session(directory, env, args, steps, status=0, *, rows=32, timeout=12):
+def session(directory, env, args, steps, status=0, *, rows=32, timeout=12, binary=ROOT / "fort"):
     master, slave = pty.openpty()
     termios.tcsetwinsize(slave, (rows, 110))
-    proc = subprocess.Popen([ROOT / "fort", *args], cwd=directory, env=env,
+    proc = subprocess.Popen([binary, *args], cwd=directory, env=env,
                             stdin=slave, stdout=slave, stderr=slave)
     os.close(slave)
     output = bytearray()

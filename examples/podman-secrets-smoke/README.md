@@ -2,7 +2,7 @@
 
 Use dummy values only. Never adapt these tests for real credentials. The default Podman secret store restricts access but does not encrypt secrets. Processes inside a container can read secrets available to them.
 
-Run all commands from the repository root on Linux. Both Python tests use the Linux `amd64` build of Fort. They need Make, Go 1.27.4 or newer, and Python 3.11 or newer on your `PATH`.
+Run the build commands from the repository root on Linux `amd64`. Use Make, Go 1.27.4 or newer and Python 3.11 or newer. The Debian kit includes compiled programs, so its guest does not need Make or Go.
 
 ## Test without Podman or containers
 
@@ -20,7 +20,56 @@ make build && python3 examples/podman-secrets-smoke/offline.py
 
 [The offline test](offline.py) uses simulated terminals to run `Create secrets`, edit a value, and reopen the document. It copies `bath-beach-sandbox.fort.json` and the [Secret API Compose file](../secret-api/compose.yaml) to the simulated server, but not the private key.
 
-A restricted `PATH` keeps `fort up` from calling real Podman. The test uses a hash to make sure that the Podman stand-in receives the exact secret bytes on standard input. If the server has two encrypted documents or the document’s message authentication code (MAC) is damaged, Fort must not call the stand-in.
+A restricted `PATH` keeps `fort up` from calling real Podman. The test uses a hash to make sure that the Podman stand-in receives the exact secret bytes on standard input. If the server has two encrypted documents or conflicting Compose sources, Fort must not call the stand-in. If the message authentication code (MAC) is damaged, Fort can query the provider version but must not stage secrets.
+
+## Debian 13 acceptance kit
+
+Use a disposable Debian 13 `amd64` guest. Do not run this test on the production server. The test creates containers, an internal network and plaintext Podman secrets. It deliberately causes a partial deployment and removes the test resources afterward.
+
+On the build machine, run these commands as a non-root user:
+
+```sh
+make debian-acceptance
+cd .tools/debian13-acceptance
+sha256sum -c SHA256SUMS
+python3 -B fort-up.py --self-test
+```
+
+The build requires a new directory. To keep an earlier kit, set `DEBIAN_KIT` to another unused path when you run Make. The offline check tests the packaged fixture generator, real key prompt, provider version check and missing-image refusal. It does not call real Podman.
+
+Transfer the entire directory to the guest through a trusted channel. The kit contains no private keys. `fixtures.test` generates disposable keys and documents on the guest. `fort-debian-test` requires `podman-compose` 1.3.0 instead of 1.6.0. Do not install or publish this test build. The normal build still requires 1.6.0.
+
+On a fresh Debian 13 guest, install the runtime packages as an administrator:
+
+```sh
+sudo apt-get update
+sudo apt-get install podman podman-compose uidmap passt aardvark-dns python3
+```
+
+Log in directly as a dedicated non-root user with subordinate UID and GID mappings and a working user runtime directory. Use an empty Podman store with no containers, pods or secrets. Make sure that `/tmp` permits execution. Do not change the host mount policy for this test. In the transferred directory, run:
+
+```sh
+sha256sum -c SHA256SUMS
+python3 -B fort-up.py --self-test
+podman --remote=false pull docker.io/library/busybox:1.38.0
+python3 -B fort-up.py --debian13
+```
+
+The pull downloads the image once. The test does not pull or build images. It requires the Debian programs at `/usr/bin/podman` and `/usr/bin/podman-compose`, rootless Podman 5.4.2 and `podman-compose` 1.3.0. It runs the launch checks below and these additional checks:
+
+1. An observer gets neither the mounted file nor the token. It contacts the application by service name over the internal network. The application returns a digest of both dummy credentials that it read at startup. The observer must receive the expected digest before rotation, after recovery and after restart.
+2. A stopped container outside the project holds a requested name. Fort must refuse the launch without replacing or starting that container or changing the original deployment.
+3. During rotation, the test wrapper returns exit code 125 for the observer's creation. Fort must report partial failure and retain both generations. A retry must restore both services and remove the unused secrets.
+
+Record the source revision, executable digest, runtime versions, image ID and results. Do not record keys or terminal transcripts. If the run fails, inspect the disposable guest before discarding it. A container restart does not test logout or a cold reboot.
+
+For release acceptance, test the exact approved executable in the disposable account. Replace `/usr/bin/fort` with its absolute path if necessary:
+
+```sh
+python3 -B fort-up.py --debian13 --binary /usr/bin/fort
+```
+
+This command does not rebuild Fort or change the version check. Until a release accepts 1.3.0, it cannot pass this test. A passing kit candidate does not qualify the release.
 
 ## Prepare for either live test
 
@@ -38,7 +87,7 @@ A Go helper creates fresh dummy key pairs and two encrypted environments. The te
 
 The test refuses to reuse a project with existing containers, secrets, or a pod. It tests [`fort up`](../../README.md#launch-with-fort-up) in a simulated terminal:
 
-- Fort rejects missing project files and a symlink in place of the encrypted document. A wrong key with the right name prompts a retry. Canceling the retry must not call Podman.
+- Fort rejects missing project files and a symlink in place of the encrypted document. A wrong key with the right name prompts a retry. Only the version probe can run before a successful unlock.
 - Fort masks both a multiline key paste with comments and an `@path`. After the paste, the test looks for private key text and dummy plaintext in the project’s top-level files.
 - Only the two selected values reach the container. Neither appears in Podman command arguments or in the Podman process environment.
 - A missing image stops the launch without changing the running container or its secrets.

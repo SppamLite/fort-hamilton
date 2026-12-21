@@ -198,11 +198,11 @@ loginctl show-user "$(id -u)" --property=Linger
 | Independent review, revision, reviewer and disposition of blockers | Pending |
 | Workstation package, terminal paste, import, interruption and restore from offline backup | Pending |
 | Production launch history | The operator reports success with likely Fort `v0.4.0-rc.1` or `v0.4.0-rc.2`. The exact build and provider are unconfirmed. |
-| Required Debian 13 baseline: Podman 5.4.2 and `podman-compose` 1.3.0 | Pending launcher changes and a live test with the release binary. |
+| Required Debian 13 baseline: Podman 5.4.2 and `podman-compose` 1.3.0 | The kit passed offline preflight. Live candidate and release runs are pending. The normal binary still requires 1.6.0. |
 | Per-service isolation, rotation, wrong key, name collision, cleanup and application readiness after a change | Pending separate tests with dummy data. |
 | Logout, reboot, partial deployment recovery, measured downtime and package rollback | Pending |
 
-Use the [live smoke test](../examples/podman-secrets-smoke/README.md#test-fort-launch-rotation-and-logs) in a disposable rootless account with dummy values only. `make test-fort-up` rebuilds `./fort`. For package acceptance, use a clean checkout and point the driver's `./fort` at the approved installed binary as in the [release procedure](releases.md#prepare-and-publish). Run the additional failure and reboot cases separately. Record versions, outcomes and timings, not keys, values or terminal transcripts.
+Build the [Debian 13 acceptance kit](../examples/podman-secrets-smoke/README.md#debian-13-acceptance-kit) with `make debian-acceptance`. Run it only in a disposable rootless account with dummy values. The kit candidate requires 1.3.0. Its results do not establish release compatibility. Repeat with `--debian13 --binary /usr/bin/fort` when the approved release permits 1.3.0. `make test-fort-up` still rebuilds `./fort` for the 1.6.0 test. Run logout, cold reboot and package rollback tests separately. Record versions, outcomes and timings, not keys, values or terminal transcripts.
 
 ## Test record
 
@@ -219,4 +219,5 @@ The review shell reported Fedora Linux 45 `amd64`, Go 1.27.5, Podman 6.2.1 and `
 | Additional temporary terminal and provider tests | Reproduced items 3, 4, 6 and 12. Provider tests used 1.6.0. Bracketed CR, CRLF and tab input survived the tested path. These extra tests are not part of the repository suite. |
 | `make test-compose-argv` | Failed as [expected](../examples/compose-smoke/README.md#test-for-argument-leaks-without-containers) for both ordinary Compose variables. This test bypasses Fort. |
 | `go test -race -mod=readonly -count=1 ./...` | Could not run. With cgo enabled, the build failed because `gcc` was unavailable. `govulncheck` was also absent. |
+| Debian acceptance kit | The packaged `--self-test` passed on Fedora with a simulated provider. It exercised the 1.3.0-only candidate, generated dummy fixtures and verified missing-image refusal. The live mode refused the non-Debian host. |
 | Real Debian install, upgrade, launch, power loss, restore and reboot | Not run in this review. The existing installation record covers only part of this work. |

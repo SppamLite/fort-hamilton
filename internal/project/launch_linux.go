@@ -255,7 +255,7 @@ func (p *LaunchPlan) CheckProvider(ctx context.Context) error {
 	case ProviderAvailable:
 		return nil
 	case ProviderIncompatible:
-		return errors.New("launch needs podman-compose 1.6.0")
+		return errors.New("launch needs podman-compose " + providerVersion)
 	case ProviderTimedOut:
 		return context.DeadlineExceeded
 	default:

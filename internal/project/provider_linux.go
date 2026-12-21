@@ -28,6 +28,12 @@ const (
 
 const providerTimeout = 3 * time.Second
 
+// Only the disposable Debian acceptance build changes this at link time.
+var providerVersion = "1.6.0"
+
+// RequiredProviderVersion returns the exact provider version for this binary.
+func RequiredProviderVersion() string { return providerVersion }
+
 // ProbeProvider checks podman-compose by running "podman --remote=false compose version" with
 // that provider explicitly selected. It never starts services or falls back to
 // another provider. Pass the absolute Podman path returned by Discover.
@@ -62,7 +68,7 @@ func probeProvider(ctx context.Context, podman string, env []string) ProviderSta
 	if err != nil {
 		return probeFailure(ctx)
 	}
-	if !slices.Contains(strings.Split(strings.TrimSpace(string(out)), "\n"), "podman-compose version 1.6.0") {
+	if !slices.Contains(strings.Split(strings.TrimSpace(string(out)), "\n"), "podman-compose version "+providerVersion) {
 		return ProviderIncompatible
 	}
 	return ProviderAvailable
