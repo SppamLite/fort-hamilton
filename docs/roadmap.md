@@ -37,6 +37,10 @@ Use dummy credentials for these rehearsals:
 
 Add `fort stop` for the current project. Do not ask for a private key. Use the same directory lock as `fort up` so that the two commands cannot run together. Leave containers, networks, volumes and secrets in place.
 
+## Repository maintenance
+
+Follow the [Babashka migration checklist](babashka-migration.md) to move development tasks into `dev/` and replace the root Makefile.
+
 ## Prepare releases
 
 Complete [live Debian 13 acceptance](releases.md#live-release-acceptance) for the Linux `amd64` release. Test the release on Alpine too. Test launch with the built executable and deployment files. Record the provider versions in the release notes.
