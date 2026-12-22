@@ -12,17 +12,12 @@ Use temporary directories, local fixtures and fake external services for migrati
 
 Release validation: A real snapshot passed package verification in a disposable checkout. The tagged build used a fake GoReleaser because this revision has no release tag. The Go tests cover tagged packages.
 
-## 7. Finish maintenance and example workflows
-
-- [ ] Port `test-compose-argv` and `test-fort-up`. Preserve opt-in live tests and document prerequisites. Add a named task for the existing offline Python smoke test and use it in CI.
-- [ ] Port `debian-acceptance`. Support a fresh kit path and an exact supplied executable. Test both paths and prove a supplied executable is copied without rebuilding. Verify kit checksums, fixtures and offline driver.
-- [ ] Move the signed APT index monitor and tests under `dev/`. Port to Babashka with fixtures for signature failure, malformed or duplicate dates, missing timezone, future dates and stale data. Parse only authenticated output. Preserve the scheduled workflow and alert thresholds.
-- [ ] Review remaining scripts individually. Keep shell where it runs inside minimal clients and Python where the example drivers need it. Leave `examples/secret-api/Makefile` independent unless its standalone image workflow is deliberately migrated.
+Example validation: Both kit paths passed the offline Debian self-test. Before and after migration, `podman-compose` 1.6.0 exposed both dummy values to the Podman stub, so the argument test failed as expected. The live Podman launch remains opt-in. Live Debian acceptance requires a disposable Debian 13 guest. The monitor used offline fixtures instead of contacting Cloudsmith.
 
 ## 8. Retire the old entry points
 
 - [ ] Audit all four workflows for setup, paths, ignored paths, cache inputs and commands. Ensure every changed task triggers its relevant checks. Preserve manual publication and separate race and vulnerability jobs.
 - [ ] Update the README, release guide, APT guide and example instructions. Document option mappings, required tools and which commands contact services. Keep a direct Go build recipe.
-- [ ] Remove the root Makefile and obsolete root scripts once no callers remain. Search tracked files for stale references, including test fixtures, hooks, lint exceptions and documentation links.
+- [ ] Search tracked files for stale references to the removed entry points, including test fixtures, hooks, lint exceptions and documentation links.
 - [ ] From a clean checkout run `bb tasks`, `bb build`, `bb check`, `bb check-shell`, `bb race`, `bb vuln`, offline smoke tests, installer tests, staging and snapshot package verification. Confirm the product imports no maintenance packages. Record any checks that require a separate host.
 - [ ] Compare the resulting maintenance file count and line count with the starting revision, separating tests from implementation. Review a tool upgrade and a release verification failure for readability. Remove temporary migration wrappers and retire this checklist and its roadmap link when complete.

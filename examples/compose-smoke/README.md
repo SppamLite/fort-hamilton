@@ -6,10 +6,10 @@ Do not use real secrets. `podman-compose` 1.6.0 exposes both dummy values in Pod
 
 ## Test for argument leaks without containers
 
-Use Linux, Make, Go 1.27.4 or newer, and a trusted copy of `podman-compose`. The `PATH` entry for `podman-compose` must be an absolute path.
+Use Linux, [Babashka](../../README.md#development), Go 1.27.4 or newer and a trusted copy of `podman-compose`. This test runs only when you request it. The `PATH` entry for `podman-compose` must be an absolute path.
 
 ```sh
-make test-compose-argv
+bb test-compose-argv
 ```
 
 A stand-in for Podman records the arguments that `podman-compose` sends. The test never calls real Podman, pulls images, or starts containers. Expect the test to fail with `podman-compose` 1.6.0. A pass covers only the recorded arguments.

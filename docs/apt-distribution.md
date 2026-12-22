@@ -23,9 +23,9 @@ If the Cloudsmith key changes, stop. Compare the new fingerprint with the authen
 
 Cloudsmith's signed metadata lacks `Valid-Until`. [Monitor signed APT index](../.github/workflows/monitor-apt.yml) runs daily at 08:23 UTC and on manual request on `master`. It downloads `trixie/InRelease` and uses `gpgv` with the key in [the source file](fort-hamilton.sources). Only after the signature passes does it read the signed `Date` and report the age in the run log.
 
-The job fails if it cannot download the index or verify the signature. It also fails if the date is missing, invalid, more than five minutes in the future or more than seven days old. The seven-day threshold alerts maintainers. It does not change APT settings or block Pages deployment.
+The job fails if it cannot download the index or verify the signature. It also fails if the signed `Date` is missing, repeated, invalid, lacks a time zone, is more than five minutes in the future or is more than seven days old. The seven-day threshold alerts maintainers. It does not change APT settings or block Pages deployment.
 
-To repeat the check from the repository root, run `python3 scripts/apt_index.py` with Python 3.9 or newer, `curl`, `gpg` and `gpgv`. If the date is too old, compare it with earlier runs and the last approved upload. Check the clock and contact Cloudsmith if the index did not refresh. Use the run history to [review the threshold](roadmap.md#package-distribution) before you set a maximum age on clients.
+To repeat the check, install [Babashka](../README.md#development), `curl`, `gpg` and `gpgv`. Run `bb monitor-apt` from the repository root. This command contacts Cloudsmith. If the date is too old, compare it with earlier runs and the last approved upload. Check the clock and contact Cloudsmith if the index did not refresh. Use the run history to [review the threshold](roadmap.md#package-distribution) before you set a maximum age on clients.
 
 ### Manual setup without GitHub Pages
 

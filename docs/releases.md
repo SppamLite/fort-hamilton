@@ -33,13 +33,13 @@ sha256sum dist/fort_linux_amd64_v1/fort dist/fort-hamilton_*_amd64.deb
 
 Record the executable and package hashes separately for the Debian client tests. Review the [licenses and notices](#licenses-and-source) from this build.
 
-If the launcher changed, follow the [rootless Podman prerequisites](../examples/podman-secrets-smoke/#prepare-for-either-live-test) before you push. Do not use `make test-fort-up` here. It builds a different binary. Run the driver against the tagged executable instead:
+If the launcher changed, follow the [rootless Podman prerequisites](../examples/podman-secrets-smoke/#prepare-for-either-live-test) before you push. Do not use `bb test-fort-up` here. It builds a different binary. Run the driver against the tagged executable instead:
 
 ```bash
 python3 examples/podman-secrets-smoke/fort-up.py --binary dist/fort_linux_amd64_v1/fort
 ```
 
-For [live Debian 13 acceptance](#live-release-acceptance), run `make debian-acceptance DEBIAN_FORT=dist/fort_linux_amd64_v1/fort` to copy the tagged executable without rebuilding it. Compare the bundled `fort` digest with the approved executable digest. Follow the [Debian kit procedure](../examples/podman-secrets-smoke/#debian-13-acceptance-kit) on the disposable guest. A development build or offline test alone does not qualify a release.
+For [live Debian 13 acceptance](#live-release-acceptance), run `bb debian-acceptance --binary dist/fort_linux_amd64_v1/fort` to copy the tagged executable without rebuilding it. Compare the bundled `fort` digest with the approved executable digest. Follow the [Debian kit procedure](../examples/podman-secrets-smoke/#debian-13-acceptance-kit) on the disposable guest. A development build or offline test alone does not qualify a release.
 
 Push only the reviewed tag. Create a draft with the four files below. The Bash array adds `--prerelease` only for a release candidate:
 
@@ -223,7 +223,7 @@ When you redistribute Fort, retain the license and notices. The current release 
 
 ## What CI checks
 
-[Build and check](../.github/workflows/build-release.yml) runs on relevant pull requests, pushes to `master` and manual requests. It runs tests, lint, module verification, a launch with a stub runtime and comparisons of unsigned snapshot packages. Tag pushes do not trigger it. It has read-only repository access and never signs, attests, uploads release assets or promotes packages.
+[Build and check](../.github/workflows/build-release.yml) runs on relevant pull requests, pushes to `master` and manual requests. It runs tests, lint, module verification and comparisons of unsigned snapshot packages. It runs `bb test-offline` with a stub runtime, then packages that executable with `bb debian-acceptance`. It compares the two executables, verifies the kit checksums and runs the kit’s offline self-test. Tag pushes do not trigger it. It has read-only repository access and never signs, attests, uploads release assets or promotes packages.
 
 Two independent jobs run `bb race` and `bb vuln` for Fort and the Secret API example. The first runs the tests with Go’s race detector. The second scans both modules and their tests with the `govulncheck` version in `dev/tasks/go.clj`. Neither job runs a live Podman launch. The offline installer test does not replace [live Debian acceptance](#live-release-acceptance).
 
@@ -233,6 +233,6 @@ The workflow also tests the [staging code](../dev/tasks/homepage.clj) and runs `
 
 `bb apt-check-installer` uses the pinned Debian 13 image with Docker in CI and Podman locally. After the image pull, the container runs without a network. It tests the homepage command with a local repository, real APT and simulated `curl` and `sudo`. It covers installation, reruns, upgrades, failed downloads and a different `fort` earlier on `PATH`. It does not test live Pages or Cloudsmith signatures. [Homepage deployment](#publish-the-installation-homepage) stays manual.
 
-The [signed APT index monitor](apt-distribution.md#monitor-the-signed-index) runs separately from the offline tests. It uses the live Cloudsmith repository.
+The [signed APT index monitor](apt-distribution.md#monitor-the-signed-index) runs `bb monitor-apt` against the live Cloudsmith repository. The [offline monitor tests](../dev/test/apt_index_test.clj) run under `bb test-dev` with substitutes for `curl`, `gpg` and `gpgv`.
 
 If you add distribution inputs, include them in the workflow’s path filters. Before and after distribution changes, run `bb test-dev` and `bb apt-check-installer`. For Docker, use `CONTAINER_ENGINE=docker bb apt-check-installer`. Run `bb stage-homepage --site PATH` with a new path each time. Compare the five staged files and their permissions. The directory mode is `0755` and each file mode is `0644`.

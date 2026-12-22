@@ -6,7 +6,7 @@ on:
     paths: &distribution_paths
       - '.github/workflows/pages.yml'
       - '.github/workflows/monitor-apt.yml'
-      - 'scripts/*apt*.py'
+      - 'docs/apt-distribution.md'
       - 'README.md'
       - '.github/workflows/check-distribution.yml'
       - 'docs/index.html'
@@ -16,7 +16,6 @@ on:
       - 'docs/install.sh'
       - 'docs/debian-install.md'
       - 'docs/releases.md'
-      - 'Makefile'
       - '.github/actions/setup-babashka/**'
       - 'bb.edn'
       - 'dev/**'
@@ -53,7 +52,6 @@ jobs:
       - name: Check distribution scripts and stage the homepage
         run: |
           bash -n dev/test/test-apt-installer.sh
-          python3 -B -m unittest discover -s scripts -p 'test_apt_index.py'
           bb stage-homepage --site "$RUNNER_TEMP/site"
       - name: Test the installer in an isolated Debian 13 client
         run: CONTAINER_ENGINE=docker bb apt-check-installer

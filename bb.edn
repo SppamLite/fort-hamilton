@@ -9,6 +9,17 @@
         :task (g/go {} "test" "-mod=readonly" "./...")}
   test-example {:doc "Run the Secret API module tests."
                 :task (g/go {} "-C" "examples/secret-api" "test" "-mod=readonly" "./...")}
+  test-offline {:doc "Build Fort and test setup, editing and launch with a stub runtime."
+                :depends [build]
+                :task (shell "python3" "examples/podman-secrets-smoke/offline.py")}
+  test-compose-argv {:doc "Check the installed podman-compose for argument leaks with a Podman stub."
+                     :task (g/go {"FORT_TEST_COMPOSE_ARGV" "1"} "test" "-mod=readonly" "-count=1" "-v"
+                                 "-run" "^TestComposeProviderArgv$" "./internal/project")}
+  test-fort-up {:doc "Build Fort and test launch, rotation and logs with live rootless Podman."
+                :depends [build]
+                :task (shell "python3" "examples/podman-secrets-smoke/fort-up.py")}
+  debian-acceptance {:doc "Create a new Debian 13 acceptance kit with a built or supplied Fort executable."
+                     :exec-fn tasks.debian/run}
   vet {:doc "Run go vet on the root module."
        :task (g/go {} "vet" "-mod=readonly" "./...")}
   verify {:doc "Verify downloaded dependencies for the root Go module."
@@ -28,6 +39,8 @@
   apt-check-installer {:doc "Test the public installer in an offline Debian 13 container."
                        :task (shell "bash" "dev/test/test-apt-installer.sh"
                                     "docker.io/library/debian@sha256:ab3b3c8c5159eebfca4376430132d53c4d425f869c765ecbe47177a030da575d")}
+  monitor-apt {:doc "Download the Cloudsmith index and check its signature and age."
+               :exec-fn tasks.apt-index/run}
   check-shell {:doc "Lint shell scripts and check formatting."
                :task (scripts/check)}
   fmt-shell {:doc "Format development and example scripts, excluding the public installer."

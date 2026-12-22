@@ -27,10 +27,10 @@ esac
 `
 
 // TestComposeProviderArgv is a compatibility gate, not part of the regular
-// unit suite. Run it with make test-compose-argv against a trusted provider.
+// unit suite. Run it with bb test-compose-argv against a trusted provider.
 func TestComposeProviderArgv(t *testing.T) {
 	if os.Getenv("FORT_TEST_COMPOSE_ARGV") != "1" {
-		t.Skip("run make test-compose-argv to check an installed podman-compose")
+		t.Skip("run bb test-compose-argv to check an installed podman-compose")
 	}
 	provider, err := exec.LookPath("podman-compose")
 	if err != nil || !filepath.IsAbs(provider) {

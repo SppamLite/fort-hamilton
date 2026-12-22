@@ -2,7 +2,7 @@
 
 Use dummy values only. Never adapt these tests for real credentials. The default Podman secret store restricts access but does not encrypt secrets. Processes inside a container can read secrets available to them.
 
-Run the build commands from the repository root on Linux `amd64`. Use [Babashka](../../README.md#development), Make, Go 1.27.4 or newer and Python 3.11 or newer. The Debian kit includes compiled programs, so its guest does not need Babashka, Make or Go.
+Run the build commands from the repository root on Linux `amd64`. Use [Babashka](../../README.md#development), Go 1.27.4 or newer and Python 3.11 or newer. The Debian kit also needs `sha256sum`. The kit includes compiled programs, so its guest does not need Babashka or Go.
 
 The offline launch test uses a 15-row terminal to exercise a two-page review. The Debian kit uses a larger terminal so the test plan fits on one page.
 
@@ -16,10 +16,10 @@ To test only the creation and decryption of two encrypted environments, run this
 go test -count=1 ./examples/podman-secrets-smoke
 ```
 
-To try the full command-line workflow with a simulated server, run:
+To build Fort and try the full command-line workflow with a simulated server, run:
 
 ```sh
-bb build && python3 examples/podman-secrets-smoke/offline.py
+bb test-offline
 ```
 
 [The offline test](offline.py) uses simulated terminals to run `Create secrets`, edit a value, and reopen the document. It copies `bath-beach-sandbox.fort.json` and the [Secret API Compose file](../secret-api/compose.yaml) to the simulated server, but not the private key.
@@ -33,13 +33,15 @@ Use a disposable Debian 13 `amd64` guest. Do not run this test on the production
 On the build machine, run these commands as a non-root user:
 
 ```sh
-make debian-acceptance
+bb debian-acceptance
 cd .tools/debian13-acceptance
 sha256sum -c SHA256SUMS
 python3 -B fort-up.py --self-test
 ```
 
-By default, Make rebuilds `./fort` and copies it into a new kit directory. To keep an earlier kit, set `DEBIAN_KIT` to another unused path. For release acceptance, use `make debian-acceptance DEBIAN_FORT=dist/fort_linux_amd64_v1/fort` instead. This copies the exact tagged executable without rebuilding it. Compare its digest in `SHA256SUMS` with the approved release digest.
+By default, `bb debian-acceptance` builds `./fort` and copies it into `.tools/debian13-acceptance`. The task refuses to reuse an existing directory. To choose another location, pass `--kit PATH` with an unused name under an existing directory.
+
+For release acceptance, run `bb debian-acceptance --binary dist/fort_linux_amd64_v1/fort` instead. The task copies the exact tagged executable and compiles only the fixture generator. Compare the `fort` digest in `SHA256SUMS` with the approved release digest.
 
 The offline check uses the same executable for both simulated runtime pairs: Podman 5.4.2 with `podman-compose` 1.3.0 and Podman 6.2.1 with `podman-compose` 1.6.0. It tests the packaged fixture generator, launch review, key prompt and missing-image refusal. Older versions and `podman-compose` 2.0.0 must fail before unlock. The check does not call real Podman.
 
@@ -80,14 +82,14 @@ Neither command rebuilds Fort or changes its version policy. Only a live run wit
 
 ## Prepare for either live test
 
-Use local rootless Podman and `podman-compose`. Use absolute paths for both programs’ directories on `PATH`. Use Cockpit or Podman to pull `docker.io/library/busybox:1.38.0` before the test. Run the test as the same non-root Linux user who pulled the image.
+The live tests run only when you request them. Use local rootless Podman and `podman-compose`. Use absolute paths for both programs’ directories on `PATH`. Use Cockpit or Podman to pull `docker.io/library/busybox:1.38.0` before the test. Run the test as the same non-root Linux user who pulled the image.
 
 ### Test Fort launch, rotation, and logs
 
 This test uses the [normal launch requirements](../../docs/compose-secrets.md). The following command builds Fort and runs [the Python launch test](fort-up.py):
 
 ```sh
-make test-fort-up
+bb test-fort-up
 ```
 
 A Go helper creates fresh dummy key pairs and two encrypted environments. The test generates its own `compose.yaml` and uses one `fort-smoke.fort.json` at a time. Both private keys stay outside the temporary project.

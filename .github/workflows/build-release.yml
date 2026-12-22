@@ -53,9 +53,14 @@ jobs:
       - name: Run project checks
         run: PATH="$RUNNER_TEMP/fort-check-bin:$PATH" bb check
       - name: Exercise setup, editing and launch with a stub runtime
+        run: bb test-offline
+      - name: Check the Debian acceptance kit without containers
         run: |
-          bb build
-          python3 examples/podman-secrets-smoke/offline.py
+          bb debian-acceptance --kit "$RUNNER_TEMP/kit" --binary ./fort
+          cmp ./fort "$RUNNER_TEMP/kit/fort"
+          cd "$RUNNER_TEMP/kit"
+          sha256sum --strict -c SHA256SUMS
+          python3 -B fort-up.py --self-test
 
   go-safety:
     name: Go ${{ matrix.target }}

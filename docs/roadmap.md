@@ -39,7 +39,7 @@ Add `fort stop` for the current project. Do not ask for a private key. Use the s
 
 ## Repository maintenance
 
-Follow the [Babashka migration checklist](babashka-migration.md) to move development tasks into `dev/` and replace the root Makefile.
+Follow the [Babashka migration checklist](babashka-migration.md) to finish the workflow audit and validate the tasks in a clean checkout.
 
 ## Prepare releases
 
