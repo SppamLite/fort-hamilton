@@ -10,8 +10,14 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  stage:
+  distribution:
     if: github.repository == 'SppamLite/fort-hamilton' && github.ref == 'refs/heads/master'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/check-distribution.yml
+
+  stage:
+    needs: distribution
     runs-on: ubuntu-24.04
     permissions:
       contents: read

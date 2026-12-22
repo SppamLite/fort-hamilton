@@ -77,5 +77,9 @@ origin=$(printf '%s\n' "$versions" | awk -v v="$candidate" '$3 == v && $2 == "|"
 # Keep APT prompts on the terminal, not on the pipe containing this script.
 sudo apt-get install --no-remove "fort-hamilton=$candidate" </dev/tty
 [ "$(/usr/bin/fort --version)" = "fort (v$candidate)" ] || fail 'Installed Fort version does not match the package.'
+# Do not run a different executable from the user's PATH.
+resolved=$(command -v fort || :)
+[ -n "$resolved" ] && [ "$resolved" -ef /usr/bin/fort ] ||
+    fail 'Fort is installed at /usr/bin/fort, but PATH does not select it. Run /usr/bin/fort or correct PATH.'
 printf 'Fort %s is ready. Run fort to get started.\n' "$candidate"
 )

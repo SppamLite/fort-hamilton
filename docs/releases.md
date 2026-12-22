@@ -142,7 +142,7 @@ On the other clean client, run the automatic installer from the guide. After eac
 
 ## Publish the installation homepage
 
-The [Publish homepage workflow](../.github/workflows/pages.yml) runs only on manual request on `master` in `SppamLite/fort-hamilton`. It publishes the homepage, stylesheet, screenshot, `install.sh` and `fort-hamilton.sources`. Pushes, tags and release builds do not deploy the site. The workflow needs no private signing keys or personal tokens.
+The [Publish homepage workflow](../.github/workflows/pages.yml) runs only on manual request on `master` in `SppamLite/fort-hamilton`. It publishes the homepage, stylesheet, screenshot, `install.sh` and `fort-hamilton.sources`. Each manual run calls [Check Pages and APT](../.github/workflows/check-distribution.yml) on the same commit. Staging and deployment require that run to pass. Pushes, tags and release builds do not deploy the site. The workflow needs no private signing keys or personal tokens.
 
 Pages replaces the entire site. Always stage all five files together. Cloudsmith serves the packages and indexes.
 
@@ -216,6 +216,8 @@ When you redistribute Fort, retain the license and notices. The current release 
 
 The workflow also tests the [Go staging code](../internal/dev/homepage) and runs `make stage-homepage`. Staging tests the installer syntax with `sh -n` and compares the `.sources` digest with the pins in the installer, guide and homepage.
 
-`make apt-check-installer` uses the pinned Debian 13 image with Docker in CI and Podman locally. After the image pull, the container runs without a network. It tests the piped installer with a local test repository, real APT and simulated `sudo`. It covers installation, reruns, upgrades and refusal cases. It does not test live Pages or Cloudsmith signatures. [Homepage deployment](#publish-the-installation-homepage) stays manual.
+`make apt-check-installer` uses the pinned Debian 13 image with Docker in CI and Podman locally. After the image pull, the container runs without a network. It tests the homepage command with a local repository, real APT and simulated `curl` and `sudo`. It covers installation, reruns, upgrades, failed downloads and a different `fort` earlier on `PATH`. It does not test live Pages or Cloudsmith signatures. [Homepage deployment](#publish-the-installation-homepage) stays manual.
+
+The [signed APT index monitor](apt-distribution.md#monitor-the-signed-index) runs separately from the offline tests. It uses the live Cloudsmith repository.
 
 If you add distribution inputs, include them in the workflow’s path filters. Before and after distribution changes, run `bash scripts/test-apt-release.sh` and `make apt-check-installer`. For Docker, use `make apt-check-installer CONTAINER_ENGINE=docker`. Run `make stage-homepage SITE=...` with a new path each time. Compare the five staged files and their permissions. The directory mode is `0755` and each file mode is `0644`.

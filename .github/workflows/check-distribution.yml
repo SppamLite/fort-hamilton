@@ -1,9 +1,13 @@
 name: Check Pages and APT
 
 on:
+  workflow_call:
   pull_request:
     paths: &distribution_paths
       - '.github/workflows/pages.yml'
+      - '.github/workflows/monitor-apt.yml'
+      - 'scripts/*apt*.py'
+      - 'README.md'
       - '.github/workflows/check-distribution.yml'
       - 'docs/index.html'
       - 'docs/fort.css'
@@ -50,6 +54,7 @@ jobs:
             bash -n "$script"
           done
           bash scripts/test-apt-release.sh
+          python3 -B -m unittest discover -s scripts -p 'test_apt_index.py'
           make stage-homepage SITE="$RUNNER_TEMP/site"
       - name: Test the installer in an isolated Debian 13 client
         run: make apt-check-installer CONTAINER_ENGINE=docker

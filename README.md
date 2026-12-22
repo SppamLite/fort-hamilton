@@ -30,7 +30,7 @@ The command below runs a [downloaded script](docs/install.sh). To install withou
 With `curl`, `sudo` and `ca-certificates` installed, run this command as your normal user in an interactive terminal:
 
 ```sh
-curl -fsSL https://sppamlite.github.io/fort-hamilton/install.sh | sh
+(installer=$(curl -fsSL --proto '=https' https://sppamlite.github.io/fort-hamilton/install.sh) && [ -n "$installer" ] && sh -c "$installer")
 ```
 
 ### Linux release download

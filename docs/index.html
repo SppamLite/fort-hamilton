@@ -47,7 +47,7 @@
           <summary>Automatic installation</summary>
           <p>Copy and paste this command into a terminal as your normal user. It runs a downloaded script to configure APT and install Fort. Then launch <code>fort</code>.</p>
           <div class="command">
-            <pre><code id="install-command">curl -fsSL https://sppamlite.github.io/fort-hamilton/install.sh | sh</code></pre>
+            <pre><code id="install-command">(installer=$(curl -fsSL --proto '=https' https://sppamlite.github.io/fort-hamilton/install.sh) &amp;&amp; [ -n "$installer" ] &amp;&amp; sh -c "$installer")</code></pre>
             <button type="button" id="copy-command" hidden aria-live="polite">Copy</button>
           </div>
           <p class="note"><a href="install.sh">Inspect the installer</a> · Requires <code>curl</code>, <code>sudo</code> and <code>ca-certificates</code>.</p>

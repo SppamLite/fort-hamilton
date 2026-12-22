@@ -6,8 +6,14 @@ work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 make --no-print-directory stage-homepage SITE="$work/site"
 
+# Test the copy button's command, not a separate test-only invocation.
+command=$(sed -n 's|.*<code id="install-command">\(.*\)</code>.*|\1|p' "$work/site/index.html" | sed 's/&amp;/\&/g')
+test -n "$command"
+grep -Fxq "$command" README.md
+grep -Fxq "$command" docs/debian-install.md
+
 # Only the staged public files enter the disposable client. No host APT access.
-"${CONTAINER_ENGINE:-podman}" run --rm -i --network=none -v "$work/site:/site:ro,Z" "$image" bash -euo pipefail <<'CLIENT'
+"${CONTAINER_ENGINE:-podman}" run --rm -i --network=none -e "INSTALL_COMMAND=$command" -v "$work/site:/site:ro,Z" "$image" bash -euo pipefail <<'CLIENT'
 export LC_ALL=C
 sh -n /site/install.sh
 sources=/etc/apt/sources.list.d
@@ -53,9 +59,15 @@ CONTROL
     rm -f /var/lib/apt/lists/*Packages*
 }
 
+cat > /usr/local/bin/curl <<'CURL'
+#!/bin/sh
+[ "$*" = '-fsSL --proto =https https://sppamlite.github.io/fort-hamilton/install.sh' ] || exit 2
+cat "$SCRIPT_FILE"
+exit "${CURL_STATUS:-0}"
+CURL
+chmod +x /usr/local/bin/curl
 run() {
-    # Provide a controlling terminal for APT while the shell reads a pipeline.
-    script -qec "cat ${1:-/installer} | sh" /dev/null </dev/null > /log 2>&1
+    SCRIPT_FILE=${1:-/installer} script -qec "$INSTALL_COMMAND" /dev/null </dev/null > /log 2>&1
 }
 reject() {
     if run "${2:-/installer}" || ! grep -Fq "$1" /log; then
@@ -81,6 +93,10 @@ SUDO
 chmod +x /usr/local/bin/{id,sudo}
 if setsid sh /installer </dev/null > /log 2>&1; then exit 1; fi
 grep -Fq 'interactive terminal' /log
+# Even a failed transfer that returned valid shell commands must not run them.
+echo 'touch /ran-partial' > /partial
+if CURL_STATUS=18 run /partial || CURL_STATUS=22 run /dev/null || run /dev/null; then exit 1; fi
+test ! -e /ran-partial
 sed '$d' /installer > /truncated
 reject 'Syntax error' /truncated
 printf '#!/bin/sh\necho arm64\n' > /usr/local/bin/dpkg
@@ -98,7 +114,11 @@ rm "$target"
 echo 'deb https://dl.cloudsmith.io/public/sppamlitte/fort-hamilton/deb/debian trixie main' > "$sources/manual.list"
 reject 'separate Fort entry'
 rm "$sources/manual.list"
-cp /fixture.sources /original
+mv /fixture.sources /original
+reject 'Repository download or checksum verification failed'
+test ! -e "$target"
+test ! -e /calls
+cp /original /fixture.sources
 echo 'changed' >> /fixture.sources
 reject 'checksum verification failed'
 test ! -e "$target"
@@ -125,6 +145,18 @@ cp "$target" "$legacy"
 reject 'Multiple Fort sources'
 rm "$target"
 package 0.4.1
+mv "$repo/fort-hamilton_0.4.1_amd64.deb" /saved-deb
+if run || grep -Fq 'is ready' /log; then exit 1; fi
+grep -Fq 'Failed to fetch' /log
+test "$(/usr/bin/fort --version)" = 'fort (v0.4.0)'
+mv /saved-deb "$repo/fort-hamilton_0.4.1_amd64.deb"
+printf '#!/bin/sh\ntouch /ran-shadow\necho "fort (v0.4.1)"\n' > /usr/local/bin/fort
+chmod +x /usr/local/bin/fort
+reject 'PATH does not select it'
+test ! -e /ran-shadow
+if grep -Fq 'is ready' /log; then exit 1; fi
+test "$(/usr/bin/fort --version)" = 'fort (v0.4.1)'
+rm /usr/local/bin/fort
 accept 0.4.1
 test ! -e "$target"
 test "$(grep -c '^cp ' /calls)" = 1

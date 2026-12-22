@@ -15,10 +15,12 @@ This method runs a script from GitHub Pages. [Read the script](install.sh) befor
 With `curl` installed, run this command as your normal user in an interactive terminal. Do not pipe it into `sudo sh`.
 
 ```sh
-curl -fsSL https://sppamlite.github.io/fort-hamilton/install.sh | sh
+(installer=$(curl -fsSL --proto '=https' https://sppamlite.github.io/fort-hamilton/install.sh) && [ -n "$installer" ] && sh -c "$installer")
 ```
 
-The installer reuses an unchanged current or original Fort source. It uses `sudo` only to add the source if needed, refresh APT and install the exact version that APT selects. It stops unless that version matches `X.Y.Z` and comes only from the expected Cloudsmith repository. After installation, run `fort`.
+The command runs the script only if the download succeeds and returns a nonempty file. The installer reuses an unchanged current or original Fort source. It uses `sudo` only to add the source if needed, refresh APT and install the exact version that APT selects. It stops unless that version matches `X.Y.Z` and comes only from the expected Cloudsmith repository. After installation, run `fort`.
+
+If the installer reports that `PATH` does not select the installed program, run `/usr/bin/fort`. Use `command -v fort` to find which copy your shell selects. Review your `PATH` before you change it.
 
 If the installer added the source before APT failed, the source stays in place. Fix the reported error and rerun the installer. If you edited the source or have duplicate entries, review them first. For a separate manual Cloudsmith entry, go to [step 2](#2-refresh-apt-and-check-the-candidate).
 
