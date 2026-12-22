@@ -62,7 +62,7 @@ Run `command -v fort` and `fort --version`. Make sure that the path and version 
 
 ### Build from source
 
-Use Linux `amd64` and Go 1.27.4 or newer. Fort includes its encryption libraries. From the repository root, run:
+Use Linux `amd64` and Go 1.27.5 or newer. Fort includes its encryption libraries. From the repository root, run:
 
 ```sh
 go build -o fort ./cmd/fort

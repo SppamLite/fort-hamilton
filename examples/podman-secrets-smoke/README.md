@@ -2,7 +2,7 @@
 
 Use dummy values only. Never adapt these tests for real credentials. The default Podman secret store restricts access but does not encrypt secrets. Processes inside a container can read secrets available to them.
 
-Run the build commands from the repository root on Linux `amd64`. Use [Babashka](../../README.md#development), Go 1.27.4 or newer and Python 3.11 or newer. The Debian kit also needs `sha256sum`. The kit includes compiled programs, so its guest does not need Babashka or Go.
+Run the build commands from the repository root on Linux `amd64`. Use [Babashka](../../README.md#development), Go 1.27.5 or newer and Python 3.11 or newer. The Debian kit also needs `sha256sum`. The kit includes compiled programs, so its guest does not need Babashka or Go.
 
 The offline launch test uses a 15-row terminal to exercise a two-page review. The Debian kit uses a larger terminal so the test plan fits on one page.
 
@@ -10,7 +10,7 @@ If you run `fort up` manually, review `Confirm launch` before you enter the priv
 
 ## Test without Podman or containers
 
-To test only the creation and decryption of two encrypted environments, run this command with Go 1.27.4 or newer. Leave `FORT_SMOKE_DIR` unset so Go removes the temporary files:
+To test only the creation and decryption of two encrypted environments, run this command with Go 1.27.5 or newer. Leave `FORT_SMOKE_DIR` unset so Go removes the temporary files:
 
 ```sh
 go test -count=1 ./examples/podman-secrets-smoke
