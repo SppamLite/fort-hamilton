@@ -1,6 +1,7 @@
 GO ?= go
 GOLANGCI_LINT ?= golangci-lint
 GOLANGCI_LINT_VERSION := v2.16.0
+GOVULNCHECK := golang.org/x/vuln/cmd/govulncheck@v1.11.0
 GORELEASER_VERSION := v2.20.6
 GORELEASER_SHA256 := 73322553fcadde34cb79b8f889d97f08065d9eb33d54aa99a14500fd3c3def02
 GORELEASER := .tools/goreleaser-$(GORELEASER_VERSION)
@@ -17,7 +18,7 @@ APT_IMAGE := docker.io/library/debian@sha256:ab3b3c8c5159eebfca4376430132d53c4d4
 VERSION ?= development
 export GOWORK := off
 
-.PHONY: build release-snapshot release-build check-packages verify-apt promote-apt stage-homepage apt-check-installer test test-example test-compose-argv test-fort-up debian-acceptance vet verify install-lint lint fmt check check-shell fmt-shell vuln clean
+.PHONY: build release-snapshot release-build check-packages verify-apt promote-apt stage-homepage apt-check-installer test test-example race test-compose-argv test-fort-up debian-acceptance vet verify install-lint lint fmt check check-shell fmt-shell vuln clean
 
 build:
 	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 "$(GO)" build -mod=readonly -trimpath -ldflags "-X main.version=$(VERSION)" -o fort ./cmd/fort
@@ -63,6 +64,10 @@ test:
 
 test-example:
 	"$(GO)" -C examples/secret-api test -mod=readonly ./...
+
+race:
+	CGO_ENABLED=1 "$(GO)" test -mod=readonly -race ./...
+	CGO_ENABLED=1 "$(GO)" -C examples/secret-api test -mod=readonly -race ./...
 
 test-compose-argv:
 	FORT_TEST_COMPOSE_ARGV=1 "$(GO)" test -mod=readonly -count=1 -v -run '^TestComposeProviderArgv$$' ./internal/project
@@ -131,7 +136,8 @@ fmt-shell: $(SHFMT)
 	$(SHFMT) -w -i 4 -ci $(DEV_SHELL)
 
 vuln:
-	govulncheck ./...
+	CGO_ENABLED=0 "$(GO)" run $(GOVULNCHECK) -test ./...
+	CGO_ENABLED=0 "$(GO)" run $(GOVULNCHECK) -C examples/secret-api -test ./...
 
 clean:
 	rm -f ./fort

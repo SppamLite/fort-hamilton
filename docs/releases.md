@@ -39,7 +39,7 @@ If the launcher changed, follow the [rootless Podman prerequisites](../examples/
 python3 examples/podman-secrets-smoke/fort-up.py --binary dist/fort_linux_amd64_v1/fort
 ```
 
-For Debian 13 runtime acceptance, run `make debian-acceptance DEBIAN_FORT=dist/fort_linux_amd64_v1/fort` to copy the tagged executable without rebuilding it. Compare the bundled `fort` digest with the approved executable digest. Follow the [Debian kit procedure](../examples/podman-secrets-smoke/#debian-13-acceptance-kit) on the disposable guest. A development build or offline test alone does not qualify a release.
+For [live Debian 13 acceptance](#live-release-acceptance), run `make debian-acceptance DEBIAN_FORT=dist/fort_linux_amd64_v1/fort` to copy the tagged executable without rebuilding it. Compare the bundled `fort` digest with the approved executable digest. Follow the [Debian kit procedure](../examples/podman-secrets-smoke/#debian-13-acceptance-kit) on the disposable guest. A development build or offline test alone does not qualify a release.
 
 Push only the reviewed tag. Create a draft with the four files below. The Bash array adds `--prerelease` only for a release candidate:
 
@@ -59,6 +59,19 @@ Before you publish:
 3. Compare their displayed digests with `sha256sum dist/fort-linux-amd64.tar.gz dist/*.deb dist/*.rpm dist/SHA256SUMS`.
 4. Only if all four match, publish the draft in the GitHub interface.
 5. Make sure that GitHub marks the release `Immutable` before you compare the downloads.
+
+## Live release acceptance
+
+Live Debian 13 `amd64` acceptance is still pending. Before production use, complete the [security review and recovery rehearsals](roadmap.md#review-native-encryption-before-production) and the tests below. Use a disposable non-root account and dummy credentials only. Do not run failure tests on production.
+
+Use the same approved Fort executable for both runtime pairs. Record the source revision, executable digest, runtime versions, image IDs, results and downtime. Do not record keys, values or terminal transcripts.
+
+1. Run the [Debian 13 acceptance kit](../examples/podman-secrets-smoke/README.md#debian-13-acceptance-kit) with rootless Podman 5.4.2 and `podman-compose` 1.3.0. The offline self-test does not count as a live run.
+2. Run the [general launch test](../examples/podman-secrets-smoke/README.md#test-fort-launch-rotation-and-logs) with rootless Podman 6.2.1 and `podman-compose` 1.6.0. Pass the approved executable with `--binary` instead of rebuilding Fort.
+3. Test application access after rotation. Use distinct dummy values for each service and leave one value unselected. Make sure that only the intended services receive the selected values and that no value appears in arguments or logs. Test which container users can read each mount.
+4. Cancel a launch midway. Inspect the running generations and recover at the same resolved Compose path with the approved images, configuration, document and application data. Measure downtime before [removing unused resources](compose-secrets.md#manual-cleanup).
+5. Decide whether restart requires an operator. Test logout and a cold reboot before anyone logs in. Do not put a private key in a service unit or on a command line.
+6. Install the tagged Debian package in a clean guest. Test upgrade and rollback. Keep a known-good package and recovery instructions offline.
 
 ## Verify the downloads
 
@@ -211,6 +224,8 @@ When you redistribute Fort, retain the license and notices. The current release 
 ## What CI checks
 
 [Build and check](../.github/workflows/build-release.yml) runs on relevant pull requests, pushes to `master` and manual requests. It runs tests, lint, module verification, a launch with a stub runtime and comparisons of unsigned snapshot packages. Tag pushes do not trigger it. It has read-only repository access and never signs, attests, uploads release assets or promotes packages.
+
+Two independent jobs run `make race` and `make vuln` for Fort and the Secret API example. The first runs the tests with Go’s race detector. The second scans both modules and their tests with the `govulncheck` version in `Makefile`. Neither job runs a live Podman launch. The offline installer test does not replace [live Debian acceptance](#live-release-acceptance).
 
 [Check Pages and APT](../.github/workflows/check-distribution.yml) runs on relevant pull requests and pushes to `master`. It runs [`make check-shell`](../README.md#build-and-release-tasks), tests the release rules and runs the [offline command tests](../scripts/test-apt-release.sh) with substitutes for Git, the GitHub CLI and the Cloudsmith CLI.
 

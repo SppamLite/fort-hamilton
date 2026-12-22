@@ -133,6 +133,38 @@ func TestCreateIgnoresNonCandidates(t *testing.T) {
 	}
 }
 
+func TestCreateSeesCommitAfterDirectoryOpen(t *testing.T) {
+	dir := t.TempDir()
+	store := FileStore{}
+	// Both writers can open the directory before either one acquires the lock.
+	second, err := openTarget(filepath.Join(dir, "second.fort.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer second.close()
+	if _, err := store.Create(filepath.Join(dir, "first.fort.json"), nil, "test", testKey(t)); err != nil {
+		t.Fatal(err)
+	}
+	if err := second.lock(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.install(second, []byte("fixture"), nil); !errors.Is(err, os.ErrExist) {
+		t.Fatalf("second install: got %v, want os.ErrExist", err)
+	}
+	assertNoTemps(t, second.path)
+}
+
+func TestCreateRequiresVisibleTemp(t *testing.T) {
+	dir := t.TempDir()
+	store := FileStore{syncFile: func(f *os.File) error {
+		return os.Remove(filepath.Join(dir, f.Name()))
+	}}
+	path := filepath.Join(dir, "new.fort.json")
+	if _, err := store.Create(path, nil, "test", testKey(t)); err == nil || !strings.Contains(err.Error(), "directory listing") {
+		t.Fatalf("expected an incomplete directory listing error, got %v", err)
+	}
+}
+
 func TestCreateChecksLockedDirectoryBeforeInstall(t *testing.T) {
 	root := t.TempDir()
 	dir, moved := filepath.Join(root, "project"), filepath.Join(root, "moved")
@@ -140,6 +172,13 @@ func TestCreateChecksLockedDirectoryBeforeInstall(t *testing.T) {
 		t.Fatal(err)
 	}
 	store := FileStore{syncFile: func(f *os.File) error {
+		info, err := f.Stat()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if info.IsDir() {
+			t.Fatal("unexpected directory sync after a competing document appeared")
+		}
 		if err := os.Rename(dir, moved); err != nil {
 			t.Fatal(err)
 		}

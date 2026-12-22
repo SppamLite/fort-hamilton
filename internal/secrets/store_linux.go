@@ -312,6 +312,34 @@ func sameFileState(a, b os.FileInfo) bool {
 	return os.SameFile(a, b) && a.Size() == b.Size() && a.Mode() == b.Mode() && a.ModTime().Equal(b.ModTime())
 }
 
+// A directory opened before locking can return a stale listing on OverlayFS.
+// Open a fresh stream relative to the locked directory, not its possibly moved path.
+func (t target) checkFirstDocument(temp string) error {
+	fd, err := unix.Openat(t.fd(), ".", unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return fmt.Errorf("reopen encrypted file directory: %w", err)
+	}
+	dir := os.NewFile(uintptr(fd), t.dir.Name())
+	defer func() { _ = dir.Close() }()
+	names, err := dir.Readdirnames(-1)
+	if err != nil {
+		return fmt.Errorf("inspect encrypted file directory: %w", err)
+	}
+	foundTemp := false
+	for _, name := range names {
+		if strings.HasSuffix(name, EncryptedSuffix) {
+			return fmt.Errorf("encrypted document already exists in the project directory: %w", os.ErrExist)
+		}
+		if name == temp {
+			foundTemp = true
+		}
+	}
+	if !foundTemp {
+		return errors.New("project directory listing does not include the encrypted temporary file")
+	}
+	return nil
+}
+
 func (s FileStore) install(t target, data []byte, before *Revision) (Revision, error) {
 	if len(data) > maxCiphertextSize {
 		return Revision{}, ErrTooLarge
@@ -333,16 +361,8 @@ func (s FileStore) install(t target, data []byte, before *Revision) (Revision, e
 	}
 
 	if before == nil {
-		// Match discovery by name alone, including unusable entries. Read from
-		// the locked directory even if its original path now points elsewhere.
-		names, readErr := t.dir.Readdirnames(-1)
-		if readErr != nil {
-			return Revision{}, fmt.Errorf("inspect encrypted file directory: %w", readErr)
-		}
-		for _, name := range names {
-			if strings.HasSuffix(name, EncryptedSuffix) {
-				return Revision{}, fmt.Errorf("encrypted document already exists in the project directory: %w", os.ErrExist)
-			}
+		if err := t.checkFirstDocument(temp); err != nil {
+			return Revision{}, err
 		}
 		err = unix.Renameat2(t.fd(), temp, t.fd(), t.name, unix.RENAME_NOREPLACE)
 	} else {

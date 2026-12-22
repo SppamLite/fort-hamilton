@@ -221,7 +221,8 @@ Run `make check` from the repository root. It tests Fort, the development comman
 | --- | --- |
 | Format or lint Go code | `make fmt` or `make lint` |
 | Check shell scripts or format development and example scripts | `make check-shell` or `make fmt-shell` |
-| Scan dependencies with `govulncheck` on `PATH` | `make vuln` |
+| Run the Go race detector for Fort and Secret API (requires a C compiler and development headers) | `make race` |
+| Scan both modules and their tests with the pinned `govulncheck` | `make vuln` |
 | Test setup and launch [without Podman](examples/podman-secrets-smoke/#test-without-podman-or-containers) | `make build && python3 examples/podman-secrets-smoke/offline.py` (Python 3.11+) |
 | Test for [secrets in Compose arguments](examples/compose-smoke/) | `make test-compose-argv` (expect a failure with `podman-compose` 1.6.0) |
 | Test launch, rotation and logs with [rootless Podman](examples/podman-secrets-smoke/#prepare-for-either-live-test) | `make test-fort-up` |
@@ -233,6 +234,8 @@ Run `make check` from the repository root. It tests Fort, the development comman
 ### Build and release tasks
 
 Keep [Make recipes](Makefile) short. Put command arguments in [cmd/dev](cmd/dev) and testable rules in [internal/dev](internal/dev), separate from `cmd/fort`. Pass arguments to `exec.CommandContext` individually. For release tests, use temporary directories and local fixtures instead of real credentials, tags or `dist/` files. For distribution changes, follow the [release guide](docs/releases.md#what-ci-checks).
+
+CI runs `make race` and `make vuln` separately from `make check`. Go downloads the scanner version in `Makefile` on first use. The scanner queries the public Go vulnerability database at `https://vuln.go.dev`.
 
 On Linux `amd64`, `make check-shell` downloads pinned versions of ShellCheck and shfmt into `.tools/` on first use and compares their SHA-256 hashes with the values in `Makefile`. You need `curl`, `tar`, `gzip` and `sha256sum`.
 

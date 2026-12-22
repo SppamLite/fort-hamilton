@@ -20,10 +20,18 @@ Use these rules when you change Fort:
 
 ## Review native encryption before production
 
-1. Obtain an independent security review of the [version 1 format](encryption.md) and its implementation.
-2. Rehearse [backup and recovery](../README.md#key-backup-and-recovery), including an interrupted key replacement.
-3. Use `Create secrets` on a development machine. Transfer only the encrypted document to a server with an existing Compose project.
-4. Test masked unlock over SSH and in Cockpit. Make sure that the application receives the expected values and the server retains no pasted private key.
+Obtain an independent security review of the [version 1 format](encryption.md) and its implementation. Record the revision, reviewer, findings and how you resolved each release blocker.
+
+Decide where you allow plaintext. The server receives the private key in memory and unlocks the entire document. [Podman storage](compose-secrets.md#naming-and-replacement) can retain plaintext. If your policy forbids either behavior, do not deploy with this workflow.
+
+Use a separate key and document for each environment. Keep keys outside repositories and synchronized directories. Review clipboard history, terminal recording, swap, crash dumps, disk encryption and backups on both hosts.
+
+Use dummy credentials for these rehearsals:
+
+1. Use `Create secrets` on a development machine. Transfer only the encrypted document to a server with an existing Compose project.
+2. Test masked unlock over SSH and in Cockpit. Make sure that the application receives the expected values and the server retains no pasted private key.
+3. Keep encrypted offline backups of private keys separate from the documents. Test [recovery](../README.md#key-backup-and-recovery) on a trusted machine without the original workstation. Interrupt setup and [key replacement](encryption.md#editing-durability-and-rotation) and practice recovery after each interruption.
+4. Rehearse a private key leak. Replace the Fort key, then revoke and reissue the application credentials at their source. Replacing the Fort key alone does not revoke a token or password.
 
 ## Stop services
 
@@ -31,9 +39,9 @@ Add `fort stop` for the current project. Do not ask for a private key. Use the s
 
 ## Prepare releases
 
-Test the Linux `amd64` release on Debian and Alpine. Test launch with the built executable and deployment files. Record the provider versions in the release notes.
+Complete [live Debian 13 acceptance](releases.md#live-release-acceptance) for the Linux `amd64` release. Test the release on Alpine too. Test launch with the built executable and deployment files. Record the provider versions in the release notes.
 
-Before each release, compare the [packaged licenses and notices](releases.md#licenses-and-source) with the dependency changes. Add a `govulncheck` job to CI with an exact tool version.
+Before each release, compare the [packaged licenses and notices](releases.md#licenses-and-source) with the dependency changes. Review the [CI results](releases.md#what-ci-checks) for data races and known vulnerabilities.
 
 ## Package distribution
 
