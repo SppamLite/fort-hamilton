@@ -1,3 +1,6 @@
 /fort
 /dist/
 /.tools/
+/.clj-kondo/.cache/
+/.clj-kondo/imports/
+/.lsp/.cache/

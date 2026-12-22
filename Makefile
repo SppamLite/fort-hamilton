@@ -1,7 +1,4 @@
 GO ?= go
-GOLANGCI_LINT ?= golangci-lint
-GOLANGCI_LINT_VERSION := v2.16.0
-GOVULNCHECK := golang.org/x/vuln/cmd/govulncheck@v1.11.0
 GORELEASER_VERSION := v2.20.6
 GORELEASER_SHA256 := 73322553fcadde34cb79b8f889d97f08065d9eb33d54aa99a14500fd3c3def02
 GORELEASER := .tools/goreleaser-$(GORELEASER_VERSION)
@@ -18,10 +15,10 @@ APT_IMAGE := docker.io/library/debian@sha256:ab3b3c8c5159eebfca4376430132d53c4d4
 VERSION ?= development
 export GOWORK := off
 
-.PHONY: build release-snapshot release-build check-packages verify-apt promote-apt stage-homepage apt-check-installer test test-example race test-compose-argv test-fort-up debian-acceptance vet verify install-lint lint fmt check check-shell fmt-shell vuln clean
+.PHONY: help release-snapshot release-build check-packages verify-apt promote-apt stage-homepage apt-check-installer test-compose-argv test-fort-up debian-acceptance check-shell fmt-shell
 
-build:
-	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 "$(GO)" build -mod=readonly -trimpath -ldflags "-X main.version=$(VERSION)" -o fort ./cmd/fort
+help:
+	@echo "Run bb tasks to list maintenance tasks."
 
 $(GORELEASER):
 	@mkdir -p .tools
@@ -59,25 +56,19 @@ stage-homepage:
 apt-check-installer:
 	bash scripts/test-apt-installer.sh "$(APT_IMAGE)"
 
-test:
-	"$(GO)" test -mod=readonly ./...
-
-test-example:
-	"$(GO)" -C examples/secret-api test -mod=readonly ./...
-
-race:
-	CGO_ENABLED=1 "$(GO)" test -mod=readonly -race ./...
-	CGO_ENABLED=1 "$(GO)" -C examples/secret-api test -mod=readonly -race ./...
-
 test-compose-argv:
 	FORT_TEST_COMPOSE_ARGV=1 "$(GO)" test -mod=readonly -count=1 -v -run '^TestComposeProviderArgv$$' ./internal/project
 
-test-fort-up: build
+test-fort-up:
+	bb build
 	python3 examples/podman-secrets-smoke/fort-up.py
 
 # Use the ordinary build unless the caller supplies an exact release executable.
 DEBIAN_KIT ?= .tools/debian13-acceptance
-debian-acceptance: $(if $(DEBIAN_FORT),,build)
+debian-acceptance:
+ifeq ($(strip $(DEBIAN_FORT)),)
+	bb build
+endif
 	mkdir -p .tools
 	mkdir -m 700 "$(DEBIAN_KIT)"
 	cp -L -- "$(or $(DEBIAN_FORT),./fort)" "$(DEBIAN_KIT)/fort"
@@ -85,24 +76,6 @@ debian-acceptance: $(if $(DEBIAN_FORT),,build)
 		-o "$(DEBIAN_KIT)/fixtures.test" ./examples/podman-secrets-smoke
 	cp examples/podman-secrets-smoke/fort-up.py examples/podman-secrets-smoke/offline.py "$(DEBIAN_KIT)/"
 	cd "$(DEBIAN_KIT)" && sha256sum fort fixtures.test fort-up.py offline.py > SHA256SUMS
-
-vet:
-	"$(GO)" vet -mod=readonly ./...
-
-verify:
-	$(GO) mod verify
-
-install-lint:
-	$(GO) install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION)
-
-lint:
-	"$(GOLANGCI_LINT)" config verify --config .golangci.yml
-	CGO_ENABLED=0 "$(GOLANGCI_LINT)" run --config .golangci.yml ./...
-
-fmt:
-	CGO_ENABLED=0 "$(GOLANGCI_LINT)" fmt --config .golangci.yml
-
-check: test test-example lint verify
 
 $(SHELLCHECK):
 	@mkdir -p .tools
@@ -134,10 +107,3 @@ check-shell: $(SHELLCHECK) $(SHFMT)
 
 fmt-shell: $(SHFMT)
 	$(SHFMT) -w -i 4 -ci $(DEV_SHELL)
-
-vuln:
-	CGO_ENABLED=0 "$(GO)" run $(GOVULNCHECK) -test ./...
-	CGO_ENABLED=0 "$(GO)" run $(GOVULNCHECK) -C examples/secret-api -test ./...
-
-clean:
-	rm -f ./fort

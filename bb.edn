@@ -1,0 +1,29 @@
+{:paths ["dev"]
+ :tasks
+ {:requires ([tasks.go :as g])
+  build {:doc "Build the Linux amd64 Fort executable."
+         :exec-fn tasks.build/run}
+  clean {:doc "Remove only the root Fort executable."
+         :task (shell "rm" "-f" "./fort")}
+  test {:doc "Run the root Go module tests."
+        :task (g/go {} "test" "-mod=readonly" "./...")}
+  test-example {:doc "Run the Secret API module tests."
+                :task (g/go {} "-C" "examples/secret-api" "test" "-mod=readonly" "./...")}
+  vet {:doc "Run go vet on the root module."
+       :task (g/go {} "vet" "-mod=readonly" "./...")}
+  verify {:doc "Verify downloaded dependencies for the root Go module."
+          :task (g/go {} "mod" "verify")}
+  race {:doc "Run both Go test suites with the race detector."
+        :task (g/race)}
+  vuln {:doc "Scan both Go modules and their tests with govulncheck."
+        :task (g/vuln)}
+  install-lint {:doc "Install the pinned golangci-lint with Go."
+                :task (g/go {} "install" g/linter)}
+  lint {:doc "Verify the linter configuration and lint Go code."
+        :task (g/lint)}
+  fmt {:doc "Format Go code with golangci-lint."
+       :task (g/golangci "fmt" "--config" ".golangci.yml")}
+  check {:doc "Run Go and maintenance tests, lint and module verification."
+         :depends [test test-example lint verify test-dev]}
+  test-dev {:doc "Run the tests for Fort maintenance tasks."
+            :exec-fn tasks.test-dev/run}}}

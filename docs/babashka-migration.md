@@ -4,24 +4,12 @@ Use `cmd/fort/` for what we ship, `internal/` for how Fort works and `dev/` for 
 
 ## Working through the list
 
-Start with the first unchecked section. Keep each change small enough to review independently. Check off an item after running its checks. Record any skipped checks and why. Keep existing callers working until their replacements pass. Update affected CI jobs and documentation alongside each switch.
+Start with the first unchecked section. Keep each change small enough to review independently. Remove each item once its tests pass. Record any skipped tests and why. Update callers, CI jobs and documentation with each switch. Remove the old target instead of adding a compatibility wrapper.
 
-Use the same names for the 24 root Make targets listed below. For example, `make check` becomes `bb check`. Run tasks from the repository root. Keep simple commands in `bb.edn` and put longer functions in `dev/tasks/*.clj` with tests under `dev/test/`. Prefer bundled libraries and explicit process arguments. Avoid a second command dispatcher.
+Keep the root Make target names for the new tasks. Give each task a one-line description. Use `:exec-fn` for tasks with options and test their `--help` output. Run tasks from the repository root. Keep simple commands in `bb.edn` and put longer functions in `dev/tasks/*.clj` with tests under `dev/test/`. Prefer bundled libraries and explicit process arguments. Avoid a second command dispatcher.
 
 Use temporary directories, local fixtures and fake external services for migration tests. Never publish, deploy, push tags, upload packages or overwrite an existing release build to verify this work.
 
-## 1. Set up the task runner
-
-- [ ] Add a root `bb.edn` with `dev` on the classpath. Give public tasks a one-line description. Use `:exec-fn` for tasks with options and verify their `--help` output.
-- [ ] Add `bb test-dev` using `clojure.test`. Verify a failing assertion or unexpected exception produces a nonzero exit. Keep fixtures independent of the working checkout.
-- [ ] Document local setup and pin Babashka in CI. The maintainer has v1.13.231 installed. Verify the selected Linux amd64 download and pin its checksum or use a commit-pinned setup action. Run `bb tasks` and `bb test-dev` in CI.
-
-## 2. Replace everyday Make recipes
-
-- [ ] Implement `build` and `clean`. Honor `GO`, set `GOWORK=off` and preserve Linux amd64, disabled CGO, readonly modules, trimmed paths and version injection. Check `./fort --version` for both the default and an explicit version. Clean only the root executable.
-- [ ] Port `test`, `test-example`, `vet`, `verify`, `race` and `vuln`. Preserve the separate Secret API module, race detector settings and pinned scanner. Check that a failed first command stops the task.
-- [ ] Port `install-lint`, `lint` and `fmt`. Preserve the pinned linter, `GOBIN`, `GOLANGCI_LINT` override and config verification. Update the CI cache key to include the new tool definitions.
-- [ ] Make `check` run the existing test, example, lint and module verification checks plus `test-dev`. Keep race, vulnerability scanning and live container tests separate. Compare with `make check` before switching the build workflow.
 
 ## 3. Centralize pinned tools
 

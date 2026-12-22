@@ -2,7 +2,7 @@
 
 Use dummy values only. Never adapt these tests for real credentials. The default Podman secret store restricts access but does not encrypt secrets. Processes inside a container can read secrets available to them.
 
-Run the build commands from the repository root on Linux `amd64`. Use Make, Go 1.27.4 or newer and Python 3.11 or newer. The Debian kit includes compiled programs, so its guest does not need Make or Go.
+Run the build commands from the repository root on Linux `amd64`. Use [Babashka](../../README.md#development), Make, Go 1.27.4 or newer and Python 3.11 or newer. The Debian kit includes compiled programs, so its guest does not need Babashka, Make or Go.
 
 The offline launch test uses a 15-row terminal to exercise a two-page review. The Debian kit uses a larger terminal so the test plan fits on one page.
 
@@ -19,7 +19,7 @@ go test -count=1 ./examples/podman-secrets-smoke
 To try the full command-line workflow with a simulated server, run:
 
 ```sh
-make build && python3 examples/podman-secrets-smoke/offline.py
+bb build && python3 examples/podman-secrets-smoke/offline.py
 ```
 
 [The offline test](offline.py) uses simulated terminals to run `Create secrets`, edit a value, and reopen the document. It copies `bath-beach-sandbox.fort.json` and the [Secret API Compose file](../secret-api/compose.yaml) to the simulated server, but not the private key.

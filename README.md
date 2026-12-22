@@ -62,14 +62,14 @@ Run `command -v fort` and `fort --version`. Make sure that the path and version 
 
 ### Build from source
 
-Use Linux `amd64`, Go 1.27.4 or newer, Make and Git. Fort includes its encryption libraries. From the repository root, run:
+Use Linux `amd64` and Go 1.27.4 or newer. Fort includes its encryption libraries. From the repository root, run:
 
 ```sh
-make build
+go build -o fort ./cmd/fort
 ./fort --help
 ```
 
-You can also build directly with `go build -o fort ./cmd/fort`. To install your build for your user, run:
+To install your build for your user, run:
 
 ```sh
 install -Dm755 ./fort "$HOME/.local/bin/fort"
@@ -213,17 +213,23 @@ Use the same Podman account and keep `compose.yaml` at its launch path. Fort doe
 
 ## Development
 
-If you need the version of `golangci-lint` that CI uses, run `make install-lint` from the repository root. Add `GOBIN` (or `$(go env GOPATH)/bin` if unset) to `PATH`, or set `GOLANGCI_LINT` to the executable path.
+For maintenance tasks, install [Babashka v1.13.231](https://github.com/babashka/babashka/releases/tag/v1.13.231) and put `bb` on your `PATH`. From the repository root, run `bb tasks` to list the available tasks. Run `bb test-dev` to test them. You do not need Babashka to build Fort with Go, install Fort or run it.
 
-Run `make check` from the repository root. It tests Fort, the development commands and Secret API, runs the Go linter and compares the Go modules with their recorded hashes.
+Run `bb build` to build `./fort` for Linux `amd64` with CGO disabled. The default version is `development`. To set a version, run `bb build --version v1.2.3`. Set `GO` to select a different Go executable. Run `bb clean` to remove only `./fort`.
+
+If you need the version of `golangci-lint` that CI uses, run `bb install-lint` from the repository root. Add `GOBIN` (or `$(go env GOPATH)/bin` if unset) to `PATH`, or set `GOLANGCI_LINT` to the executable path.
+
+Run `bb check` from the repository root. It tests Fort, the maintenance tasks and Secret API, runs the Go linter and compares the Go modules with their recorded hashes.
 
 | Task | Command or guide |
 | --- | --- |
-| Format or lint Go code | `make fmt` or `make lint` |
+| Test Fort or the Secret API example | `bb test` or `bb test-example` |
+| Run Go vet or verify module downloads | `bb vet` or `bb verify` |
+| Format or lint Go code | `bb fmt` or `bb lint` |
 | Check shell scripts or format development and example scripts | `make check-shell` or `make fmt-shell` |
-| Run the Go race detector for Fort and Secret API (requires a C compiler and development headers) | `make race` |
-| Scan both modules and their tests with the pinned `govulncheck` | `make vuln` |
-| Test setup and launch [without Podman](examples/podman-secrets-smoke/#test-without-podman-or-containers) | `make build && python3 examples/podman-secrets-smoke/offline.py` (Python 3.11+) |
+| Run the Go race detector for Fort and Secret API (requires a C compiler and development headers) | `bb race` |
+| Scan both modules and their tests with the pinned `govulncheck` | `bb vuln` |
+| Test setup and launch [without Podman](examples/podman-secrets-smoke/#test-without-podman-or-containers) | `bb build && python3 examples/podman-secrets-smoke/offline.py` (Python 3.11+) |
 | Test for [secrets in Compose arguments](examples/compose-smoke/) | `make test-compose-argv` (expect a failure with `podman-compose` 1.6.0) |
 | Test launch, rotation and logs with [rootless Podman](examples/podman-secrets-smoke/#prepare-for-either-live-test) | `make test-fort-up` |
 | Build the [Debian 13 acceptance kit](examples/podman-secrets-smoke/#debian-13-acceptance-kit) for a disposable guest | `make debian-acceptance` |
@@ -233,9 +239,9 @@ Run `make check` from the repository root. It tests Fort, the development comman
 
 ### Build and release tasks
 
-Keep [Make recipes](Makefile) short. Put command arguments in [cmd/dev](cmd/dev) and testable rules in [internal/dev](internal/dev), separate from `cmd/fort`. Pass arguments to `exec.CommandContext` individually. For release tests, use temporary directories and local fixtures instead of real credentials, tags or `dist/` files. For distribution changes, follow the [release guide](docs/releases.md#what-ci-checks).
+Put short maintenance tasks in [bb.edn](bb.edn), longer functions in [dev/tasks](dev/tasks) and tests in [dev/test](dev/test). Pass command arguments individually. For release tests, use temporary directories and local fixtures instead of real credentials, tags or `dist/` files. For distribution changes, follow the [release guide](docs/releases.md#what-ci-checks).
 
-CI runs `make race` and `make vuln` separately from `make check`. Go downloads the scanner version in `Makefile` on first use. The scanner queries the public Go vulnerability database at `https://vuln.go.dev`.
+CI runs `bb race` and `bb vuln` separately from `bb check`. Go downloads the scanner version in `dev/tasks/go.clj` on first use. The scanner queries the public Go vulnerability database at `https://vuln.go.dev`.
 
 On Linux `amd64`, `make check-shell` downloads pinned versions of ShellCheck and shfmt into `.tools/` on first use and compares their SHA-256 hashes with the values in `Makefile`. You need `curl`, `tar`, `gzip` and `sha256sum`.
 

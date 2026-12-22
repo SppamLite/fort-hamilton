@@ -185,7 +185,7 @@ Move any files you need out of `dist/` first. Each run clears that directory but
 make release-snapshot
 ```
 
-On the first run, Make downloads GoReleaser OSS from GitHub. It compares the archive with the SHA-256 in the [Makefile](../Makefile) before it extracts the tool into `.tools/`. Both release targets use the same Go toolchain as `make build`, with `CGO_ENABLED=0`, `-mod=readonly` and `GOWORK=off`. Before packaging, [the build script](../scripts/check-snapshot.sh) tests the executable format, static linking, `--help` and the exact `--version` output.
+On the first run, Make downloads GoReleaser OSS from GitHub. It compares the archive with the SHA-256 in the [Makefile](../Makefile) before it extracts the tool into `.tools/`. Both release targets use the same Go toolchain as `bb build`, with `CGO_ENABLED=0`, `-mod=readonly` and `GOWORK=off`. Before packaging, [the build script](../scripts/check-snapshot.sh) tests the executable format, static linking, `--help` and the exact `--version` output.
 
 Look in `dist/` for a portable `.tar.gz` archive, a Debian `.deb` package, an RPM package and `SHA256SUMS`. The snapshot version includes `snapshot` and the short Git commit ID. Make compares all three files with their checksums. Run `make check-packages` without a tag. Do not distribute these unsigned snapshots.
 
@@ -225,7 +225,7 @@ When you redistribute Fort, retain the license and notices. The current release 
 
 [Build and check](../.github/workflows/build-release.yml) runs on relevant pull requests, pushes to `master` and manual requests. It runs tests, lint, module verification, a launch with a stub runtime and comparisons of unsigned snapshot packages. Tag pushes do not trigger it. It has read-only repository access and never signs, attests, uploads release assets or promotes packages.
 
-Two independent jobs run `make race` and `make vuln` for Fort and the Secret API example. The first runs the tests with Go’s race detector. The second scans both modules and their tests with the `govulncheck` version in `Makefile`. Neither job runs a live Podman launch. The offline installer test does not replace [live Debian acceptance](#live-release-acceptance).
+Two independent jobs run `bb race` and `bb vuln` for Fort and the Secret API example. The first runs the tests with Go’s race detector. The second scans both modules and their tests with the `govulncheck` version in `dev/tasks/go.clj`. Neither job runs a live Podman launch. The offline installer test does not replace [live Debian acceptance](#live-release-acceptance).
 
 [Check Pages and APT](../.github/workflows/check-distribution.yml) runs on relevant pull requests and pushes to `master`. It runs [`make check-shell`](../README.md#build-and-release-tasks), tests the release rules and runs the [offline command tests](../scripts/test-apt-release.sh) with substitutes for Git, the GitHub CLI and the Cloudsmith CLI.
 
