@@ -15,6 +15,7 @@ on:
       - 'docs/fort-hamilton.sources'
       - 'docs/install.sh'
       - 'docs/debian-install.md'
+      - 'docs/releases.md'
       - 'Makefile'
       - '.github/actions/setup-babashka/**'
       - 'bb.edn'
@@ -22,10 +23,6 @@ on:
       - 'internal/project/delegate.sh'
       - 'go.mod'
       - 'go.sum'
-      - 'cmd/dev/**'
-
-      - 'internal/dev/release/**'
-      - 'scripts/*.sh'
       - 'examples/*/*.sh'
       - 'examples/compose-smoke/dummy-values.txt'
   push:
@@ -52,15 +49,10 @@ jobs:
       - name: Lint shell scripts and check formatting
         run: bb check-shell
       - name: Test homepage staging and release safeguards
-        run: |
-          bb test-dev
-          go test -mod=readonly ./cmd/dev ./internal/dev/release
+        run: bb test-dev
       - name: Check distribution scripts and stage the homepage
         run: |
-          for script in scripts/*-apt-*.sh dev/test/test-apt-installer.sh; do
-            bash -n "$script"
-          done
-          bash scripts/test-apt-release.sh
+          bash -n dev/test/test-apt-installer.sh
           python3 -B -m unittest discover -s scripts -p 'test_apt_index.py'
           bb stage-homepage --site "$RUNNER_TEMP/site"
       - name: Test the installer in an isolated Debian 13 client

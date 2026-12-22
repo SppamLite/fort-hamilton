@@ -42,6 +42,10 @@
                    :exec-fn tasks.notices/run}
   check-packages {:doc "Verify existing release packages and checksums without rebuilding."
                   :exec-fn tasks.release/check-packages}
+  verify-apt {:doc "Compare the original Debian package with GitHub and an optional third copy."
+              :exec-fn tasks.apt/verify}
+  promote-apt {:doc "Preview a Cloudsmith upload or publish with explicit local confirmation."
+               :exec-fn tasks.apt/promote}
   check {:doc "Run Go and maintenance tests, lint and module verification."
          :depends [test test-example lint verify test-dev]}
   test-dev {:doc "Run the tests for Fort maintenance tasks."

@@ -234,6 +234,7 @@ Run `bb check` from the repository root. It tests Fort, the maintenance tasks an
 | Test launch, rotation and logs with [rootless Podman](examples/podman-secrets-smoke/#prepare-for-either-live-test) | `make test-fort-up` |
 | Build the [Debian 13 acceptance kit](examples/podman-secrets-smoke/#debian-13-acceptance-kit) for a disposable guest | `make debian-acceptance` |
 | Build packages locally, publish a release or test the installer | [Release guide](docs/releases.md) |
+| [Compare the Debian package or preview an upload](docs/releases.md#promote-a-debian-package-to-cloudsmith) | `bb verify-apt --version TAG` or `bb promote-apt --version TAG` |
 | Review the package source and signing keys | [APT distribution](docs/apt-distribution.md) |
 | Review project decisions and planned work | [Roadmap](docs/roadmap.md) |
 
@@ -245,7 +246,7 @@ CI runs `bb race` and `bb vuln` separately from `bb check`. Go downloads the sca
 
 On Linux `amd64`, `bb check-shell` downloads ShellCheck and shfmt from GitHub on first use. It compares their SHA-256 hashes with the pins in [dev/tasks/tools.clj](dev/tasks/tools.clj) before it installs them in `.tools/`. You need `curl`, `tar`, `gzip` and `sha256sum`.
 
-`bb fmt-shell` formats shell scripts under `dev/`, `scripts/*.sh`, `examples/*/*.sh` and `internal/project/delegate.sh`. Run `bb check-shell` afterward. It also lints [the public installer](docs/install.sh). Do not format the installer with shfmt. Homepage staging and installer tests require the `repo=`, `url=` and `pin=` assignments to start in the first column.
+`bb fmt-shell` formats shell scripts under `dev/` and in `examples/*/*.sh` and `internal/project/delegate.sh`. Run `bb check-shell` afterward. It also lints [the public installer](docs/install.sh). Do not format the installer with shfmt. Homepage staging and installer tests require the `repo=`, `url=` and `pin=` assignments to start in the first column.
 
 ## License
 

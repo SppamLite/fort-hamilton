@@ -44,7 +44,6 @@ linters:
             - "!$test"
             - "!**/internal/project/**"
             - "!**/dev/packages/*.go"
-            - "!**/internal/dev/release/commands.go"
           deny:
             - pkg: os/exec$
               desc: keep subprocess handling in internal/project and the designated development commands

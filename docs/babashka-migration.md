@@ -12,14 +12,6 @@ Use temporary directories, local fixtures and fake external services for migrati
 
 Release validation: A real snapshot passed package verification in a disposable checkout. The tagged build used a fake GoReleaser because this revision has no release tag. The Go tests cover tagged packages.
 
-## 6. Migrate APT verification and promotion
-
-- [ ] Capture the existing cases in `internal/dev/release/rules_test.go` and `scripts/test-apt-release.sh` as offline tests. Keep fake Git, GitHub and Cloudsmith commands. Replace the fixture's assumptions about Make, `cmd/` and `internal/` with a temporary Babashka project or explicit fixture paths.
-- [ ] Implement `verify-apt` with required `--version TAG` and optional `--cloudsmith-deb PATH`. Preserve stable channel rules, local and remote commit comparison, immutable published final release metadata, exact assets, manifest checks and optional third-copy comparison. Verification must never invoke Cloudsmith.
-- [ ] Implement `promote-apt` with required `--version TAG` and optional `--confirm TAG`. Default to a dry run. Only an explicit matching command-line confirmation may authorize upload. Reject publication in CI. Preserve authentication, the final local artifact recheck and `--no-republish`.
-- [ ] Test missing, empty, mismatched, duplicate and environment-only confirmation, changed artifacts during download or authentication, and CLI failures. Assert the exact fake upload arguments. Never test against a real upload destination.
-- [ ] Switch remaining callers and update the release guide. Preserve the verification-only shell interface if external callers still rely on it. Remove the obsolete Go release package, dispatcher, tests superseded by equivalent coverage and lint exceptions.
-
 ## 7. Finish maintenance and example workflows
 
 - [ ] Port `test-compose-argv` and `test-fort-up`. Preserve opt-in live tests and document prerequisites. Add a named task for the existing offline Python smoke test and use it in CI.
@@ -31,6 +23,6 @@ Release validation: A real snapshot passed package verification in a disposable 
 
 - [ ] Audit all four workflows for setup, paths, ignored paths, cache inputs and commands. Ensure every changed task triggers its relevant checks. Preserve manual publication and separate race and vulnerability jobs.
 - [ ] Update the README, release guide, APT guide and example instructions. Document option mappings, required tools and which commands contact services. Keep a direct Go build recipe.
-- [ ] Remove the root Makefile, `cmd/dev/`, `internal/dev/` and obsolete root scripts once no callers remain. Search tracked files for stale references, including test fixtures, hooks, lint exceptions and documentation links.
+- [ ] Remove the root Makefile and obsolete root scripts once no callers remain. Search tracked files for stale references, including test fixtures, hooks, lint exceptions and documentation links.
 - [ ] From a clean checkout run `bb tasks`, `bb build`, `bb check`, `bb check-shell`, `bb race`, `bb vuln`, offline smoke tests, installer tests, staging and snapshot package verification. Confirm the product imports no maintenance packages. Record any checks that require a separate host.
 - [ ] Compare the resulting maintenance file count and line count with the starting revision, separating tests from implementation. Review a tool upgrade and a release verification failure for readability. Remove temporary migration wrappers and retire this checklist and its roadmap link when complete.

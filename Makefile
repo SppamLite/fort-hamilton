@@ -1,22 +1,10 @@
 GO ?= go
-VERSION ?= development
 export GOWORK := off
 
-.PHONY: help verify-apt promote-apt test-compose-argv test-fort-up debian-acceptance
+.PHONY: help test-compose-argv test-fort-up debian-acceptance
 
 help:
 	@echo "Run bb tasks to list maintenance tasks."
-
-verify-apt promote-apt: export VERSION := $(VERSION)
-verify-apt:
-	"$(GO)" run -mod=readonly ./cmd/dev verify-apt $${CLOUDSMITH_DEB+"$$CLOUDSMITH_DEB"}
-
-promote-apt:
-ifeq ($(origin CONFIRM),command line)
-	"$(GO)" run -mod=readonly ./cmd/dev promote-apt --confirm "$$CONFIRM"
-else
-	"$(GO)" run -mod=readonly ./cmd/dev promote-apt
-endif
 
 test-compose-argv:
 	FORT_TEST_COMPOSE_ARGV=1 "$(GO)" test -mod=readonly -count=1 -v -run '^TestComposeProviderArgv$$' ./internal/project
