@@ -189,7 +189,7 @@ After rotation or replacement, reopen the file to test it. Back up any new priva
 
 Use local rootless Podman (Podman without root) 5.4.2 or newer and `podman-compose` 1.3.0 or newer in the 1.x series. The Debian 13 packages meet these minimums. Use the same non-root account for Fort, images and containers. Fort does not pull or build images.
 
-1. [Select secrets in `compose.yaml`](docs/compose-secrets.md#opt-in-syntax) and prepare the images locally. For a complete example, see [Secret API](examples/secret-api/).
+1. [Select secrets in `compose.yaml`](docs/compose-secrets.md#opt-in-syntax) and prepare the images locally. For a complete example, follow the [Fort Secret API walkthrough](https://github.com/SppamLite/fort-secret-api#test-a-release-with-fort).
 2. Transfer only the encrypted document over a trusted channel. Put it beside the trusted `compose.yaml` on the server.
 3. In an interactive terminal, run `fort up` from that directory. For example:
 
@@ -219,18 +219,18 @@ Run `bb build` to build `./fort` for Linux `amd64` with CGO disabled. The defaul
 
 If you need the version of `golangci-lint` that CI uses, run `bb install-lint` from the repository root. Add `GOBIN` (or `$(go env GOPATH)/bin` if unset) to `PATH`, or set `GOLANGCI_LINT` to the executable path.
 
-Run `bb check` from the repository root. It tests Fort, the maintenance tasks and Secret API, runs the Go linter and compares the Go modules with their recorded hashes.
+Run `bb check` from the repository root. It tests Fort and the maintenance tasks, runs the Go linter and compares downloaded modules with their recorded hashes.
 
 | Task | Command or guide |
 | --- | --- |
-| Test Fort or the Secret API example | `bb test` or `bb test-example` |
+| Test Fort | `bb test` |
 | Run Go vet or verify module downloads | `bb vet` or `bb verify` |
 | Format or lint Go code | `bb fmt` or `bb lint` |
 | Check shell scripts or format development and example scripts | `bb check-shell` or `bb fmt-shell` |
-| Run the Go race detector for Fort and Secret API (requires a C compiler and development headers) | `bb race` |
-| Scan both modules and their tests with the pinned `govulncheck` | `bb vuln` |
+| Run the Go race detector for Fort (requires a C compiler and development headers) | `bb race` |
+| Scan Fort and its tests with the pinned `govulncheck` | `bb vuln` |
 | Test setup and launch [without Podman](examples/podman-secrets-smoke/#test-without-podman-or-containers) | `bb test-offline` (Python 3.11+) |
-| Test for [secrets in Compose arguments](examples/compose-smoke/) | `bb test-compose-argv` (expect a failure with `podman-compose` 1.6.0) |
+| Test for [secrets in Compose arguments](internal/project/testdata/compose-argv/) | `bb test-compose-argv` (expect a failure with `podman-compose` 1.6.0) |
 | Test launch, rotation and logs with [rootless Podman](examples/podman-secrets-smoke/#prepare-for-either-live-test) | `bb test-fort-up` |
 | Build the [Debian 13 acceptance kit](examples/podman-secrets-smoke/#debian-13-acceptance-kit) for a disposable guest | `bb debian-acceptance [--kit PATH] [--binary PATH]` |
 | Build packages locally, publish a release or test the installer | [Release guide](docs/releases.md) |
@@ -251,7 +251,7 @@ CI runs `bb race` and `bb vuln` separately from `bb check`. Go downloads the sca
 
 On Linux `amd64`, `bb check-shell` downloads ShellCheck and shfmt from GitHub on first use. It compares their SHA-256 hashes with the pins in [dev/tasks/tools.clj](dev/tasks/tools.clj) before it installs them in `.tools/`. You need `curl`, `tar`, `gzip` and `sha256sum`.
 
-`bb fmt-shell` formats shell scripts under `dev/` and in `examples/*/*.sh` and `internal/project/delegate.sh`. Run `bb check-shell` afterward. It also lints [the public installer](docs/install.sh). Do not format the installer with shfmt. Homepage staging and installer tests require the `repo=`, `url=` and `pin=` assignments to start in the first column.
+`bb fmt-shell` formats shell scripts under `dev/`, `examples/*/*.sh`, `internal/project/testdata/compose-argv/*.sh` and `internal/project/delegate.sh`. Run `bb check-shell` afterward. It also lints [the public installer](docs/install.sh). Do not format the installer with shfmt. Homepage staging and installer tests require the `repo=`, `url=` and `pin=` assignments to start in the first column.
 
 ## License
 

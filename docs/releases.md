@@ -225,7 +225,7 @@ When you redistribute Fort, retain the license and notices. The current release 
 
 [Build and check](../.github/workflows/build-release.yml) runs on relevant pull requests, pushes to `master` and manual requests. It runs tests, lint, module verification and comparisons of unsigned snapshot packages. It runs `bb test-offline` with a stub runtime, then packages that executable with `bb debian-acceptance`. It compares the two executables, verifies the kit checksums and runs the kit’s offline self-test. Tag pushes do not trigger it. It has read-only repository access and never signs, attests, uploads release assets or promotes packages.
 
-Two independent jobs run `bb race` and `bb vuln` for Fort and the Secret API example. The first runs the tests with Go’s race detector. The second scans both modules and their tests with the `govulncheck` version in `dev/tasks/go.clj`. Neither job runs a live Podman launch. The offline installer test does not replace [live Debian acceptance](#live-release-acceptance).
+Two independent jobs run `bb race` and `bb vuln`. The first runs the tests with Go’s race detector. The second scans Fort and its tests with the `govulncheck` version in `dev/tasks/go.clj`. Neither job runs a live Podman launch. The offline installer test does not replace [live Debian acceptance](#live-release-acceptance).
 
 [Check Pages and APT](../.github/workflows/check-distribution.yml) runs on relevant pull requests and pushes to `master`. It runs [`bb check-shell`](../README.md#build-and-release-tasks) and `bb test-dev`. The [offline APT tests](../dev/test/apt_test.clj) use substitutes for Git, the GitHub CLI and the Cloudsmith CLI.
 

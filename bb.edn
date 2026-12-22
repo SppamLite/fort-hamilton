@@ -7,8 +7,7 @@
          :exec-fn tasks.build/clean}
   test {:doc "Run the root Go module tests."
         :task (g/go {} "test" "-mod=readonly" "./...")}
-  test-example {:doc "Run the Secret API module tests."
-                :task (g/go {} "-C" "examples/secret-api" "test" "-mod=readonly" "./...")}
+
   test-offline {:doc "Build Fort and test setup, editing and launch with a stub runtime."
                 :depends [build]
                 :task (shell "python3" "examples/podman-secrets-smoke/offline.py")}
@@ -25,9 +24,9 @@
        :task (g/go {} "vet" "-mod=readonly" "./...")}
   verify {:doc "Verify downloaded dependencies for the root Go module."
           :task (g/go {} "mod" "verify")}
-  race {:doc "Run both Go test suites with the race detector."
+  race {:doc "Run the Go tests with the race detector."
         :task (g/race)}
-  vuln {:doc "Scan both Go modules and their tests with govulncheck."
+  vuln {:doc "Scan Fort and its tests with govulncheck."
         :task (g/vuln)}
   install-lint {:doc "Install the pinned golangci-lint with Go."
                 :task (g/go {} "install" g/linter)}
@@ -61,6 +60,6 @@
   promote-apt {:doc "Preview a Cloudsmith upload or publish with explicit local confirmation."
                :exec-fn tasks.apt/promote}
   check {:doc "Run Go and maintenance tests, lint and module verification."
-         :depends [test test-example lint verify test-dev]}
+         :depends [test lint verify test-dev]}
   test-dev {:doc "Run the tests for Fort maintenance tasks."
             :exec-fn tasks.test-dev/run}}}

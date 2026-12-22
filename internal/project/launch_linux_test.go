@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -454,16 +455,36 @@ esac
 }
 
 func TestComposeSecretAPISelection(t *testing.T) {
-	data, err := os.ReadFile(filepath.Join("..", "..", "examples", "secret-api", "compose.yaml"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	cfg, err := rewriteCompose(data, "fort-sample", "gen")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(cfg.bindings) != 1 || cfg.bindings[0].key != "API_TOKEN" {
-		t.Fatal("expected the existing Compose example to select only API_TOKEN")
+	token := SecretReview{Key: "API_TOKEN", Alias: "api-token", Type: "mount", Target: "api-token"}
+	appEnv := SecretReview{Key: "APP_ENV", Alias: "app-env", Type: "env", Target: "APP_ENV"}
+	for _, tc := range []struct {
+		fixture string
+		want    []SecretReview
+	}{
+		{"api-token.yaml", []SecretReview{token}},
+		{"secret-api.yaml", []SecretReview{appEnv, token}},
+	} {
+		t.Run(tc.fixture, func(t *testing.T) {
+			data, err := os.ReadFile(filepath.Join("testdata", tc.fixture))
+			if err != nil {
+				t.Fatal(err)
+			}
+			cfg, err := rewriteCompose(data, "fort-sample", "gen")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := cfg.services["api"].secrets; !slices.Equal(got, tc.want) {
+				t.Errorf("api secrets = %+v, want %+v", got, tc.want)
+			}
+			if len(cfg.bindings) != len(tc.want) {
+				t.Fatalf("got %d bindings, want %d", len(cfg.bindings), len(tc.want))
+			}
+			for i, want := range tc.want {
+				if got := cfg.bindings[i].key; got != want.Key {
+					t.Errorf("binding %d = %q, want %q", i, got, want.Key)
+				}
+			}
+		})
 	}
 }
 

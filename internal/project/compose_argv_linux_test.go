@@ -26,7 +26,7 @@ case "$1" in
 esac
 `
 
-// TestComposeProviderArgv is a compatibility gate, not part of the regular
+// TestComposeProviderArgv is a provider diagnostic, not part of the regular
 // unit suite. Run it with bb test-compose-argv against a trusted provider.
 func TestComposeProviderArgv(t *testing.T) {
 	if os.Getenv("FORT_TEST_COMPOSE_ARGV") != "1" {
@@ -81,7 +81,7 @@ func TestComposeProviderArgv(t *testing.T) {
 
 func copyComposeSmokeFixture(t *testing.T, dir string) map[string]string {
 	t.Helper()
-	fixture := filepath.Join("..", "..", "examples", "compose-smoke")
+	fixture := filepath.Join("testdata", "compose-argv")
 	dest, err := os.OpenRoot(dir)
 	if err != nil {
 		t.Fatal(err)

@@ -23,7 +23,8 @@ on:
       - 'go.mod'
       - 'go.sum'
       - 'examples/*/*.sh'
-      - 'examples/compose-smoke/dummy-values.txt'
+      - 'internal/project/testdata/compose-argv/*.sh'
+      - 'internal/project/testdata/compose-argv/dummy-values.txt'
   push:
     branches: [master]
     paths: *distribution_paths

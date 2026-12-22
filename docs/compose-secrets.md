@@ -2,7 +2,7 @@
 
 Fort reads one encrypted document beside `compose.yaml`. It does not give Compose the whole environment. Each service names the secrets it needs and where to put them.
 
-Use local rootless Podman (Podman without root) 5.4.2 or newer and `podman-compose` 1.3.0 or newer in the 1.x series. Use absolute paths on `PATH` for the directories that contain both programs. Debian 13 supplies the minimum versions. The second test pair is Podman 6.2.1 with `podman-compose` 1.6.0. Passing the version check does not mean that we tested every combination. For a runnable project, see [Secret API](../examples/secret-api/).
+Use local rootless Podman (Podman without root) 5.4.2 or newer and `podman-compose` 1.3.0 or newer in the 1.x series. Use absolute paths on `PATH` for the directories that contain both programs. Debian 13 supplies the minimum versions. The second test pair is Podman 6.2.1 with `podman-compose` 1.6.0. Passing the version check does not mean that we tested every combination. For a runnable project, follow the [Fort Secret API walkthrough](https://github.com/SppamLite/fort-secret-api#test-a-release-with-fort).
 
 ## Opt-in syntax
 
@@ -38,6 +38,8 @@ For secrets that Fort manages, follow these rules:
 Fort disables automatic `.env` loading and rejects `env_file` on every service, including services that use no Fort secrets. Compose can put values from these files in Podman command arguments. Move secrets into the encrypted document and select them with `x-fort-sops`.
 
 Use `environment` only for nonsecret settings. If a service uses a Fort `type: env` secret, use literal variable names in its `environment` mapping or list. For example, if the secret targets `API_TOKEN`, remove both `API_TOKEN=value` and bare `API_TOKEN` entries from that service. Other services can use the same variable name. Fort does not supply decrypted values to `${...}` expressions or detect credentials stored under unrelated names.
+
+The optional [Compose argument diagnostic](../internal/project/testdata/compose-argv/) shows how `podman-compose` 1.6.0 exposes both interpolated and inherited environment values in Podman arguments.
 
 ### Empty values and size limits
 
@@ -119,4 +121,4 @@ podman secret ls --filter "name=^$project-"
 
 1. Stop and remove the project’s containers first.
 2. Inspect each candidate with `podman secret inspect` without `--showsecret`. Make sure that its `io.fort-hamilton.scope` and `io.fort-hamilton.generation` labels match the project and launch.
-3. Use `podman secret rm` only with the matching secret IDs. For a worked example, see [Secret API cleanup](../examples/secret-api/#clean-up).
+3. Use `podman secret rm` only with the matching secret IDs.

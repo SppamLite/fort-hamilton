@@ -78,11 +78,11 @@ def main(root):
     session(dev, env, [], [(b"Edit secrets", b"\r"), (prompt, paste(b"@" + os.fsencode(key_file))),
                            (MASK, b"\r"), (b"not a file path", paste(key)), (MASK, b"\r"),
                            (b"API_TOKEN", b"\x03")])
-    # Only the encrypted document is transferred. Simulate a different HOME.
+    # Transfer only the deployment files to a different HOME.
     env["HOME"] = str(server)
     path = server / f"{name}.fort.json"
     shutil.copyfile(dev / path.name, path)
-    shutil.copyfile(ROOT / "examples/secret-api/compose.yaml", server / "compose.yaml")
+    shutil.copyfile(ROOT / "internal/project/testdata/api-token.yaml", server / "compose.yaml")
     fake = tools / "podman"
     fake.write_text('''#!/usr/bin/python3
 import hashlib, json, os, sys

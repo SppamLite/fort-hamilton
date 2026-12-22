@@ -1,6 +1,0 @@
-# Allow only the build instructions and the compiled binary into the context.
-**
-!Containerfile
-!build/
-build/**
-!build/secret-api

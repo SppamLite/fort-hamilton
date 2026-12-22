@@ -9,12 +9,10 @@
          (or (System/getenv "GO") "go") args))
 
 (defn race []
-  (doseq [module [[] ["-C" "examples/secret-api"]]]
-    (apply go {"CGO_ENABLED" "1"} (into module ["test" "-mod=readonly" "-race" "./..."]))))
+  (go {"CGO_ENABLED" "1"} "test" "-mod=readonly" "-race" "./..."))
 
 (defn vuln []
-  (doseq [module [[] ["-C" "examples/secret-api"]]]
-    (apply go {"CGO_ENABLED" "0"} "run" scanner (into module ["-test" "./..."]))))
+  (go {"CGO_ENABLED" "0"} "run" scanner "-test" "./..."))
 
 (defn golangci [command & args]
   (apply process/shell {:extra-env {"GOWORK" "off" "CGO_ENABLED" "0"}}

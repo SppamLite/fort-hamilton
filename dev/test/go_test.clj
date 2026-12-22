@@ -4,7 +4,7 @@
             [clojure.test :refer [deftest is testing]]
             [test.fixtures :as fixtures]))
 
-(deftest multi-command-tasks
+(deftest go-task-commands
   (fs/with-temp-dir [dir]
     (fixtures/project dir)
     (let [tool (fs/file dir "fake tool")
@@ -13,10 +13,8 @@
           scan "off 0 run golang.org/x/vuln/cmd/govulncheck@v1.11.0"]
       (spit tool "#!/bin/sh\necho \"$GOWORK $CGO_ENABLED $*\" >> calls\nexit \"$FAKE_EXIT\"\n")
       (fs/set-posix-file-permissions tool "rwx------")
-      (doseq [[task commands] {"race" ["off 1 test -mod=readonly -race ./..."
-                                       "off 1 -C examples/secret-api test -mod=readonly -race ./..."]
-                               "vuln" [(str scan " -test ./...")
-                                       (str scan " -C examples/secret-api -test ./...")]
+      (doseq [[task commands] {"race" ["off 1 test -mod=readonly -race ./..."]
+                               "vuln" [(str scan " -test ./...")]
                                "lint" ["off 0 config verify --config .golangci.yml"
                                        "off 0 run --config .golangci.yml ./..."]}
               status [0 7]]

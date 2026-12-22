@@ -22,7 +22,7 @@ To build Fort and try the full command-line workflow with a simulated server, ru
 bb test-offline
 ```
 
-[The offline test](offline.py) uses simulated terminals to run `Create secrets`, edit a value, and reopen the document. It copies `bath-beach-sandbox.fort.json` and the [Secret API Compose file](../secret-api/compose.yaml) to the simulated server, but not the private key.
+[The offline test](offline.py) uses simulated terminals to run `Create secrets`, edit a value, and reopen the document. It copies `bath-beach-sandbox.fort.json` and the [single-token Compose fixture](../../internal/project/testdata/api-token.yaml) as `compose.yaml` to the simulated server, but not the private key.
 
 A restricted `PATH` keeps `fort up` from calling real Podman. The test uses a hash to make sure that the Podman stand-in receives the exact secret bytes on standard input. If the server has two encrypted documents or conflicting Compose sources, Fort must not call the stand-in. If the message authentication code (MAC) is damaged, Fort can query the provider version but must not stage secrets.
 

@@ -20,11 +20,11 @@ The two-file rule applies to the project directory. Podman maintains its own ima
 
 ## Simplify the examples
 
-| Current directory | Proposed destination | Reason |
+| Original directory | Destination | Reason |
 | --- | --- | --- |
 | [secrets-demo](../../examples/secrets-demo/) | Keep in Fort | Teach dotenv import, encryption and editing offline. Clearly label the bundled key and values as public fixtures. |
-| [secret-api](../../examples/secret-api/) | Retire the local backend after decoupling its test fixtures | Link the README and Compose guide to the [standalone walkthrough](https://github.com/SppamLite/fort-secret-api#test-a-release-with-fort). |
-| [compose-smoke](../../examples/compose-smoke/) | Move the needed files to `internal/project/testdata/` | Keep the optional argument exposure diagnostic separate from passing Fort tests. Document the known provider failure. |
+| `secret-api` | [Standalone walkthrough](https://github.com/SppamLite/fort-secret-api#test-a-release-with-fort) | Test the [single mount](../../internal/project/testdata/api-token.yaml) and [both sample bindings](../../internal/project/testdata/secret-api.yaml) without the backend. |
+| `compose-smoke` | [Compose argument diagnostic](../../internal/project/testdata/compose-argv/) | Keep the known provider failure separate from passing Fort tests. |
 | [podman-secrets-smoke](../../examples/podman-secrets-smoke/) | Move useful scenarios into Go tests | Retire the direct Podman shell demo once equivalent coverage exists. Keep an independent reproducer only if needed to diagnose a provider issue. |
 
 The result is one introductory example in Fort and one independently usable application. Keep a small, local Compose fixture for offline tests. They must run without cloning the sample, contacting a registry or installing Podman.
@@ -87,7 +87,7 @@ A missing image fails before deployment. It cannot exercise a failure after cont
 ## Migration order
 
 1. Rehearse the two-file deployment above with the installed Fort binary. Record which checks pass before changing the current harness.
-2. Decouple offline tests from the examples. [TestComposeSecretAPISelection](../../internal/project/launch_linux_test.go#L456) expects one mounted token. Preserve that case in a local fixture and add a separate case for the sample's two bindings. [The offline driver](../../examples/podman-secrets-smoke/offline.py) also relies on a single secret and a specific review layout. Give it an independent fixture before removing the local backend.
+2. Decouple offline tests from the examples. [TestComposeSecretAPISelection](../../internal/project/launch_linux_test.go#L457) covers one mounted token and the sample's two bindings in separate fixtures. [The offline driver](../../examples/podman-secrets-smoke/offline.py) also relies on a single secret and a specific review layout. Give it an independent fixture before removing the local backend.
 3. Remove the embedded API module and its separate test, race and vulnerability scan entries. Update Babashka tasks, task tests, CI paths and documentation together. Move the [Compose argument fixture](../../internal/project/compose_argv_linux_test.go#L84) before retiring its example directory.
 4. Replace the Python drivers and generated stubs with Go. Reuse the Linux terminal setup in [the TUI tests](../../internal/tui/model_test.go#L267). Keep Babashka responsible for orchestration. Preserve existing task names during migration and keep live tests opt-in.
 5. Compare old and new coverage against the same Fort build. Retire the old kit and smoke examples after the offline suite passes independently and the live failure and recovery checks pass. Verify the public installer separately after publication.
