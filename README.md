@@ -232,8 +232,10 @@ Run `bb check` from the repository root. It tests Fort, the maintenance tasks an
 | Test setup and launch [without Podman](examples/podman-secrets-smoke/#test-without-podman-or-containers) | `bb test-offline` (Python 3.11+) |
 | Test for [secrets in Compose arguments](examples/compose-smoke/) | `bb test-compose-argv` (expect a failure with `podman-compose` 1.6.0) |
 | Test launch, rotation and logs with [rootless Podman](examples/podman-secrets-smoke/#prepare-for-either-live-test) | `bb test-fort-up` |
-| Build the [Debian 13 acceptance kit](examples/podman-secrets-smoke/#debian-13-acceptance-kit) for a disposable guest | `bb debian-acceptance` |
+| Build the [Debian 13 acceptance kit](examples/podman-secrets-smoke/#debian-13-acceptance-kit) for a disposable guest | `bb debian-acceptance [--kit PATH] [--binary PATH]` |
 | Build packages locally, publish a release or test the installer | [Release guide](docs/releases.md) |
+| Verify existing packages without rebuilding | `bb check-packages [--tag TAG]` |
+| Stage the homepage in a new directory without deploying it | `bb stage-homepage --site PATH` |
 | [Compare the Debian package or preview an upload](docs/releases.md#promote-a-debian-package-to-cloudsmith) | `bb verify-apt --version TAG` or `bb promote-apt --version TAG` |
 | [Check the signed index](docs/apt-distribution.md#monitor-the-signed-index) on Cloudsmith | `bb monitor-apt` |
 | Review the package source and signing keys | [APT distribution](docs/apt-distribution.md) |
@@ -242,6 +244,8 @@ Run `bb check` from the repository root. It tests Fort, the maintenance tasks an
 ### Build and release tasks
 
 Put short maintenance tasks in [bb.edn](bb.edn), longer functions in [dev/tasks](dev/tasks) and tests in [dev/test](dev/test). Pass command arguments individually. For release tests, use temporary directories and local fixtures instead of real credentials, tags or `dist/` files. For distribution changes, follow the [release guide](docs/releases.md#what-ci-checks).
+
+For example, run `bb verify-apt --help` to see the verification options. Both `bb verify-apt` and `bb promote-apt` contact GitHub. To compare a separate download without contacting Cloudsmith, pass `--cloudsmith-deb PATH` to `bb verify-apt`. Even a preview with `bb promote-apt` contacts Cloudsmith. Follow the [approval procedure](docs/releases.md#upload-with-the-cloudsmith-cli) before you use `--confirm TAG`.
 
 CI runs `bb race` and `bb vuln` separately from `bb check`. Go downloads the scanner version in `dev/tasks/go.clj` on first use. The scanner queries the public Go vulnerability database at `https://vuln.go.dev`.
 

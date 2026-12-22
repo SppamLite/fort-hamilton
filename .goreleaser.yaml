@@ -1,7 +1,7 @@
 version: 2
 project_name: fort-hamilton
 
-# Only the separate GitHub Actions job publishes.
+# Maintainers publish the verified files manually. See docs/releases.md.
 release:
   disable: true
 changelog:

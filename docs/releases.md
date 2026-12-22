@@ -20,7 +20,7 @@ For all builds, use Linux `amd64` with the [source build tools](../README.md#bui
 
 Do not push a test tag. Older revisions can still run the former publishing workflow. Make sure that the approved commit on `master` contains the [read-only build workflow](../.github/workflows/build-release.yml) and that Build and check passed for that commit. If the path filters skipped it, start it manually first.
 
-Use the [build tools](#build-tools) in a clean checkout with the full Git history. Make sure that `git status --short` prints nothing and `git rev-parse HEAD` prints the approved commit. Move any files you need out of `dist/` before the build. Both release targets clear that directory.
+Use the [build tools](#build-tools) in a clean checkout with the full Git history. Make sure that `git status --short` prints nothing and `git rev-parse HEAD` prints the approved commit. Move any files you need out of `dist/` before the build. Both `bb release-build` and `bb release-snapshot` clear that directory.
 
 Stop on any failure. In Bash, set `tag` to the approved `vX.Y.Z` or `vX.Y.Z-rc.N`. Create the local tag and build once:
 
@@ -185,7 +185,7 @@ Move any files you need out of `dist/` first. Each run clears that directory but
 bb release-snapshot
 ```
 
-On the first run, [the tool installer](../dev/tasks/tools.clj) downloads GoReleaser OSS from GitHub. It compares the archive with the SHA-256 in `dev/tasks/tools.clj` before it extracts the tool into `.tools/`. Both release targets use the same Go toolchain as `bb build`, with `CGO_ENABLED=0`, `-mod=readonly` and `GOWORK=off`. Before packaging, [the snapshot check](../dev/tasks/release.clj) tests the executable format, static linking, `--help` and the exact `--version` output.
+On the first run, [the tool installer](../dev/tasks/tools.clj) downloads GoReleaser OSS from GitHub. It compares the archive with the SHA-256 in `dev/tasks/tools.clj` before it extracts the tool into `.tools/`. Both release tasks use the same Go toolchain as `bb build`, with `CGO_ENABLED=0`, `-mod=readonly` and `GOWORK=off`. Before packaging, [the snapshot check](../dev/tasks/release.clj) tests the executable format, static linking, `--help` and the exact `--version` output.
 
 Look in `dist/` for a portable `.tar.gz` archive, a Debian `.deb` package, an RPM package and `SHA256SUMS`. The snapshot version includes `snapshot` and the short Git commit ID. Babashka compares all three files with their checksums. Run `bb check-packages` without a tag. Do not distribute these unsigned snapshots.
 
