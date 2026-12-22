@@ -27,7 +27,7 @@ The two-file rule applies to the project directory. Podman maintains its own ima
 | `compose-smoke` | [Compose argument diagnostic](../../internal/project/testdata/compose-argv/) | Keep the known provider failure separate from passing Fort tests. |
 | `podman-secrets-smoke` | [Go deployment tests](../../internal/acceptance/) | Test secret delivery, rotation and recovery through the built Fort CLI. |
 
-Fort includes an offline editor demo and a Compose deployment demo. Offline tests use separate fixtures for the [single mount](../../internal/project/testdata/api-token.yaml) and [both sample bindings](../../internal/project/testdata/secret-api.yaml). They run without cloning the sample, contacting a registry or installing Podman.
+The local [deployment demo](../../examples/secret-api/) selects all 12 inputs from Fort. The release rehearsal below uses the upstream template with two Fort bindings and ten public Compose settings. Offline tests use separate fixtures for the [single mount](../../internal/project/testdata/api-token.yaml) and [the two upstream bindings](../../internal/project/testdata/secret-api.yaml). They run without cloning the sample, contacting a registry or installing Podman.
 
 ## What to test
 

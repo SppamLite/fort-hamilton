@@ -4,17 +4,6 @@ services:
     pull_policy: never
     ports:
       - "127.0.0.1:8080:8080"
-    environment:
-      LOG_LEVEL: "info"
-      HTTP_HOST: "0.0.0.0"
-      HTTP_PORT: "8080"
-      HTTP_READ_TIMEOUT: "5s"
-      HTTP_WRITE_TIMEOUT: "10s"
-      HTTP_MAX_BODY_BYTES: "65536"
-      CORS_ALLOWED_ORIGIN: "https://app.example.test"
-      SQLITE_PATH: "/data/messages.db"
-      SQLITE_BUSY_TIMEOUT_MS: "5000"
-      SQLITE_JOURNAL_MODE: "WAL"
 
     read_only: true
     cap_drop: [ALL]
@@ -23,11 +12,61 @@ services:
       - source: app-env
         type: env
         target: APP_ENV
+      - source: log-level
+        type: env
+        target: LOG_LEVEL
+      - source: http-host
+        type: env
+        target: HTTP_HOST
+      - source: http-port
+        type: env
+        target: HTTP_PORT
+      - source: http-read-timeout
+        type: env
+        target: HTTP_READ_TIMEOUT
+      - source: http-write-timeout
+        type: env
+        target: HTTP_WRITE_TIMEOUT
+      - source: http-max-body-bytes
+        type: env
+        target: HTTP_MAX_BODY_BYTES
+      - source: cors-allowed-origin
+        type: env
+        target: CORS_ALLOWED_ORIGIN
+      - source: sqlite-path
+        type: env
+        target: SQLITE_PATH
+      - source: sqlite-busy-timeout-ms
+        type: env
+        target: SQLITE_BUSY_TIMEOUT_MS
+      - source: sqlite-journal-mode
+        type: env
+        target: SQLITE_JOURNAL_MODE
       - source: api-token
         type: mount
         target: api-token
 secrets:
   app-env:
     x-fort-sops: APP_ENV
+  log-level:
+    x-fort-sops: LOG_LEVEL
+  http-host:
+    x-fort-sops: HTTP_HOST
+  http-port:
+    x-fort-sops: HTTP_PORT
+  http-read-timeout:
+    x-fort-sops: HTTP_READ_TIMEOUT
+  http-write-timeout:
+    x-fort-sops: HTTP_WRITE_TIMEOUT
+  http-max-body-bytes:
+    x-fort-sops: HTTP_MAX_BODY_BYTES
+  cors-allowed-origin:
+    x-fort-sops: CORS_ALLOWED_ORIGIN
+  sqlite-path:
+    x-fort-sops: SQLITE_PATH
+  sqlite-busy-timeout-ms:
+    x-fort-sops: SQLITE_BUSY_TIMEOUT_MS
+  sqlite-journal-mode:
+    x-fort-sops: SQLITE_JOURNAL_MODE
   api-token:
     x-fort-sops: API_TOKEN

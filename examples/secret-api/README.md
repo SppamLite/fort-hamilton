@@ -1,6 +1,6 @@
 # Deploy Fort Secret API
 
-Run the [standalone API](https://github.com/SppamLite/fort-secret-api) with a prebuilt image and two project files. Fort supplies `APP_ENV` as an environment variable and mounts `API_TOKEN` at `/run/secrets/api-token`. Compose supplies public settings such as `LOG_LEVEL`.
+Run the [standalone API](https://github.com/SppamLite/fort-secret-api) with a prebuilt image and two project files. Fort reads all 12 inputs from the encrypted document. It supplies 11 as environment variables and mounts `API_TOKEN` at `/run/secrets/api-token`. The API returns all 11 environment settings to authenticated callers. Do not put sensitive values in those settings.
 
 The [demo values](.env.staging) and [private key](secret-api-staging.private) are public. Anyone can decrypt this document and use the demo token. Never use them for real secrets or expose this demo to the network. The [Compose file](compose.yaml) publishes the API only on `127.0.0.1:8080`.
 
@@ -24,7 +24,7 @@ image=$(awk '$1 == "image:" {print $2}' compose.yaml) &&
   fort up
 ```
 
-Review the image and the two secret destinations. Press `y` to confirm. Paste the entire demo key file, not its path, and follow the [unlock prompt](../../README.md#unlock-prompts).
+Review the image, the 11 environment variables and the token mount. If the review spans multiple pages, press `↓` to advance. On the last page, press `y` to confirm. Paste the entire demo key file, not its path, and follow the [unlock prompt](../../README.md#unlock-prompts).
 
 ## Check the running API
 
@@ -41,9 +41,7 @@ Use the public demo token for the authenticated request:
 curl -fsS -H 'Authorization: Bearer fort-public-demo-only' http://127.0.0.1:8080/api/env-variables
 ```
 
-Expect HTTP `200` and the following JSON. The [dotenv file](.env.staging) and [encrypted document](secret-api-staging.fort.json) contain all 12 inputs. The two `x-fort-sops` entries in [compose.yaml](compose.yaml) select only `APP_ENV` and `API_TOKEN` from the document. The API reports the token’s file path instead of its value.
-
-Compose supplies the other ten settings from `services.api.environment`. For example, changing `LOG_LEVEL` in Fort alone does not change the running API. To change the log level, edit `LOG_LEVEL` in `compose.yaml` and run `fort up` again.
+Expect HTTP `200` and the following JSON. The API reports the token’s file path instead of its value.
 
 ```json
 {
@@ -61,6 +59,8 @@ Compose supplies the other ten settings from `services.api.environment`. For exa
   "SQLITE_JOURNAL_MODE": "WAL"
 }
 ```
+
+To change `LOG_LEVEL`, edit the [encrypted document](secret-api-staging.fort.json) with Fort on your workstation. Replace the document in the deployment directory and run `fort up` again. Editing `.env.staging` alone has no effect. If you change `HTTP_PORT`, also update the container port in `compose.yaml` to match.
 
 Before deleting the temporary directory, follow the [project cleanup instructions](../../docs/compose-secrets.md#manual-cleanup). Podman stores containers and secrets outside the directory.
 
