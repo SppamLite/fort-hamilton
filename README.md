@@ -226,7 +226,7 @@ Run `bb check` from the repository root. It tests Fort, the maintenance tasks an
 | Test Fort or the Secret API example | `bb test` or `bb test-example` |
 | Run Go vet or verify module downloads | `bb vet` or `bb verify` |
 | Format or lint Go code | `bb fmt` or `bb lint` |
-| Check shell scripts or format development and example scripts | `make check-shell` or `make fmt-shell` |
+| Check shell scripts or format development and example scripts | `bb check-shell` or `bb fmt-shell` |
 | Run the Go race detector for Fort and Secret API (requires a C compiler and development headers) | `bb race` |
 | Scan both modules and their tests with the pinned `govulncheck` | `bb vuln` |
 | Test setup and launch [without Podman](examples/podman-secrets-smoke/#test-without-podman-or-containers) | `bb build && python3 examples/podman-secrets-smoke/offline.py` (Python 3.11+) |
@@ -243,9 +243,9 @@ Put short maintenance tasks in [bb.edn](bb.edn), longer functions in [dev/tasks]
 
 CI runs `bb race` and `bb vuln` separately from `bb check`. Go downloads the scanner version in `dev/tasks/go.clj` on first use. The scanner queries the public Go vulnerability database at `https://vuln.go.dev`.
 
-On Linux `amd64`, `make check-shell` downloads pinned versions of ShellCheck and shfmt into `.tools/` on first use and compares their SHA-256 hashes with the values in `Makefile`. You need `curl`, `tar`, `gzip` and `sha256sum`.
+On Linux `amd64`, `bb check-shell` downloads ShellCheck and shfmt from GitHub on first use. It compares their SHA-256 hashes with the pins in [dev/tasks/tools.clj](dev/tasks/tools.clj) before it installs them in `.tools/`. You need `curl`, `tar`, `gzip` and `sha256sum`.
 
-`make fmt-shell` formats `scripts/*.sh` and `examples/*/*.sh`. Run `make check-shell` afterward. It also lints [the public installer](docs/install.sh). Do not format the installer with shfmt. Homepage staging and installer tests require the `repo=`, `url=` and `pin=` assignments to start in the first column.
+`bb fmt-shell` formats shell scripts under `dev/`, `scripts/*.sh`, `examples/*/*.sh` and `internal/project/delegate.sh`. Run `bb check-shell` afterward. It also lints [the public installer](docs/install.sh). Do not format the installer with shfmt. Homepage staging and installer tests require the `repo=`, `url=` and `pin=` assignments to start in the first column.
 
 ## License
 

@@ -14,7 +14,7 @@ Keep [release immutability](https://docs.github.com/en/code-security/how-tos/sec
 
 ## Build tools
 
-For all builds, use Linux `amd64` with the [source build tools](../README.md#build-from-source), Python 3.9 or newer (standard library only), `curl`, `tar`, `gzip`, `sha256sum` and `file`. For `make check-packages`, install `ar` and `rpm2archive`. On Ubuntu 24.04, the packages are `binutils` and `rpm2cpio`. For publication, also use Bash and `cmp` and authenticate the GitHub CLI.
+For all builds, use Linux `amd64` with the [source build tools](../README.md#build-from-source), [Babashka](../README.md#development), Make, Git, Python 3.9 or newer (standard library only), `curl`, `tar`, `gzip`, `sha256sum` and `file`. For `make check-packages`, install `ar` and `rpm2archive`. On Ubuntu 24.04, the packages are `binutils` and `rpm2cpio`. For publication, also use Bash and `cmp` and authenticate the GitHub CLI.
 
 ## Prepare and publish
 
@@ -185,7 +185,7 @@ Move any files you need out of `dist/` first. Each run clears that directory but
 make release-snapshot
 ```
 
-On the first run, Make downloads GoReleaser OSS from GitHub. It compares the archive with the SHA-256 in the [Makefile](../Makefile) before it extracts the tool into `.tools/`. Both release targets use the same Go toolchain as `bb build`, with `CGO_ENABLED=0`, `-mod=readonly` and `GOWORK=off`. Before packaging, [the build script](../scripts/check-snapshot.sh) tests the executable format, static linking, `--help` and the exact `--version` output.
+On the first run, `bb install-goreleaser` downloads GoReleaser OSS from GitHub. It compares the archive with the SHA-256 in [dev/tasks/tools.clj](../dev/tasks/tools.clj) before it extracts the tool into `.tools/`. Both release targets use the same Go toolchain as `bb build`, with `CGO_ENABLED=0`, `-mod=readonly` and `GOWORK=off`. Before packaging, [the build script](../scripts/check-snapshot.sh) tests the executable format, static linking, `--help` and the exact `--version` output.
 
 Look in `dist/` for a portable `.tar.gz` archive, a Debian `.deb` package, an RPM package and `SHA256SUMS`. The snapshot version includes `snapshot` and the short Git commit ID. Make compares all three files with their checksums. Run `make check-packages` without a tag. Do not distribute these unsigned snapshots.
 
@@ -227,7 +227,7 @@ When you redistribute Fort, retain the license and notices. The current release 
 
 Two independent jobs run `bb race` and `bb vuln` for Fort and the Secret API example. The first runs the tests with Go’s race detector. The second scans both modules and their tests with the `govulncheck` version in `dev/tasks/go.clj`. Neither job runs a live Podman launch. The offline installer test does not replace [live Debian acceptance](#live-release-acceptance).
 
-[Check Pages and APT](../.github/workflows/check-distribution.yml) runs on relevant pull requests and pushes to `master`. It runs [`make check-shell`](../README.md#build-and-release-tasks), tests the release rules and runs the [offline command tests](../scripts/test-apt-release.sh) with substitutes for Git, the GitHub CLI and the Cloudsmith CLI.
+[Check Pages and APT](../.github/workflows/check-distribution.yml) runs on relevant pull requests and pushes to `master`. It runs [`bb check-shell`](../README.md#build-and-release-tasks), tests the release rules and runs the [offline command tests](../scripts/test-apt-release.sh) with substitutes for Git, the GitHub CLI and the Cloudsmith CLI.
 
 The workflow also tests the [Go staging code](../internal/dev/homepage) and runs `make stage-homepage`. Staging tests the installer syntax with `sh -n` and compares the `.sources` digest with the pins in the installer, guide and homepage.
 

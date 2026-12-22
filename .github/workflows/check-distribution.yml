@@ -16,6 +16,10 @@ on:
       - 'docs/install.sh'
       - 'docs/debian-install.md'
       - 'Makefile'
+      - '.github/actions/setup-babashka/**'
+      - 'bb.edn'
+      - 'dev/**'
+      - 'internal/project/delegate.sh'
       - 'go.mod'
       - 'go.sum'
       - 'cmd/dev/**'
@@ -44,8 +48,9 @@ jobs:
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
         with:
           go-version-file: go.mod
+      - uses: ./.github/actions/setup-babashka
       - name: Lint shell scripts and check formatting
-        run: make check-shell
+        run: bb check-shell
       - name: Test homepage staging and release safeguards
         run: go test -mod=readonly ./cmd/dev ./internal/dev/homepage ./internal/dev/release
       - name: Check distribution scripts and stage the homepage

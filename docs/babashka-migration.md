@@ -11,11 +11,6 @@ Keep the root Make target names for the new tasks. Give each task a one-line des
 Use temporary directories, local fixtures and fake external services for migration tests. Never publish, deploy, push tags, upload packages or overwrite an existing release build to verify this work.
 
 
-## 3. Centralize pinned tools
-
-- [ ] Replace the three download recipes with one installer and data for GoReleaser, ShellCheck and shfmt. Retain pinned versions, HTTPS, timeouts, SHA-256 verification before extraction, executable modes, temporary cleanup and versioned paths in `.tools/`.
-- [ ] Test a cache hit, a raw executable, an archive with a nested binary, a failed download and a bad checksum. A failure must leave no partial cached tool.
-- [ ] Port `check-shell` and `fmt-shell`. Cover retained development and example scripts and `internal/project/delegate.sh`. Lint `docs/install.sh` separately and never reformat its column-one assignments.
 
 ## 4. Move homepage staging and installer checks
 
