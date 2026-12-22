@@ -10,14 +10,13 @@
 
   test-offline {:doc "Build Fort and test setup, editing and launch with a stub runtime."
                 :depends [build]
-                :task (shell "python3" "examples/podman-secrets-smoke/offline.py")}
+                :task (g/acceptance "offline")}
   test-compose-argv {:doc "Check the installed podman-compose for argument leaks with a Podman stub."
                      :task (g/go {"FORT_TEST_COMPOSE_ARGV" "1"} "test" "-mod=readonly" "-count=1" "-v"
                                  "-run" "^TestComposeProviderArgv$" "./internal/project")}
   test-fort-up {:doc "Build Fort and test launch, rotation and logs with live rootless Podman."
                 :depends [build]
-                :task (shell {:extra-env {"GOWORK" "off"}}
-                             "python3" "examples/podman-secrets-smoke/fort-up.py")}
+                :task (g/acceptance "live")}
   debian-acceptance {:doc "Create a new Debian 13 acceptance kit with a built or supplied Fort executable."
                      :exec-fn tasks.debian/run}
   vet {:doc "Run go vet on the root module."

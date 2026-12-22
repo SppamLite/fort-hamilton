@@ -7,18 +7,17 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
-	"golang.org/x/sys/unix"
 
 	"fort-hamilton.sppamlitte.us/internal/identity"
 	"fort-hamilton.sppamlitte.us/internal/project"
 	"fort-hamilton.sppamlitte.us/internal/secrets"
+	"fort-hamilton.sppamlitte.us/internal/testpty"
 )
 
 func fixture(t *testing.T, status project.FileStatus) *model {
@@ -264,32 +263,6 @@ func TestSaveWarningSurvivesNavigationAndRetry(t *testing.T) {
 	}
 }
 
-func testTerminal(t *testing.T) (*os.File, *os.File) {
-	t.Helper()
-	master, err := os.OpenFile("/dev/ptmx", os.O_RDWR|unix.O_NOCTTY, 0)
-	if err != nil {
-		t.Skipf("pseudoterminal unavailable: %v", err)
-	}
-	t.Cleanup(func() { _ = master.Close() })
-	fd := int(master.Fd())
-	if err := unix.IoctlSetPointerInt(fd, unix.TIOCSPTLCK, 0); err != nil {
-		t.Fatal(err)
-	}
-	n, err := unix.IoctlGetInt(fd, unix.TIOCGPTN)
-	if err != nil {
-		t.Fatal(err)
-	}
-	terminal, err := os.OpenFile("/dev/pts/"+strconv.Itoa(n), os.O_RDWR|unix.O_NOCTTY, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = terminal.Close() })
-	if err := unix.IoctlSetWinsize(fd, unix.TIOCSWINSZ, &unix.Winsize{Row: 24, Col: 80}); err != nil {
-		t.Fatal(err)
-	}
-	return master, terminal
-}
-
 func TestTerminalDisconnectWaitsForSave(t *testing.T) {
 	t.Setenv("TEA_TRACE", "")
 	t.Setenv("TEA_DEBUG", "")
@@ -302,7 +275,7 @@ func TestTerminalDisconnectWaitsForSave(t *testing.T) {
 	}}
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
-	master, terminal := testTerminal(t)
+	master, terminal := testpty.Open(t, 24, 80)
 	done := make(chan error, 1)
 	go func() { done <- Run(ctx, m.config, store, terminal, terminal) }()
 	go func() {

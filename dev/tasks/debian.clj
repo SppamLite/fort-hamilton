@@ -6,18 +6,16 @@
             [tasks.go :as g]))
 
 (def ^:private default-kit ".tools/debian13-acceptance")
-(def ^:private smoke "examples/podman-secrets-smoke")
+
 
 (defn- assemble [kit binary]
   (when-not binary (build/executable "development"))
   (fs/copy (or binary "fort") (fs/path kit "fort"))
   (g/go {"CGO_ENABLED" "0" "GOOS" "linux" "GOARCH" "amd64"}
-        "test" "-mod=readonly" "-trimpath" "-c" "-o" (str (fs/path kit "fixtures.test"))
-        (str "./" smoke))
-  (doseq [driver ["fort-up.py" "offline.py"]]
-    (fs/copy (fs/path smoke driver) kit))
+        "test" "-mod=readonly" "-trimpath" "-c" "-o" (str (fs/path kit "acceptance.test"))
+        "./internal/acceptance")
   (shell {:dir kit :out (fs/file kit "SHA256SUMS")}
-         "sha256sum" "fort" "fixtures.test" "fort-up.py" "offline.py"))
+         "sha256sum" "fort" "acceptance.test"))
 
 (defn run
   "Create a fresh Debian 13 kit. Never rebuild a supplied executable."

@@ -2,11 +2,13 @@
 
 Use dummy values only. Never adapt these tests for real credentials. The default Podman secret store restricts access but does not encrypt secrets. Processes inside a container can read secrets available to them.
 
-Run the build commands from the repository root on Linux `amd64`. Use [Babashka](../../README.md#development), Go 1.27.5 or newer and Python 3.11 or newer. The Debian kit also needs `sha256sum`. The kit includes compiled programs, so its guest does not need Babashka or Go.
+Run the build commands from the repository root on Linux `amd64`. Use [Babashka](../../README.md#development) and Go 1.27.5 or newer. The Debian kit also needs `sha256sum`. The kit includes compiled programs, so its guest does not need Babashka or Go.
 
 The offline launch test uses a 15-row terminal to exercise a two-page review. The Debian kit uses a larger terminal so the test plan fits on one page.
 
 If you run `fort up` manually, review `Confirm launch` before you enter the private key. If the review spans several pages, the subtitle shows your position, for example `Page 1/3`. When the footer shows `↓ Next`, press Down once to read the next page. On the last page, press `y` when you see `y Confirm`. Use the same keys to review setup in `Create secrets`.
+
+The Babashka tasks and CI use the [Go acceptance tests](../../internal/acceptance/). The Python drivers and the original fixture generator remain only for the migration comparison.
 
 ## Test without Podman or containers
 
@@ -22,7 +24,7 @@ To build Fort and try the full command-line workflow with a simulated server, ru
 bb test-offline
 ```
 
-[The offline test](offline.py) uses simulated terminals to run `Create secrets`, edit a value, and reopen the document. It copies `bath-beach-sandbox.fort.json` and the [single-token Compose fixture](../../internal/project/testdata/api-token.yaml) as `compose.yaml` to the simulated server, but not the private key.
+[The offline test](../../internal/acceptance/offline_linux_test.go) uses simulated terminals to run `Create secrets`, edit a value, and reopen the document. It copies `bath-beach-sandbox.fort.json` and the [single-token Compose fixture](../../internal/project/testdata/api-token.yaml) as `compose.yaml` to the simulated server, but not the private key.
 
 A restricted `PATH` keeps `fort up` from calling real Podman. The test uses a hash to make sure that the Podman stand-in receives the exact secret bytes on standard input. If the server has two encrypted documents or conflicting Compose sources, Fort must not call the stand-in. If the message authentication code (MAC) is damaged, Fort can query the provider version but must not stage secrets.
 
@@ -36,31 +38,31 @@ On the build machine, run these commands as a non-root user:
 bb debian-acceptance
 cd .tools/debian13-acceptance
 sha256sum -c SHA256SUMS
-python3 -B fort-up.py --self-test
+./acceptance.test -test.v -mode self-test
 ```
 
 By default, `bb debian-acceptance` builds `./fort` and copies it into `.tools/debian13-acceptance`. The task refuses to reuse an existing directory. To choose another location, pass `--kit PATH` with an unused name under an existing directory.
 
-For release acceptance, run `bb debian-acceptance --binary dist/fort_linux_amd64_v1/fort` instead. The task copies the exact tagged executable and compiles only the fixture generator. Compare the `fort` digest in `SHA256SUMS` with the approved release digest.
+For release acceptance, run `bb debian-acceptance --binary dist/fort_linux_amd64_v1/fort` instead. The task copies the exact tagged executable and compiles only the Go test runner. Compare the `fort` digest in `SHA256SUMS` with the approved release digest.
 
-The offline check uses the same executable for both simulated runtime pairs: Podman 5.4.2 with `podman-compose` 1.3.0 and Podman 6.2.1 with `podman-compose` 1.6.0. It tests the packaged fixture generator, launch review, key prompt and missing-image refusal. Older versions and `podman-compose` 2.0.0 must fail before unlock. The check does not call real Podman.
+The kit contains `fort`, `acceptance.test` and `SHA256SUMS`. The offline check uses the same executable for both simulated runtime pairs: Podman 5.4.2 with `podman-compose` 1.3.0 and Podman 6.2.1 with `podman-compose` 1.6.0. It tests document editing, launch review, wrong-key rejection and missing-image refusal. Older versions and `podman-compose` 2.0.0 must fail before unlock. The check does not call real Podman.
 
-Transfer the entire directory to the guest through a trusted channel. The kit contains no private keys. `fixtures.test` generates disposable keys and documents on the guest.
+Transfer the entire directory to the guest through a trusted channel. The kit contains no private keys. `acceptance.test` generates disposable keys and documents on the guest.
 
 On a fresh Debian 13 guest, install the runtime packages as an administrator:
 
 ```sh
 sudo apt-get update
-sudo apt-get install podman podman-compose uidmap passt aardvark-dns python3
+sudo apt-get install podman podman-compose uidmap passt aardvark-dns nftables
 ```
 
 Log in directly as a dedicated non-root user with subordinate UID and GID mappings and a working user runtime directory. Use an empty Podman store with no containers, pods or secrets. Make sure that `/tmp` permits execution. Do not change the host mount policy for this test. In the transferred directory, run:
 
 ```sh
 sha256sum -c SHA256SUMS
-python3 -B fort-up.py --self-test
+./acceptance.test -test.v -mode self-test
 podman --remote=false pull docker.io/library/busybox:1.38.0
-python3 -B fort-up.py --debian13
+./acceptance.test -test.v -mode debian13
 ```
 
 The pull downloads the image once. The test does not pull or build images. It requires the Debian programs at `/usr/bin/podman` and `/usr/bin/podman-compose`, rootless Podman 5.4.2 and `podman-compose` 1.3.0. It runs the launch checks below and these additional checks:
@@ -74,8 +76,8 @@ Record the source revision, executable digest, runtime versions, image ID and re
 To test an installed package instead of the bundled executable, pass its absolute path to both checks:
 
 ```sh
-python3 -B fort-up.py --self-test --binary /usr/bin/fort
-python3 -B fort-up.py --debian13 --binary /usr/bin/fort
+./acceptance.test -test.v -mode self-test -binary /usr/bin/fort
+./acceptance.test -test.v -mode debian13 -binary /usr/bin/fort
 ```
 
 Neither command rebuilds Fort or changes its version policy. Only a live run with the approved executable counts for release acceptance.
@@ -86,13 +88,13 @@ The live tests run only when you request them. Use local rootless Podman and `po
 
 ### Test Fort launch, rotation, and logs
 
-This test uses the [normal launch requirements](../../docs/compose-secrets.md). The following command builds Fort and runs [the Python launch test](fort-up.py):
+This test uses the [normal launch requirements](../../docs/compose-secrets.md). The following command builds Fort and runs [the Go launch test](../../internal/acceptance/live_linux_test.go):
 
 ```sh
 bb test-fort-up
 ```
 
-A Go helper creates fresh dummy key pairs and two encrypted environments. The test generates its own `compose.yaml` and uses one `fort-smoke.fort.json` at a time. Both private keys stay outside the temporary project.
+The test runner creates fresh dummy key pairs and two encrypted environments. The test generates its own `compose.yaml` and uses one `fort-smoke.fort.json` at a time. Both private keys stay outside the temporary project.
 
 The test refuses to reuse a project with existing containers, secrets, or a pod. It tests [`fort up`](../../README.md#launch-with-fort-up) in a simulated terminal:
 

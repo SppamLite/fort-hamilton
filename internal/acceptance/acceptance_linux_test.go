@@ -1,0 +1,84 @@
+package acceptance
+
+import (
+	"flag"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"fort-hamilton.sppamlitte.us/internal/identity"
+	"fort-hamilton.sppamlitte.us/internal/secrets"
+)
+
+var (
+	mode = flag.String("mode", "", "offline, self-test, live or debian13")
+	fort = flag.String("binary", "./fort", "Fort executable to test")
+)
+
+func TestAcceptance(t *testing.T) {
+	if *mode == "" {
+		t.Skip("use bb test-offline or explicitly select a live test")
+	}
+	binary, err := filepath.Abs(*fort)
+	must(t, err)
+	switch *mode {
+	case "offline":
+		t.Run("editor-and-launch", func(t *testing.T) { runOffline(t, binary) })
+		t.Run("preflight", func(t *testing.T) { runSelfTest(t, binary) })
+	case "self-test":
+		runSelfTest(t, binary)
+	case "live", "debian13":
+		runLive(t, binary, *mode == "debian13")
+	default:
+		t.Fatal("unknown acceptance mode")
+	}
+}
+
+func must(t *testing.T, err error) {
+	t.Helper()
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func read(t *testing.T, path string) string {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	must(t, err)
+	return string(data)
+}
+
+func write(t *testing.T, path, data string) {
+	t.Helper()
+	must(t, os.WriteFile(path, []byte(data), 0o600))
+}
+
+func exists(path string) bool {
+	_, err := os.Stat(path)
+	return err == nil
+}
+
+const (
+	fileValue    = ` private-sample-first 'one' "two" \next `
+	initialValue = "private-sample-env"
+	rotatedValue = "private-sample-rotated"
+)
+
+func makeFixtures(t *testing.T, root string) string {
+	t.Helper()
+	dir := filepath.Join(root, "fixtures")
+	must(t, os.Mkdir(dir, 0o700))
+	const name = "fort-smoke"
+	key, err := identity.Generate()
+	must(t, err)
+	must(t, key.WritePrivate(filepath.Join(dir, "launch.private"), name))
+	wrong, err := identity.Generate()
+	must(t, err)
+	must(t, wrong.WritePrivate(filepath.Join(dir, "wrong.private"), name))
+	for file, token := range map[string]string{"initial.json": initialValue, "rotated.json": rotatedValue} {
+		doc := secrets.Document{{Key: "API_TOKEN", Value: token}, {Key: "APP_ENV", Value: fileValue}, {Key: "OPTIONAL_VALUE"}}
+		_, err := (secrets.FileStore{}).Create(filepath.Join(dir, file), doc, name, key)
+		must(t, err)
+	}
+	return dir
+}

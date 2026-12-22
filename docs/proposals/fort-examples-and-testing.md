@@ -2,7 +2,7 @@
 
 [Fort Secret API](https://github.com/SppamLite/fort-secret-api) now publishes a [prebuilt image](https://github.com/SppamLite/fort-secret-api/pkgs/container/fort-secret-api). Use it to answer one release question. Can an operator install Fort on a clean Debian server, deploy two files and verify that the application received the intended configuration?
 
-Keep the sample application in its own repository. Fort owns the deployment tests and the [launch rules](../roadmap.md). The [first rehearsal with the published image](fort-rehearsal-2026-12-22.md) recorded a provider mismatch on Debian 13 and the results after recovery. The harness changes below are proposed work.
+Keep the sample application in its own repository. Fort owns the deployment tests and the [launch rules](../roadmap.md). The [first rehearsal with the published image](fort-rehearsal-2026-12-22.md) recorded a provider mismatch on Debian 13 and the results after recovery. The [Go acceptance tests](../../internal/acceptance/) now run through the existing Babashka tasks. The Python drivers remain for the coverage comparison in step 5.
 
 ## What a successful deployment looks like
 
@@ -84,10 +84,19 @@ Keep the HTTP client and terminal driver on the test controller where practical.
 
 A missing image fails before deployment. It cannot exercise a failure after containers have changed. Retain a separate opt-in, real Podman test for the existing two-service partial failure, retained secret generations, recovery and unrelated container protection. Keep the sample application small.
 
+## Go runner results, 2026-12-22
+
+The offline workflow passed without the Python drivers. The Go runner also passed both live tests with the same [Fort v0.8.0-rc.1](https://github.com/SppamLite/fort-hamilton/releases/tag/v0.8.0-rc.1) executable as the earlier Python runs. Its SHA-256 digest was `97aa125cc538bd49f2198c286d66ddebc72f570af564aeb05d030b4020565e2c`. Both runtime pairs used BusyBox `1.38.0` with image ID `62fb3ecf4ae7be92598fb8f9baabdfe99be22799b3785ae9eb8e84969982ecc8`.
+
+- The workstation ran rootless Podman 6.2.1 and `podman-compose` 1.6.0. Launch, rotation, restart, log inspection and cleanup passed.
+- The disposable Debian 13.8 `amd64` guest ran rootless Podman 5.4.2 and `podman-compose` 1.3.0. The kit used `/usr/bin/fort` from the verified Debian package. Service isolation, name collision protection, partial failure, retention of both secret generations and recovery passed. No test containers, pods, secrets or networks remained.
+
+These tests use BusyBox. They do not replace the separate sample API rehearsal or public installer checks.
+
 ## Migration order
 
 1. Rehearse the two-file deployment above with the installed Fort binary. Record which checks pass before changing the current harness.
-2. Decouple offline tests from the examples. [TestComposeSecretAPISelection](../../internal/project/launch_linux_test.go#L457) covers one mounted token and the sample's two bindings in separate fixtures. [The offline driver](../../examples/podman-secrets-smoke/offline.py) also relies on a single secret and a specific review layout. Give it an independent fixture before removing the local backend.
+2. Decouple offline tests from the examples. [TestComposeSecretAPISelection](../../internal/project/launch_linux_test.go#L457) covers one mounted token and the sample's two bindings in separate fixtures. [The offline test](../../internal/acceptance/offline_linux_test.go) uses the single-token fixture for its two-page review.
 3. Remove the embedded API module and its separate test, race and vulnerability scan entries. Update Babashka tasks, task tests, CI paths and documentation together. Move the [Compose argument fixture](../../internal/project/compose_argv_linux_test.go#L84) before retiring its example directory.
-4. Replace the Python drivers and generated stubs with Go. Reuse the Linux terminal setup in [the TUI tests](../../internal/tui/model_test.go#L267). Keep Babashka responsible for orchestration. Preserve existing task names during migration and keep live tests opt-in.
+4. Replace the Python drivers and generated stubs with Go. Reuse the Linux terminal setup in [the shared test helper](../../internal/testpty/pty_linux.go). Keep Babashka responsible for orchestration. Preserve existing task names during migration and keep live tests opt-in.
 5. Compare old and new coverage against the same Fort build. Retire the old kit and smoke examples after the offline suite passes independently and the live failure and recovery checks pass. Verify the public installer separately after publication.

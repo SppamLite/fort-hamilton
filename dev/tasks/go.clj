@@ -8,6 +8,10 @@
   (apply process/shell {:extra-env (assoc env "GOWORK" "off")}
          (or (System/getenv "GO") "go") args))
 
+(defn acceptance [mode]
+  (go {"CGO_ENABLED" "0"} "test" "-mod=readonly" "-count=1" "-v" "./internal/acceptance"
+      "-args" "-mode" mode "-binary" "../../fort"))
+
 (defn race []
   (go {"CGO_ENABLED" "1"} "test" "-mod=readonly" "-race" "./..."))
 

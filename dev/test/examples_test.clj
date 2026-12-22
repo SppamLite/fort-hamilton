@@ -24,22 +24,18 @@ case $1 in
       echo \"$*\"
       exit 0
     fi
+    if [ \"$3\" = -count=1 ]; then
+      test -x fort
+      test \"$CGO_ENABLED\" = 0
+      echo \"$*\" >> calls
+      exit 0
+    fi
     test \"$CGO_ENABLED:$GOOS:$GOARCH\" = 0:linux:amd64
-    test \"$*\" = \"test -mod=readonly -trimpath -c -o $6 ./examples/podman-secrets-smoke\"
-    echo fixtures > \"$6\" ;;
+    test \"$*\" = \"test -mod=readonly -trimpath -c -o $6 ./internal/acceptance\"
+    echo runner > \"$6\"; /bin/chmod +x \"$6\" ;;
   *) exit 1 ;;
 esac\n")
-  (executable dir "python3"
-    "#!/bin/sh
-set -eu
-test -x fort
-case $1 in */fort-up.py) test \"$GOWORK\" = off ;; esac
-echo \"$*\" >> calls\n")
-  (fs/create-sym-link (fs/path dir "sha256sum") (fs/which "sha256sum"))
-  (fs/create-dirs (fs/path dir "examples/podman-secrets-smoke"))
-  (doseq [file ["fort-up.py" "offline.py"]]
-    (fs/copy (fs/path "examples/podman-secrets-smoke" file)
-             (fs/path dir "examples/podman-secrets-smoke"))))
+  (fs/create-sym-link (fs/path dir "sha256sum") (fs/which "sha256sum")))
 
 (defn- run [dir & args]
   (let [calls (fs/file dir "calls")]
@@ -51,10 +47,11 @@ echo \"$*\" >> calls\n")
 (deftest smoke-commands
   (fs/with-temp-dir [dir]
     (project dir)
-    (doseq [[task driver] [["test-offline" "offline.py"] ["test-fort-up" "fort-up.py"]]]
+    (doseq [[task mode] [["test-offline" "offline"] ["test-fort-up" "live"]]]
       (let [{:keys [exit err calls]} (run dir task)]
         (is (zero? exit) err)
-        (is (= ["build" (str "examples/podman-secrets-smoke/" driver)] calls))))
+        (is (= ["build" "test" (str "test -mod=readonly -count=1 -v ./internal/acceptance -args -mode "
+                                     mode " -binary ../../fort")] calls))))
     (let [{:keys [exit err out]} (run dir "test-compose-argv")]
       (is (zero? exit) err)
       (is (= "test -mod=readonly -count=1 -v -run ^TestComposeProviderArgv$ ./internal/project\n" out)))))
@@ -63,7 +60,8 @@ echo \"$*\" >> calls\n")
   (let [kit (fs/path dir name)
         result (process/sh {:dir kit :extra-env {"LC_ALL" "C"}} "sha256sum" "--strict" "-c" "SHA256SUMS")]
     (is (zero? (:exit result)) (:err result))
-    (is (= ["fort: OK" "fixtures.test: OK" "fort-up.py: OK" "offline.py: OK"]
+    (is (fs/executable? (fs/path kit "acceptance.test")))
+    (is (= ["fort: OK" "acceptance.test: OK"]
            (str/split-lines (:out result))))
     (is (= "rwx------" (fs/posix->str (fs/posix-file-permissions kit))))
     (is (fs/executable? (fs/path kit "fort")))
@@ -92,7 +90,7 @@ echo \"$*\" >> calls\n")
           (is (not (zero? exit)) (str args))
           (is (empty? calls))))
       (check-kit dir "new kit" "approved bytes"))
-    (testing "remove only the incomplete kit when fixture compilation fails"
+    (testing "remove only the incomplete kit when runner compilation fails"
       (executable dir "go" "#!/bin/sh\nexit 7\n")
       (let [result (run dir "debian-acceptance" "--kit" "incomplete" "--binary" "approved")]
         (is (not (zero? (:exit result))))

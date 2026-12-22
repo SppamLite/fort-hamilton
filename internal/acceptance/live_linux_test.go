@@ -1,0 +1,354 @@
+package acceptance
+
+import (
+	"context"
+	"crypto/sha256"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"syscall"
+	"testing"
+	"time"
+)
+
+const liveImage = "docker.io/library/busybox:1.38.0"
+
+const liveCompose = `services:
+  check:
+    image: ` + liveImage + `
+    pull_policy: always
+    network_mode: none
+    command:
+      - sh
+      - -c
+      - |
+        trap 'echo fort-smoke-log-stderr >&2; exit 0' TERM
+        seq 101 | sed 's/^/fort-smoke-log-stdout-/'
+        while true; do sleep 1; done
+    secrets:
+      - source: smoke-file
+        target: app-token
+      - source: smoke-env
+        target: FORT_SMOKE_TOKEN
+        type: env
+secrets:
+  smoke-file: {x-fort-sops: APP_ENV}
+  smoke-env: {x-fort-sops: API_TOKEN}
+  unused: {x-fort-sops: OPTIONAL_VALUE}
+`
+
+type livePodman struct {
+	t           *testing.T
+	path, scope string
+	env         []string
+	debian      bool
+}
+
+func liveDigest(data string) string {
+	return fmt.Sprintf("%x", sha256.Sum256([]byte(data)))
+}
+
+func liveCommand(binary string, env []string, timeout time.Duration, combined bool, args ...string) (string, error) {
+	// Cleanup runs after the test context has been canceled.
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, binary, args...) //nolint:gosec // G204: absolute Fort or Podman path and explicit test arguments, without a shell.
+	cmd.Env = env
+	cmd.WaitDelay = time.Second
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.Cancel = func() error {
+		err := syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+		if errors.Is(err, syscall.ESRCH) {
+			return os.ErrProcessDone
+		}
+		return err
+	}
+	output := cmd.Output
+	if combined {
+		output = cmd.CombinedOutput
+	}
+	data, err := output()
+	if err != nil {
+		if ctx.Err() != nil {
+			err = ctx.Err()
+		}
+		return "", fmt.Errorf("%s %v: %w", binary, args, err)
+	}
+	return strings.TrimSpace(string(data)), nil
+}
+
+func (p livePodman) run(args ...string) string {
+	p.t.Helper()
+	out, err := liveCommand(p.path, p.env, 30*time.Second, false, append([]string{"--remote=false"}, args...)...)
+	must(p.t, err)
+	return out
+}
+
+func (p livePodman) remove(args ...string) {
+	p.t.Helper()
+	if _, err := liveCommand(p.path, p.env, 30*time.Second, false, append([]string{"--remote=false"}, args...)...); err != nil {
+		p.t.Error(err)
+	}
+}
+
+func (p livePodman) secrets() []string {
+	ids := strings.Fields(p.run("secret", "ls", "-q", "--filter", "name=^"+p.scope+"-"))
+	slices.Sort(ids)
+	return ids
+}
+
+func (p livePodman) containers(service string) []string {
+	args := []string{"ps", "-aq", "--no-trunc", "--filter", "label=com.docker.compose.project=" + p.scope}
+	if service != "" {
+		args = append(args, "--filter", "name=^"+p.scope+"_"+service+"_1$")
+	}
+	return strings.Fields(p.run(args...))
+}
+
+func (p livePodman) container(service string) string {
+	p.t.Helper()
+	ids := p.containers(service)
+	if len(ids) != 1 || !liveFullID.MatchString(ids[0]) {
+		p.t.Fatalf("expected one full %s container ID, got %v", service, ids)
+	}
+	return ids[0]
+}
+
+var liveFullID = regexp.MustCompile(`^[0-9a-f]{64}$`)
+
+func (p livePodman) pods() []string {
+	return strings.Fields(p.run("pod", "ps", "-q", "--no-trunc", "--filter", "name=^pod_"+p.scope+"$"))
+}
+
+func (p livePodman) requireEmpty() {
+	p.t.Helper()
+	if len(p.secrets()) != 0 || len(p.containers("")) != 0 || len(p.pods()) != 0 {
+		p.t.Fatalf("unexpected Podman resources for %s", p.scope)
+	}
+}
+
+func (p livePodman) prepare() {
+	p.requireEmpty()
+	// Separate callbacks keep later cleanup running even if a listing fails.
+	p.t.Cleanup(p.requireEmpty)
+	if p.debian {
+		name := p.run("network", "create", "--internal", p.scope)
+		p.t.Cleanup(func() { p.remove("network", "rm", p.scope) })
+		if name != p.scope {
+			p.t.Fatalf("unexpected network name %q", name)
+		}
+	}
+	p.t.Cleanup(func() {
+		// Compose may recreate the pod during rotation. Remove only the final empty pod.
+		for _, id := range p.pods() {
+			p.remove("pod", "rm", id)
+		}
+	})
+	p.t.Cleanup(func() {
+		for _, id := range p.secrets() {
+			p.remove("secret", "rm", id)
+		}
+	})
+	p.t.Cleanup(func() {
+		for _, id := range p.containers("") {
+			p.remove("rm", "-f", "-t", "2", id)
+		}
+	})
+}
+
+func checkLivePlaintext(t *testing.T, data, source string) {
+	t.Helper()
+	if strings.Contains(data, "private-sample-") || strings.Contains(data, "AGE-SECRET-KEY-") {
+		t.Fatalf("plaintext in %s", source)
+	}
+}
+
+func (p livePodman) checkValues(expected string) string {
+	p.t.Helper()
+	id := p.container("check")
+	if p.debian {
+		p.checkApplication(id, expected)
+	}
+	fileHash, _, _ := strings.Cut(p.run("exec", id, "sha256sum", "/run/secrets/app-token"), " ")
+	envHash, _, _ := strings.Cut(p.run("exec", id, "sh", "-c", `printf "%s" "$FORT_SMOKE_TOKEN" | sha256sum`), " ")
+	if fileHash != liveDigest(fileValue) || envHash != liveDigest(expected) {
+		p.t.Fatal("mounted or environment secret bytes did not match")
+	}
+	return id
+}
+
+func checkLiveLogs(t *testing.T, binary, project string, env []string, name string) {
+	t.Helper()
+	output := session(t, binary, project, env, nil, []step{
+		{"Create secrets", "\x1b[A\r"},
+		{name + "  [exited]", "\r"},
+		{"fort-smoke-log-stderr", "\x1b"},
+		{"Container logs", "\x1b"},
+		{"FORT HAMILTON", "q"},
+	}, 120, 0)
+	checkLivePlaintext(t, output, "Logs view")
+	// The 100-line tail contains stdout lines 3..101 and the TERM trap's stderr line.
+	seen := make(map[int]bool)
+	for _, match := range regexp.MustCompile(`fort-smoke-log-stdout-(\d+)`).FindAllStringSubmatch(output, -1) {
+		n, err := strconv.Atoi(match[1])
+		must(t, err)
+		if n < 3 || n > 101 {
+			t.Fatalf("unexpected stdout line %d in Logs tail", n)
+		}
+		seen[n] = true
+	}
+	if len(seen) != 99 {
+		t.Fatalf("got %d distinct stdout lines in Logs tail, want 99", len(seen))
+	}
+}
+
+func runLive(t *testing.T, binary string, debian bool) {
+	t.Helper()
+	if os.Geteuid() == 0 {
+		t.Fatal("use an unprivileged account")
+	}
+	binary, err := filepath.Abs(binary)
+	must(t, err)
+	real, err := exec.LookPath("podman")
+	must(t, err)
+	provider, err := exec.LookPath("podman-compose")
+	must(t, err)
+	if !filepath.IsAbs(real) || !filepath.IsAbs(provider) {
+		t.Fatal("use absolute Podman and podman-compose paths")
+	}
+	p := livePodman{t: t, path: real, debian: debian}
+	for _, name := range []string{"HOME", "PATH", "XDG_RUNTIME_DIR", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME"} {
+		if value, ok := os.LookupEnv(name); ok {
+			p.env = append(p.env, name+"="+value)
+		}
+	}
+	if debian {
+		checkDebianHost(t, real, provider)
+		p.env = append(p.env, "PODMAN_COMPOSE_PROVIDER="+provider)
+	}
+	if p.run("info", "--format", "{{.Host.Security.Rootless}}") != "true" {
+		t.Fatal("use local rootless Podman")
+	}
+	if debian {
+		p.checkBaseline(binary)
+	}
+	_, err = liveCommand(real, p.env, 15*time.Second, false, "--remote=false", "image", "exists", liveImage)
+	must(t, err)
+
+	root, err := os.MkdirTemp("/tmp", "fort-up-smoke-")
+	must(t, err)
+	t.Cleanup(func() { must(t, os.RemoveAll(root)) })
+	fixtures := makeFixtures(t, root)
+	key := filepath.Join(fixtures, "launch.private")
+	wrong := filepath.Join(fixtures, "wrong.private")
+	project := filepath.Join(root, "project")
+	must(t, os.Mkdir(project, 0o700))
+	compose := filepath.Join(project, "compose.yaml")
+	encrypted := filepath.Join(project, "fort-smoke.fort.json")
+	p.scope = "fort-" + liveDigest(compose)[:32]
+	definition := liveCompose
+	if debian {
+		definition = debianCompose(p.scope)
+	}
+	write(t, filepath.Join(project, ".env"), "FORT_SMOKE_TOKEN=do-not-load\n")
+	installRecorder(t, root, real)
+	called := filepath.Join(root, "podman-called")
+	t.Cleanup(func() {
+		if exists(filepath.Join(root, "violation")) {
+			t.Error("a secret reached Podman argv/env or pulling was attempted")
+		}
+	})
+	inspection := append(slices.Clone(p.env), "TERM=xterm-256color")
+	for i, entry := range inspection {
+		if path, ok := strings.CutPrefix(entry, "PATH="); ok {
+			inspection[i] = "PATH=" + root + ":" + path
+		}
+	}
+	env := append(slices.Clone(inspection), "AMBIENT_SECRET=private-sample-ambient")
+	launch := func(unlock, expectedError string, wrongKey bool) {
+		t.Helper()
+		up(t, binary, project, env, unlock, expectedError, wrongKey)
+	}
+	p.prepare()
+	launch("", "needs a regular compose.yaml", false)
+	write(t, compose, definition)
+	launch("", "needs a .fort.json or <name>.fort.json", false)
+	initial := filepath.Join(fixtures, "initial.json")
+	must(t, os.Symlink(initial, encrypted))
+	launch("", "encrypted document must be a regular file", false)
+	must(t, os.Remove(encrypted))
+	must(t, os.Rename(initial, encrypted))
+	launch(read(t, wrong), "", true)
+	if exists(called) {
+		t.Fatal("failed discovery or unlock invoked more than version and image probes")
+	}
+	p.requireEmpty()
+
+	launch(read(t, key), "", false)
+	if !exists(called) {
+		t.Fatal("launch bypassed the Podman recorder")
+	}
+	entries, err := os.ReadDir(project)
+	must(t, err)
+	for _, entry := range entries {
+		info, err := entry.Info()
+		must(t, err)
+		if info.Mode().IsRegular() {
+			checkLivePlaintext(t, read(t, filepath.Join(project, entry.Name())), entry.Name())
+		}
+	}
+	original := p.checkValues(initialValue)
+	old := p.secrets()
+	if len(old) != 2 {
+		t.Fatal("expected exactly two staged secrets")
+	}
+	unchanged := func() {
+		t.Helper()
+		if !slices.Equal(p.secrets(), old) || p.checkValues(initialValue) != original {
+			t.Fatal("failed launch changed the original stack")
+		}
+	}
+	write(t, compose, strings.ReplaceAll(definition, liveImage, "localhost/"+p.scope+"-missing:1"))
+	launch("", "not available in the local Podman store", false)
+	unchanged()
+	if debian {
+		p.checkCollision(func(reserved string) {
+			write(t, compose, strings.Replace(definition, "  check:\n", "  check:\n    container_name: "+reserved+"\n", 1))
+			launch(read(t, key), "not uniquely owned", false)
+		})
+		unchanged()
+	}
+	write(t, compose, definition)
+	must(t, os.Rename(filepath.Join(fixtures, "rotated.json"), encrypted))
+	if debian {
+		write(t, filepath.Join(root, "fail-observer"), "")
+		launch(read(t, key), "staged secrets were retained", false)
+		old = p.checkPartial(root, original, old)
+	}
+	launch(read(t, key), "", false)
+	rotated := p.checkValues(rotatedValue)
+	if rotated == original {
+		t.Fatal("rotation did not recreate the container")
+	}
+	current := p.secrets()
+	if len(current) != 2 || slices.Contains(old, current[0]) || slices.Contains(old, current[1]) {
+		t.Fatal("expected two fresh secrets after pruning all earlier generations")
+	}
+	p.run("restart", "--time", "2", rotated)
+	p.checkValues(rotatedValue)
+	name := strings.TrimLeft(p.run("inspect", "--format", "{{.Name}}", rotated), "/")
+	if debian {
+		p.run("rm", "-f", "-t", "2", p.container("observer"))
+	}
+	p.run("stop", "--time", "5", rotated)
+	for _, path := range []string{encrypted, key, wrong} {
+		must(t, os.Remove(path))
+	}
+	checkLiveLogs(t, binary, project, inspection, name)
+}

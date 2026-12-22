@@ -60,7 +60,7 @@ jobs:
           cmp ./fort "$RUNNER_TEMP/kit/fort"
           cd "$RUNNER_TEMP/kit"
           sha256sum --strict -c SHA256SUMS
-          python3 -B fort-up.py --self-test
+          ./acceptance.test -test.v -mode self-test
 
   go-safety:
     name: Go ${{ matrix.target }}

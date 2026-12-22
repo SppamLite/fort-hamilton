@@ -229,7 +229,7 @@ Run `bb check` from the repository root. It tests Fort and the maintenance tasks
 | Check shell scripts or format development and example scripts | `bb check-shell` or `bb fmt-shell` |
 | Run the Go race detector for Fort (requires a C compiler and development headers) | `bb race` |
 | Scan Fort and its tests with the pinned `govulncheck` | `bb vuln` |
-| Test setup and launch [without Podman](examples/podman-secrets-smoke/#test-without-podman-or-containers) | `bb test-offline` (Python 3.11+) |
+| Test setup and launch [without Podman](examples/podman-secrets-smoke/#test-without-podman-or-containers) | `bb test-offline` |
 | Test for [secrets in Compose arguments](internal/project/testdata/compose-argv/) | `bb test-compose-argv` (expect a failure with `podman-compose` 1.6.0) |
 | Test launch, rotation and logs with [rootless Podman](examples/podman-secrets-smoke/#prepare-for-either-live-test) | `bb test-fort-up` |
 | Build the [Debian 13 acceptance kit](examples/podman-secrets-smoke/#debian-13-acceptance-kit) for a disposable guest | `bb debian-acceptance [--kit PATH] [--binary PATH]` |
