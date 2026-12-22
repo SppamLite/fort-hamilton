@@ -1,10 +1,10 @@
 {:paths ["dev"]
  :tasks
- {:requires ([tasks.go :as g] [tasks.shell :as scripts] [tasks.release :as release])
+ {:requires ([tasks.go :as g] [tasks.shell :as scripts])
   build {:doc "Build the Linux amd64 Fort executable."
          :exec-fn tasks.build/run}
   clean {:doc "Remove only the root Fort executable."
-         :task (shell "rm" "-f" "./fort")}
+         :exec-fn tasks.build/clean}
   test {:doc "Run the root Go module tests."
         :task (g/go {} "test" "-mod=readonly" "./...")}
   test-example {:doc "Run the Secret API module tests."
@@ -17,7 +17,8 @@
                                  "-run" "^TestComposeProviderArgv$" "./internal/project")}
   test-fort-up {:doc "Build Fort and test launch, rotation and logs with live rootless Podman."
                 :depends [build]
-                :task (shell "python3" "examples/podman-secrets-smoke/fort-up.py")}
+                :task (shell {:extra-env {"GOWORK" "off"}}
+                             "python3" "examples/podman-secrets-smoke/fort-up.py")}
   debian-acceptance {:doc "Create a new Debian 13 acceptance kit with a built or supplied Fort executable."
                      :exec-fn tasks.debian/run}
   vet {:doc "Run go vet on the root module."
@@ -46,9 +47,9 @@
   fmt-shell {:doc "Format development and example scripts, excluding the public installer."
              :task (scripts/shfmt "-w")}
   release-snapshot {:doc "Replace dist/ with unsigned snapshot packages without publishing."
-                    :task (release/build true)}
+                    :exec-fn tasks.release/snapshot}
   release-build {:doc "Replace dist/ with unsigned tagged packages without publishing."
-                 :task (release/build false)}
+                 :exec-fn tasks.release/tagged}
   check-snapshot {:doc "Check static linkage, help and version output for a release executable."
                   :exec-fn tasks.release/check-snapshot}
   release-notices {:doc "Collect license notices for the built Fort executable."

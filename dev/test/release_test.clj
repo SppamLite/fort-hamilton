@@ -1,6 +1,7 @@
 (ns test.release-test
   (:require [babashka.fs :as fs]
             [babashka.process :as process]
+            [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [tasks.notices :as notices]
             [tasks.tools :as tools]
@@ -27,6 +28,13 @@ echo package > dist/archive
 if [ \"$MODE\" = corrupt ]; then echo changed > dist/archive; fi\n")
       (doseq [[task suffix] [["release-build" ""] ["release-snapshot" " --snapshot"]]]
         (testing task
+          (doseq [arg ["--help" "-h" "extra" "--unknown"]]
+            (spit calls "")
+            (let [{:keys [exit out]} (process/sh {:dir dir} "bb" task arg)]
+              (if (#{"--help" "-h"} arg)
+                (do (is (zero? exit)) (is (str/includes? out (str "Usage: bb " task))))
+                (is (not (zero? exit))))
+              (is (empty? (slurp calls)))))
           (let [{:keys [exit err]} (run task "ok")]
             (is (zero? exit) err)
             (is (= ["off custom-go check" (str "off custom-go release --clean --skip=publish" suffix)]
@@ -34,6 +42,14 @@ if [ \"$MODE\" = corrupt ]; then echo changed > dist/archive; fi\n")
       (is (not (zero? (:exit (run "release-build" "invalid")))))
       (is (= ["off custom-go check"] (fs/read-all-lines calls)))
       (is (not (zero? (:exit (run "release-snapshot" "corrupt"))))))))
+
+(deftest snapshot-version-must-be-unambiguous
+  (fs/with-temp-dir [dir]
+    (fixtures/project dir)
+    (let [{:keys [exit err]} (process/sh {:dir dir} "bb" "check-snapshot" "--binary" "fort"
+                                         "--version" "v1" "--version" "v2")]
+      (is (not (zero? exit)))
+      (is (str/includes? err "--version at most once")))))
 
 (deftest package-verification-only
   (fs/with-temp-dir [dir]
@@ -45,7 +61,8 @@ if [ \"$MODE\" = corrupt ]; then echo changed > dist/archive; fi\n")
         (let [{:keys [exit out err]} (apply process/sh opts "bb" "check-packages" args)]
           (is (zero? exit) err)
           (is (= (str "off run -mod=readonly ./dev/packages" suffix "\n") out))))
-      (doseq [args [["--tag" ""] ["v1.2.3"] ["--tag" "v1.2.3" "extra"]]]
+      (doseq [args [["--tag" ""] ["v1.2.3"] ["--tag" "v1.2.3" "extra"]
+                    ["--tag" "v1" "--tag" "v2"]]]
         (is (not (zero? (:exit (apply process/sh opts "bb" "check-packages" args)))))))))
 
 (deftest notice-safeguards

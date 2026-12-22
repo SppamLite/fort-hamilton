@@ -29,7 +29,12 @@ case $1 in
     echo fixtures > \"$6\" ;;
   *) exit 1 ;;
 esac\n")
-  (executable dir "python3" "#!/bin/sh\ntest -x fort || exit 1\necho \"$*\" >> calls\n")
+  (executable dir "python3"
+    "#!/bin/sh
+set -eu
+test -x fort
+case $1 in */fort-up.py) test \"$GOWORK\" = off ;; esac
+echo \"$*\" >> calls\n")
   (fs/create-sym-link (fs/path dir "sha256sum") (fs/which "sha256sum"))
   (fs/create-dirs (fs/path dir "examples/podman-secrets-smoke"))
   (doseq [file ["fort-up.py" "offline.py"]]
@@ -39,7 +44,7 @@ esac\n")
 (defn- run [dir & args]
   (let [calls (fs/file dir "calls")]
     (spit calls "")
-    (assoc (apply process/sh {:dir dir :env {"PATH" (str dir) "GO" (str (fs/path dir "go"))}}
+    (assoc (apply process/sh {:dir dir :env {"PATH" (str dir) "GOWORK" "invalid" "GO" (str (fs/path dir "go"))}}
                   (str (fs/which "bb")) args)
            :calls (fs/read-all-lines calls))))
 

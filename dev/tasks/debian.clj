@@ -9,7 +9,7 @@
 (def ^:private smoke "examples/podman-secrets-smoke")
 
 (defn- assemble [kit binary]
-  (when-not binary (build/run {:version "development"}))
+  (when-not binary (build/executable "development"))
   (fs/copy (or binary "fort") (fs/path kit "fort"))
   (g/go {"CGO_ENABLED" "0" "GOOS" "linux" "GOARCH" "amd64"}
         "test" "-mod=readonly" "-trimpath" "-c" "-o" (str (fs/path kit "fixtures.test"))
