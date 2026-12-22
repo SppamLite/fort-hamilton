@@ -1,4 +1,4 @@
-# Podman runtime secrets smoke tests
+# Fort deployment tests
 
 Use dummy values only. Never adapt these tests for real credentials. The default Podman secret store restricts access but does not encrypt secrets. Processes inside a container can read secrets available to them.
 
@@ -8,14 +8,14 @@ The offline launch test uses a 15-row terminal to exercise a two-page review. Th
 
 If you run `fort up` manually, review `Confirm launch` before you enter the private key. If the review spans several pages, the subtitle shows your position, for example `Page 1/3`. When the footer shows `↓ Next`, press Down once to read the next page. On the last page, press `y` when you see `y Confirm`. Use the same keys to review setup in `Create secrets`.
 
-The Babashka tasks and CI use the [Go acceptance tests](../../internal/acceptance/). The Python drivers and the original fixture generator remain only for the migration comparison.
+`bb check` runs the fixture and recorder tests. CI also runs `bb test-offline` and the Debian kit self-test. Only the live tests use real Podman.
 
 ## Test without Podman or containers
 
-To test only the creation and decryption of two encrypted environments, run this command with Go 1.27.5 or newer. Leave `FORT_SMOKE_DIR` unset so Go removes the temporary files:
+To create and reopen both encrypted fixtures without building the CLI, run:
 
 ```sh
-go test -count=1 ./examples/podman-secrets-smoke
+go test -count=1 -run ^TestLaunchFixtures$ ./internal/acceptance
 ```
 
 To build Fort and try the full command-line workflow with a simulated server, run:
@@ -24,9 +24,9 @@ To build Fort and try the full command-line workflow with a simulated server, ru
 bb test-offline
 ```
 
-[The offline test](../../internal/acceptance/offline_linux_test.go) uses simulated terminals to run `Create secrets`, edit a value, and reopen the document. It copies `bath-beach-sandbox.fort.json` and the [single-token Compose fixture](../../internal/project/testdata/api-token.yaml) as `compose.yaml` to the simulated server, but not the private key.
+[The offline test](offline_linux_test.go) uses simulated terminals to run `Create secrets`, edit a value, and reopen the document. It copies `bath-beach-sandbox.fort.json` and the [single-token Compose fixture](../project/testdata/api-token.yaml) as `compose.yaml` to the simulated server, but not the private key.
 
-A restricted `PATH` keeps `fort up` from calling real Podman. The test uses a hash to make sure that the Podman stand-in receives the exact secret bytes on standard input. If the server has two encrypted documents or conflicting Compose sources, Fort must not call the stand-in. If the message authentication code (MAC) is damaged, Fort can query the provider version but must not stage secrets.
+A restricted `PATH` keeps `fort up` from calling real Podman. The test uses a hash to make sure that the Podman stand-in receives the exact secret bytes on standard input. If the server has two encrypted documents or conflicting Compose sources, Fort must not call the stand-in. If the message authentication code (MAC) is damaged, Fort can check the provider version and local image but must not stage secrets.
 
 ## Debian 13 acceptance kit
 
@@ -82,19 +82,19 @@ To test an installed package instead of the bundled executable, pass its absolut
 
 Neither command rebuilds Fort or changes its version policy. Only a live run with the approved executable counts for release acceptance.
 
-## Prepare for either live test
+## Live test prerequisites
 
 The live tests run only when you request them. Use local rootless Podman and `podman-compose`. Use absolute paths for both programs’ directories on `PATH`. Use Cockpit or Podman to pull `docker.io/library/busybox:1.38.0` before the test. Run the test as the same non-root Linux user who pulled the image.
 
 ### Test Fort launch, rotation, and logs
 
-This test uses the [normal launch requirements](../../docs/compose-secrets.md). The following command builds Fort and runs [the Go launch test](../../internal/acceptance/live_linux_test.go):
+This test uses the [normal launch requirements](../../docs/compose-secrets.md). The following command builds Fort and runs [the Go launch test](live_linux_test.go):
 
 ```sh
 bb test-fort-up
 ```
 
-The test runner creates fresh dummy key pairs and two encrypted environments. The test generates its own `compose.yaml` and uses one `fort-smoke.fort.json` at a time. Both private keys stay outside the temporary project.
+The test runner creates fresh dummy key pairs and two encrypted documents. The test generates its own `compose.yaml` and uses one `fort-smoke.fort.json` at a time. Both private keys stay outside the temporary project.
 
 The test refuses to reuse a project with existing containers, secrets, or a pod. It tests [`fort up`](../../README.md#launch-with-fort-up) in a simulated terminal:
 
@@ -106,17 +106,3 @@ The test refuses to reuse a project with existing containers, secrets, or a pod.
 - After the test deletes the document and both keys, `Logs` lists the stopped container as `exited` and shows the last 100 lines from standard output and standard error. The test does not follow live logs.
 
 The test removes its containers and secrets, removes the matching empty pod without force, and makes sure that none remain.
-
-### Test Podman directly without Fort
-
-[The shell script](smoke.sh) uses the local Podman CLI and `podman-compose`, not Fort, Docker Compose, or the Podman API socket. It does not read `.fort.json`.
-
-```sh
-sh examples/podman-secrets-smoke/smoke.sh
-```
-
-The script sends two dummy values to `podman secret create` on standard input. It runs `podman compose up -d` with a wrapper that rejects dummy values in Podman arguments and enforces `pull_policy: never`.
-
-[The Compose file](compose.yaml) mounts one external secret at `/run/secrets/app-token` and exposes the other as `FORT_SMOKE_TOKEN`. The `type: env` syntax is a `podman-compose` extension, not portable Compose syntax.
-
-Expect BusyBox to print `PASS` without the values and exit with status `0`. The script stops the stack and deletes both secrets but keeps the image. If cleanup fails, it names the resources it could not remove.

@@ -226,13 +226,13 @@ Run `bb check` from the repository root. It tests Fort and the maintenance tasks
 | Test Fort | `bb test` |
 | Run Go vet or verify module downloads | `bb vet` or `bb verify` |
 | Format or lint Go code | `bb fmt` or `bb lint` |
-| Check shell scripts or format development and example scripts | `bb check-shell` or `bb fmt-shell` |
+| Check shell scripts or format development and test scripts | `bb check-shell` or `bb fmt-shell` |
 | Run the Go race detector for Fort (requires a C compiler and development headers) | `bb race` |
 | Scan Fort and its tests with the pinned `govulncheck` | `bb vuln` |
-| Test setup and launch [without Podman](examples/podman-secrets-smoke/#test-without-podman-or-containers) | `bb test-offline` |
+| Test setup and launch [without Podman](internal/acceptance/#test-without-podman-or-containers) | `bb test-offline` |
 | Test for [secrets in Compose arguments](internal/project/testdata/compose-argv/) | `bb test-compose-argv` (expect a failure with `podman-compose` 1.6.0) |
-| Test launch, rotation and logs with [rootless Podman](examples/podman-secrets-smoke/#prepare-for-either-live-test) | `bb test-fort-up` |
-| Build the [Debian 13 acceptance kit](examples/podman-secrets-smoke/#debian-13-acceptance-kit) for a disposable guest | `bb debian-acceptance [--kit PATH] [--binary PATH]` |
+| Test launch, rotation and logs with [rootless Podman](internal/acceptance/#live-test-prerequisites) | `bb test-fort-up` |
+| Build the [Debian 13 acceptance kit](internal/acceptance/#debian-13-acceptance-kit) for a disposable guest | `bb debian-acceptance [--kit PATH] [--binary PATH]` |
 | Build packages locally, publish a release or test the installer | [Release guide](docs/releases.md) |
 | Verify existing packages without rebuilding | `bb check-packages [--tag TAG]` |
 | Stage the homepage in a new directory without deploying it | `bb stage-homepage --site PATH` |
@@ -251,7 +251,7 @@ CI runs `bb race` and `bb vuln` separately from `bb check`. Go downloads the sca
 
 On Linux `amd64`, `bb check-shell` downloads ShellCheck and shfmt from GitHub on first use. It compares their SHA-256 hashes with the pins in [dev/tasks/tools.clj](dev/tasks/tools.clj) before it installs them in `.tools/`. You need `curl`, `tar`, `gzip` and `sha256sum`.
 
-`bb fmt-shell` formats shell scripts under `dev/`, `examples/*/*.sh`, `internal/project/testdata/compose-argv/*.sh` and `internal/project/delegate.sh`. Run `bb check-shell` afterward. It also lints [the public installer](docs/install.sh). Do not format the installer with shfmt. Homepage staging and installer tests require the `repo=`, `url=` and `pin=` assignments to start in the first column.
+`bb fmt-shell` formats shell scripts under `dev/`, `internal/project/testdata/compose-argv/*.sh` and `internal/project/delegate.sh`. Run `bb check-shell` afterward. It also lints [the public installer](docs/install.sh). Do not format the installer with shfmt. Homepage staging and installer tests require the `repo=`, `url=` and `pin=` assignments to start in the first column.
 
 ## License
 

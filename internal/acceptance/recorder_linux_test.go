@@ -98,7 +98,7 @@ func record(dir string, args []string) int {
 	case "create", "run":
 		i := slices.Index(cmd, "--pull")
 		never := slices.Contains(cmd, "--pull=never") || (i >= 0 && i+1 < len(cmd) && cmd[i+1] == "never")
-		if !never {
+		if !never || root.WriteFile("create-seen", nil, 0o600) != nil {
 			return reject()
 		}
 		if slices.Contains(cmd, "com.docker.compose.service=observer") && marker(root, "fail-observer") {

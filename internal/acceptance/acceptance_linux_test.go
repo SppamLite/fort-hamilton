@@ -4,6 +4,7 @@ import (
 	"flag"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"fort-hamilton.sppamlitte.us/internal/identity"
@@ -63,6 +64,24 @@ const (
 	initialValue = "private-sample-env"
 	rotatedValue = "private-sample-rotated"
 )
+
+func TestLaunchFixtures(t *testing.T) {
+	dir := makeFixtures(t, t.TempDir())
+	key, err := identity.ReadPrivate(filepath.Join(dir, "launch.private"))
+	must(t, err)
+	for file, token := range map[string]string{"initial.json": initialValue, "rotated.json": rotatedValue} {
+		got, _, err := (secrets.FileStore{}).Open(filepath.Join(dir, file), key)
+		must(t, err)
+		want := secrets.Document{
+			{Key: "API_TOKEN", Value: token},
+			{Key: "APP_ENV", Value: fileValue},
+			{Key: "OPTIONAL_VALUE"},
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("unexpected credentials in %s", file)
+		}
+	}
+}
 
 func makeFixtures(t *testing.T, root string) string {
 	t.Helper()

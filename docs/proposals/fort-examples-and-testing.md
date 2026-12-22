@@ -2,7 +2,7 @@
 
 [Fort Secret API](https://github.com/SppamLite/fort-secret-api) now publishes a [prebuilt image](https://github.com/SppamLite/fort-secret-api/pkgs/container/fort-secret-api). Use it to answer one release question. Can an operator install Fort on a clean Debian server, deploy two files and verify that the application received the intended configuration?
 
-Keep the sample application in its own repository. Fort owns the deployment tests and the [launch rules](../roadmap.md). The [first rehearsal with the published image](fort-rehearsal-2026-12-22.md) recorded a provider mismatch on Debian 13 and the results after recovery. The [Go acceptance tests](../../internal/acceptance/) now run through the existing Babashka tasks. The Python drivers remain for the coverage comparison in step 5.
+Keep the sample application in its own repository. Fort owns the deployment tests and the [launch rules](../roadmap.md). The [first rehearsal with the published image](fort-rehearsal-2026-12-22.md) recorded a provider mismatch on Debian 13 and the results after recovery. The [Go acceptance tests](../../internal/acceptance/) now run through the existing Babashka tasks. The Go tests replace the Python drivers and the direct Podman shell demo.
 
 ## What a successful deployment looks like
 
@@ -25,7 +25,7 @@ The two-file rule applies to the project directory. Podman maintains its own ima
 | [secrets-demo](../../examples/secrets-demo/) | Keep in Fort | Teach dotenv import, encryption and editing offline. Clearly label the bundled key and values as public fixtures. |
 | `secret-api` | [Standalone walkthrough](https://github.com/SppamLite/fort-secret-api#test-a-release-with-fort) | Test the [single mount](../../internal/project/testdata/api-token.yaml) and [both sample bindings](../../internal/project/testdata/secret-api.yaml) without the backend. |
 | `compose-smoke` | [Compose argument diagnostic](../../internal/project/testdata/compose-argv/) | Keep the known provider failure separate from passing Fort tests. |
-| [podman-secrets-smoke](../../examples/podman-secrets-smoke/) | Move useful scenarios into Go tests | Retire the direct Podman shell demo once equivalent coverage exists. Keep an independent reproducer only if needed to diagnose a provider issue. |
+| `podman-secrets-smoke` | [Go deployment tests](../../internal/acceptance/) | Test secret delivery, rotation and recovery through the built Fort CLI. |
 
 The result is one introductory example in Fort and one independently usable application. Keep a small, local Compose fixture for offline tests. They must run without cloning the sample, contacting a registry or installing Podman.
 
@@ -91,7 +91,9 @@ The offline workflow passed without the Python drivers. The Go runner also passe
 - The workstation ran rootless Podman 6.2.1 and `podman-compose` 1.6.0. Launch, rotation, restart, log inspection and cleanup passed.
 - The disposable Debian 13.8 `amd64` guest ran rootless Podman 5.4.2 and `podman-compose` 1.3.0. The kit used `/usr/bin/fort` from the verified Debian package. Service isolation, name collision protection, partial failure, retention of both secret generations and recovery passed. No test containers, pods, secrets or networks remained.
 
-These tests use BusyBox. They do not replace the separate sample API rehearsal or public installer checks.
+Both offline drivers passed against the same RC executable. The Go driver also saves an edit, reopens the document and checks the edited bytes on standard input. The regular Go suite reopens both encrypted fixtures. The live recorder checks that it saw container creation with `--pull=never`. The live test verifies both secret values inside BusyBox and removes the test resources. This replaces the shell demo's delivery checks without testing the provider's handling of external secrets independently of Fort.
+
+These tests do not replace the separate sample API rehearsal or public installer checks. The public installer targets stable releases, not this release candidate.
 
 ## Migration order
 

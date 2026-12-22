@@ -2,7 +2,7 @@
 
 Open the bundled encrypted document or import [`.env.staging`](.env.staging) into a new one. The dotenv file contains dummy values for HTTP, authentication, PostgreSQL, Redis, and email in a NestJS backend. You do not need NestJS, Podman, or a Compose file.
 
-Never use the demo key or dummy values in a real deployment. The repository includes the private key [`demo-staging.private`](demo-staging.private), so anyone can decrypt the example. Keep real private keys outside the project and out of version control.
+The demo key and values are public test fixtures. Never use them in a real deployment. The repository includes the private key [`demo-staging.private`](demo-staging.private), so anyone can decrypt the example. Keep real private keys outside the project and out of version control.
 
 Use an interactive Linux terminal. Put [a build of `fort` that supports dotenv import](../../README.md#build-from-source) on your `PATH`. Start each example from the repository root because each command block changes directories.
 

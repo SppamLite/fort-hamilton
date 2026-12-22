@@ -22,7 +22,6 @@ on:
       - 'internal/project/delegate.sh'
       - 'go.mod'
       - 'go.sum'
-      - 'examples/*/*.sh'
       - 'internal/project/testdata/compose-argv/*.sh'
       - 'internal/project/testdata/compose-argv/dummy-values.txt'
   push:

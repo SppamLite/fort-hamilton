@@ -291,8 +291,8 @@ func runLive(t *testing.T, binary string, debian bool) {
 	p.requireEmpty()
 
 	launch(read(t, key), "", false)
-	if !exists(called) {
-		t.Fatal("launch bypassed the Podman recorder")
+	if !exists(filepath.Join(root, "create-seen")) {
+		t.Fatal("the Podman recorder did not see container creation")
 	}
 	entries, err := os.ReadDir(project)
 	must(t, err)

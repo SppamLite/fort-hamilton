@@ -33,13 +33,13 @@ sha256sum dist/fort_linux_amd64_v1/fort dist/fort-hamilton_*_amd64.deb
 
 Record the executable and package hashes separately for the Debian client tests. Review the [licenses and notices](#licenses-and-source) from this build.
 
-If the launcher changed, follow the [rootless Podman prerequisites](../examples/podman-secrets-smoke/#prepare-for-either-live-test) before you push. Do not use `bb test-fort-up` here. It builds a different binary. Run the driver against the tagged executable instead:
+If the launcher changed, follow the [rootless Podman prerequisites](../internal/acceptance/#live-test-prerequisites) before you push. Do not use `bb test-fort-up` here. It builds a different binary. Run the driver against the tagged executable instead:
 
 ```bash
 go test -mod=readonly -count=1 -v ./internal/acceptance -args -mode live -binary ../../dist/fort_linux_amd64_v1/fort
 ```
 
-For [live Debian 13 acceptance](#live-release-acceptance), run `bb debian-acceptance --binary dist/fort_linux_amd64_v1/fort` to copy the tagged executable without rebuilding it. Compare the bundled `fort` digest with the approved executable digest. Follow the [Debian kit procedure](../examples/podman-secrets-smoke/#debian-13-acceptance-kit) on the disposable guest. A development build or offline test alone does not qualify a release.
+For [live Debian 13 acceptance](#live-release-acceptance), run `bb debian-acceptance --binary dist/fort_linux_amd64_v1/fort` to copy the tagged executable without rebuilding it. Compare the bundled `fort` digest with the approved executable digest. Follow the [Debian kit procedure](../internal/acceptance/#debian-13-acceptance-kit) on the disposable guest. A development build or offline test alone does not qualify a release.
 
 Push only the reviewed tag. Create a draft with the four files below. The Bash array adds `--prerelease` only for a release candidate:
 
@@ -66,8 +66,8 @@ Live Debian 13 `amd64` acceptance is still pending. Before production use, compl
 
 Use the same approved Fort executable for both runtime pairs. Record the source revision, executable digest, runtime versions, image IDs, results and downtime. Do not record keys, values or terminal transcripts.
 
-1. Run the [Debian 13 acceptance kit](../examples/podman-secrets-smoke/README.md#debian-13-acceptance-kit) with rootless Podman 5.4.2 and `podman-compose` 1.3.0. The offline self-test does not count as a live run.
-2. Run the [general launch test](../examples/podman-secrets-smoke/README.md#test-fort-launch-rotation-and-logs) with rootless Podman 6.2.1 and `podman-compose` 1.6.0. Pass the approved executable with `-binary` as in [Prepare and publish](#prepare-and-publish). The Go test runs from `internal/acceptance/`.
+1. Run the [Debian 13 acceptance kit](../internal/acceptance/README.md#debian-13-acceptance-kit) with rootless Podman 5.4.2 and `podman-compose` 1.3.0. The offline self-test does not count as a live run.
+2. Run the [general launch test](../internal/acceptance/README.md#test-fort-launch-rotation-and-logs) with rootless Podman 6.2.1 and `podman-compose` 1.6.0. Pass the approved executable with `-binary` as in [Prepare and publish](#prepare-and-publish). The Go test runs from `internal/acceptance/`.
 3. Test application access after rotation. Use distinct dummy values for each service and leave one value unselected. Make sure that only the intended services receive the selected values and that no value appears in arguments or logs. Test which container users can read each mount.
 4. Cancel a launch midway. Inspect the running generations and recover at the same resolved Compose path with the approved images, configuration, document and application data. Measure downtime before [removing unused resources](compose-secrets.md#manual-cleanup).
 5. Decide whether restart requires an operator. Test logout and a cold reboot before anyone logs in. Do not put a private key in a service unit or on a command line.

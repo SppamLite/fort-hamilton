@@ -42,7 +42,7 @@
                :exec-fn tasks.apt-index/run}
   check-shell {:doc "Lint shell scripts and check formatting."
                :task (scripts/check)}
-  fmt-shell {:doc "Format development and example scripts, excluding the public installer."
+  fmt-shell {:doc "Format development and test scripts, excluding the public installer."
              :task (scripts/shfmt "-w")}
   release-snapshot {:doc "Replace dist/ with unsigned snapshot packages without publishing."
                     :exec-fn tasks.release/snapshot}

@@ -4,8 +4,7 @@
             [tasks.tools :as tools]))
 
 (defn scripts []
-  (sort (map str (concat (fs/glob "examples" "*/*.sh")
-                         (fs/glob "dev" "**.sh")
+  (sort (map str (concat (fs/glob "dev" "**.sh")
                          (fs/glob "internal/project/testdata/compose-argv" "*.sh")
                          ["internal/project/delegate.sh"]))))
 
