@@ -10,9 +10,6 @@ func TestUsage(t *testing.T) {
 	for _, args := range [][]string{
 		nil,
 		{"other", "site"},
-
-		{"check-packages", ""},
-		{"check-packages", "v1.2.3", "extra"},
 		{"verify-apt", ""},
 		{"verify-apt", "one", "two"},
 		{"promote-apt", "--confirm"},

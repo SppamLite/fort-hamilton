@@ -94,5 +94,5 @@ jobs:
       - name: Build and compare GoReleaser packages
         shell: bash
         run: |
-          make release-snapshot
-          make check-packages
+          bb release-snapshot
+          bb check-packages

@@ -10,12 +10,7 @@ Keep the root Make target names for the new tasks. Give each task a one-line des
 
 Use temporary directories, local fixtures and fake external services for migration tests. Never publish, deploy, push tags, upload packages or overwrite an existing release build to verify this work.
 
-## 5. Build and inspect release artifacts
-
-- [ ] Port `release-snapshot` and `release-build`. Keep GoReleaser, its config check, snapshot distinction, disabled publishing and manifest verification. Test in a disposable checkout because GoReleaser cleans `dist/`.
-- [ ] Move the snapshot check and notice collector behind Babashka tasks. Update both hooks in `.goreleaser.yaml`. Check static Linux amd64 linkage, help and exact version output. Compare generated notices against the existing collector for the same binary and dependencies.
-- [ ] Implement `check-packages` with optional `--tag`. Move the Go archive verifier and tests from `internal/dev/packages/` into `dev/` with a small direct entry point. Keep it in the existing Go module. Update lint paths and run its fixture tests and a real snapshot comparison.
-- [ ] Confirm the verifier still checks archive contents, executable bytes, ownership, permissions, Debian metadata, licenses, notices and exact checksum entries. Verification must never rebuild the artifacts.
+Release validation: A real snapshot passed package verification in a disposable checkout. The tagged build used a fake GoReleaser because this revision has no release tag. The Go tests cover tagged packages.
 
 ## 6. Migrate APT verification and promotion
 

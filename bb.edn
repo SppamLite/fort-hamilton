@@ -1,6 +1,6 @@
 {:paths ["dev"]
  :tasks
- {:requires ([tasks.go :as g] [tasks.shell :as scripts] [tasks.tools :as tools])
+ {:requires ([tasks.go :as g] [tasks.shell :as scripts] [tasks.release :as release])
   build {:doc "Build the Linux amd64 Fort executable."
          :exec-fn tasks.build/run}
   clean {:doc "Remove only the root Fort executable."
@@ -32,8 +32,16 @@
                :task (scripts/check)}
   fmt-shell {:doc "Format development and example scripts, excluding the public installer."
              :task (scripts/shfmt "-w")}
-  install-goreleaser {:doc "Install the pinned GoReleaser and print its path."
-                      :task (println (tools/install :goreleaser))}
+  release-snapshot {:doc "Replace dist/ with unsigned snapshot packages without publishing."
+                    :task (release/build true)}
+  release-build {:doc "Replace dist/ with unsigned tagged packages without publishing."
+                 :task (release/build false)}
+  check-snapshot {:doc "Check static linkage, help and version output for a release executable."
+                  :exec-fn tasks.release/check-snapshot}
+  release-notices {:doc "Collect license notices for the built Fort executable."
+                   :exec-fn tasks.notices/run}
+  check-packages {:doc "Verify existing release packages and checksums without rebuilding."
+                  :exec-fn tasks.release/check-packages}
   check {:doc "Run Go and maintenance tests, lint and module verification."
          :depends [test test-example lint verify test-dev]}
   test-dev {:doc "Run the tests for Fort maintenance tasks."

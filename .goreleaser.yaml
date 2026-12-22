@@ -21,8 +21,8 @@ builds:
       - '-X main.version=v{{ .Version }}'
     hooks:
       post:
-        - 'sh scripts/check-snapshot.sh "{{ .Path }}" "v{{ .Version }}"'
-        - 'python3 scripts/release-notices.py "{{ .Path }}"'
+        - 'bb check-snapshot --binary "{{ .Path }}" --version "v{{ .Version }}"'
+        - 'bb release-notices --binary "{{ .Path }}"'
 
 archives:
   - formats: [tar.gz]

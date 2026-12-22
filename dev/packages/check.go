@@ -1,5 +1,5 @@
-// Package packages compares GoReleaser artifacts with the original local build.
-package packages
+// Command packages compares GoReleaser artifacts with the original local build.
+package main
 
 import (
 	"bytes"

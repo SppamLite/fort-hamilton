@@ -1,22 +1,11 @@
 GO ?= go
-
 VERSION ?= development
 export GOWORK := off
 
-.PHONY: help release-snapshot release-build check-packages verify-apt promote-apt test-compose-argv test-fort-up debian-acceptance
+.PHONY: help verify-apt promote-apt test-compose-argv test-fort-up debian-acceptance
 
 help:
 	@echo "Run bb tasks to list maintenance tasks."
-
-release-snapshot release-build:
-	@set -e; \
-	tool=$$(bb install-goreleaser); \
-	"$$tool" check; \
-	GO="$(GO)" "$$tool" release --clean --skip=publish $(if $(filter release-snapshot,$@),--snapshot)
-	cd dist && sha256sum --strict -c SHA256SUMS
-
-check-packages:
-	"$(GO)" run -mod=readonly ./cmd/dev check-packages $${TAG+"$$TAG"}
 
 verify-apt promote-apt: export VERSION := $(VERSION)
 verify-apt:
@@ -28,7 +17,6 @@ ifeq ($(origin CONFIRM),command line)
 else
 	"$(GO)" run -mod=readonly ./cmd/dev promote-apt
 endif
-
 
 test-compose-argv:
 	FORT_TEST_COMPOSE_ARGV=1 "$(GO)" test -mod=readonly -count=1 -v -run '^TestComposeProviderArgv$$' ./internal/project

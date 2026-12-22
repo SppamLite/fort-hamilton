@@ -14,7 +14,7 @@ Keep [release immutability](https://docs.github.com/en/code-security/how-tos/sec
 
 ## Build tools
 
-For all builds, use Linux `amd64` with the [source build tools](../README.md#build-from-source), [Babashka](../README.md#development), Make, Git, Python 3.9 or newer (standard library only), `curl`, `tar`, `gzip`, `sha256sum` and `file`. For `make check-packages`, install `ar` and `rpm2archive`. On Ubuntu 24.04, the packages are `binutils` and `rpm2cpio`. For publication, also use Bash and `cmp` and authenticate the GitHub CLI.
+For all builds, use Linux `amd64` with the [source build tools](../README.md#build-from-source), [Babashka](../README.md#development), Git, `curl`, `tar`, `gzip`, `sha256sum` and `file`. For `bb check-packages`, install `ar` and `rpm2archive`. On Ubuntu 24.04, the packages are `binutils` and `rpm2cpio`. For publication, also use Bash and `cmp` and authenticate the GitHub CLI. The APT promotion commands still use Make. The live launcher tests need Python 3.11 or newer.
 
 ## Prepare and publish
 
@@ -26,8 +26,8 @@ Stop on any failure. In Bash, set `tag` to the approved `vX.Y.Z` or `vX.Y.Z-rc.N
 
 ```bash
 git tag -a "$tag" -m "Fort $tag"
-make release-build
-make check-packages TAG="$tag"
+bb release-build
+bb check-packages --tag "$tag"
 sha256sum dist/fort_linux_amd64_v1/fort dist/fort-hamilton_*_amd64.deb
 ```
 
@@ -182,14 +182,14 @@ A snapshot tests your working tree, including any uncommitted changes. It needs 
 Move any files you need out of `dist/` first. Each run clears that directory but leaves `./fort` alone.
 
 ```sh
-make release-snapshot
+bb release-snapshot
 ```
 
-On the first run, `bb install-goreleaser` downloads GoReleaser OSS from GitHub. It compares the archive with the SHA-256 in [dev/tasks/tools.clj](../dev/tasks/tools.clj) before it extracts the tool into `.tools/`. Both release targets use the same Go toolchain as `bb build`, with `CGO_ENABLED=0`, `-mod=readonly` and `GOWORK=off`. Before packaging, [the build script](../scripts/check-snapshot.sh) tests the executable format, static linking, `--help` and the exact `--version` output.
+On the first run, [the tool installer](../dev/tasks/tools.clj) downloads GoReleaser OSS from GitHub. It compares the archive with the SHA-256 in `dev/tasks/tools.clj` before it extracts the tool into `.tools/`. Both release targets use the same Go toolchain as `bb build`, with `CGO_ENABLED=0`, `-mod=readonly` and `GOWORK=off`. Before packaging, [the snapshot check](../dev/tasks/release.clj) tests the executable format, static linking, `--help` and the exact `--version` output.
 
-Look in `dist/` for a portable `.tar.gz` archive, a Debian `.deb` package, an RPM package and `SHA256SUMS`. The snapshot version includes `snapshot` and the short Git commit ID. Make compares all three files with their checksums. Run `make check-packages` without a tag. Do not distribute these unsigned snapshots.
+Look in `dist/` for a portable `.tar.gz` archive, a Debian `.deb` package, an RPM package and `SHA256SUMS`. The snapshot version includes `snapshot` and the short Git commit ID. Babashka compares all three files with their checksums. Run `bb check-packages` without a tag. Do not distribute these unsigned snapshots.
 
-For snapshots and tagged builds, `make check-packages` runs the original executable with `--version` and compares the packaged files with the build. It requires mode `0755` for each copy of `fort` and `root:root` ownership in both native packages. It also checks the Debian control fields, including the version and the `fort-validator` conflict. `SHA256SUMS` must contain one correct entry for each of the three files and no other entries.
+For snapshots and tagged builds, `bb check-packages` runs the original executable with `--version` and compares the packaged files with the build. It requires mode `0755` for each copy of `fort` and `root:root` ownership in both native packages. It also checks the Debian control fields, including the version and the `fort-validator` conflict. `SHA256SUMS` must contain one correct entry for each of the three files and no other entries.
 
 Both native packages install `/usr/bin/fort`. On Debian, `fort-validator` owns the same path, so the Debian package declares a conflict. Do not remove `fort-validator` to test Fort. Use the portable archive instead.
 
@@ -199,17 +199,17 @@ Use the [tagged build tools](#build-tools). Start from a clean checkout of the e
 
 ```bash
 tag=$(git describe --tags --exact-match) &&
-  make release-build &&
-  make check-packages TAG="$tag"
+  bb release-build &&
+  bb check-packages --tag "$tag"
 ```
 
-GoReleaser creates the release filenames and versions without signing or publishing. [The package test](../internal/dev/packages) compares the executable, licenses and notices in each package with the local build outputs. With `TAG`, it also requires `fort-linux-amd64.tar.gz` and compares the original executable’s `--version` output with the tag. If you use this build for a release, keep `dist/` intact. Do not rebuild or tag it again.
+GoReleaser creates the release filenames and versions without signing or publishing. [The package test](../dev/packages) compares the executable, licenses and notices in each package with the local build outputs. With `--tag TAG`, it also requires `fort-linux-amd64.tar.gz` and compares the original executable’s `--version` output with the tag. If you use this build for a release, keep `dist/` intact. Do not rebuild or tag it again.
 
 ## Licenses and source
 
 Before publication, compare `dist/licenses/THIRD-PARTY-NOTICES.txt` from the tagged build with the dependency changes. Look for embedded code, nonstandard license names, additional source obligations and changes to the package license expression. Automated file discovery cannot replace this review.
 
-[GoReleaser](../.goreleaser.yaml) runs the [notice collector](../scripts/release-notices.py) after it builds the Linux executable. The collector uses `go list -deps` for the release target and compares module versions with those in the executable.
+[GoReleaser](../.goreleaser.yaml) runs the [notice collector](../dev/tasks/notices.clj) after it builds the Linux executable. The collector uses `go list -deps` for the release target and compares module versions with those in the executable.
 
 It gathers licenses, notices and attributions from the Go toolchain, modules and nested package directories. It also collects inline MIT, BSD and SunPro grants in `//` comments in selected Go, assembly and header files. It lists identical notices once with all their origins. Missing module licenses, replaced dependencies and detected MPL terms stop the build for review.
 
