@@ -174,7 +174,9 @@ make release-snapshot
 
 On the first run, Make downloads GoReleaser OSS from GitHub. It compares the archive with the SHA-256 in the [Makefile](../Makefile) before it extracts the tool into `.tools/`. Both release targets use the same Go toolchain as `make build`, with `CGO_ENABLED=0`, `-mod=readonly` and `GOWORK=off`. Before packaging, [the build script](../scripts/check-snapshot.sh) tests the executable format, static linking, `--help` and the exact `--version` output.
 
-Look in `dist/` for a portable `.tar.gz` archive, a Debian `.deb` package, an RPM package and `SHA256SUMS`. The snapshot version includes `snapshot` and the short Git commit ID. Make compares all three files with their checksums. To compare the contents with the original build, run `make check-packages` without a tag. Do not distribute these unsigned snapshots.
+Look in `dist/` for a portable `.tar.gz` archive, a Debian `.deb` package, an RPM package and `SHA256SUMS`. The snapshot version includes `snapshot` and the short Git commit ID. Make compares all three files with their checksums. Run `make check-packages` without a tag. Do not distribute these unsigned snapshots.
+
+For snapshots and tagged builds, `make check-packages` runs the original executable with `--version` and compares the packaged files with the build. It requires mode `0755` for each copy of `fort` and `root:root` ownership in both native packages. It also checks the Debian control fields, including the version and the `fort-validator` conflict. `SHA256SUMS` must contain one correct entry for each of the three files and no other entries.
 
 Both native packages install `/usr/bin/fort`. On Debian, `fort-validator` owns the same path, so the Debian package declares a conflict. Do not remove `fort-validator` to test Fort. Use the portable archive instead.
 

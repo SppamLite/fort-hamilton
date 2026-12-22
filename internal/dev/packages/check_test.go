@@ -4,6 +4,8 @@ import (
 	"archive/tar"
 	"bytes"
 	"compress/gzip"
+	"crypto/sha256"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -18,6 +20,17 @@ const (
 	licenseText   = "MIT\n"
 	noticeText    = "filippo.io/age v1\nThe age Authors\nKirill Simonov\nLucent Technologies Inc.\nDeveloped at SunSoft\nTakatoshi Nakagawa\nthe fiat-crypto authors\n"
 	copyrightText = licenseText + "\n" + noticeText
+	controlText   = `Package: fort-hamilton
+Version: 1.2.3
+Section: utils
+Priority: optional
+Architecture: amd64
+Maintainer: SppamLite <116047754+SppamLite@users.noreply.github.com>
+Installed-Size: 9789
+Conflicts: fort-validator
+Homepage: https://github.com/SppamLite/fort-hamilton
+Description: Local terminal editor for encrypted environments and launcher for rootless Podman applications
+`
 )
 
 type member struct{ name, data string }
@@ -28,6 +41,9 @@ func payload(t *testing.T, compressed bool, members ...member) []byte {
 	tw := tar.NewWriter(&buf)
 	for _, m := range members {
 		h := &tar.Header{Name: m.name, Mode: 0o644, Size: int64(len(m.data))}
+		if filepath.Base(m.name) == "fort" {
+			h.Mode = 0o755
+		}
 		if err := tw.WriteHeader(h); err != nil {
 			t.Fatal(err)
 		}
@@ -62,23 +78,44 @@ func write(t *testing.T, name string, data []byte) {
 	}
 }
 
+func manifest(t *testing.T, names ...string) string {
+	t.Helper()
+	var sums strings.Builder
+	for _, name := range names {
+		data, err := os.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		fmt.Fprintf(&sums, "%x  %s\n", sha256.Sum256(data), filepath.Base(name))
+	}
+	return sums.String()
+}
+
 func fixture(t *testing.T) {
 	t.Helper()
+	versionFixture(t, "1.2.3", "1.2.3", debPath)
+}
+
+func versionFixture(t *testing.T, version, debVersion, deb string) {
+	t.Helper()
+	executable := strings.Replace(program, "1.2.3", version, 1)
+	control := strings.Replace(controlText, "1.2.3", debVersion, 1)
 	dir := t.TempDir()
 	t.Chdir(dir)
 	t.Setenv("PATH", dir)
 	// Stand in for the outer package formats. The real tar and gzip readers
 	// still see the same paths and bytes that the two commands must return.
 	write(t, "ar", []byte(`#!/bin/sh
-[ "$2" = dist/fort-hamilton_1.2.3_amd64.deb ] || exit 1
-case "$1" in
-    t) echo data.tar.gz ;;
-    p) [ "$3" = data.tar.gz ] && /bin/cat "$2" ;;
+[ -f "$2" ] || exit 1
+case "$1:$3" in
+    t:) echo debian-binary; echo control.tar.gz; echo data.tar.gz ;;
+    p:control.tar.gz) /bin/cat control.tar.gz ;;
+    p:data.tar.gz) /bin/cat "$2" ;;
     *) exit 1 ;;
 esac
 `))
 	write(t, "rpm2archive", []byte("#!/bin/sh\n[ \"$*\" = '-n -' ] && /bin/cat\n"))
-	write(t, "dist/fort_linux_amd64_v1/fort", []byte(program))
+	write(t, binary, []byte(executable))
 	for _, name := range []string{"ar", "rpm2archive", "dist/fort_linux_amd64_v1/fort"} {
 		if err := os.Chmod(name, 0o700); err != nil { //nolint:gosec // G302: the owner must execute these private test stubs.
 			t.Fatal(err)
@@ -88,19 +125,21 @@ esac
 	write(t, "dist/licenses/THIRD-PARTY-NOTICES.txt", []byte(noticeText))
 	write(t, "dist/licenses/copyright", []byte(copyrightText))
 	write(t, archivePath, payload(t, true,
-		member{"fort", program},
+		member{"fort", executable},
 		member{"LICENSE", licenseText},
 		member{"THIRD-PARTY-NOTICES.txt", noticeText},
 	))
-	write(t, debPath, payload(t, true,
-		member{"./usr/bin/fort", program},
+	write(t, "control.tar.gz", payload(t, true, member{"./control", control}))
+	write(t, deb, payload(t, true,
+		member{"./usr/bin/fort", executable},
 		member{"./usr/share/doc/fort-hamilton/copyright", copyrightText},
 	))
 	write(t, rpmPath, payload(t, false,
-		member{"./usr/bin/fort", program},
+		member{"./usr/bin/fort", executable},
 		member{"./usr/share/licenses/fort-hamilton/LICENSE", licenseText},
 		member{"./usr/share/licenses/fort-hamilton/THIRD-PARTY-NOTICES.txt", noticeText},
 	))
+	write(t, "dist/SHA256SUMS", []byte(manifest(t, rpmPath, deb, archivePath)))
 }
 
 func reject(t *testing.T, tag, reason string) {
@@ -120,8 +159,29 @@ func TestTaggedAndSnapshot(t *testing.T) {
 		t.Fatal(err)
 	}
 	reject(t, "v1.2.3", "fort-linux-amd64.tar.gz")
+	write(t, "dist/SHA256SUMS", []byte(manifest(t, "dist/snapshot.tar.gz", debPath, rpmPath)))
 	if err := Check(t.Context(), ""); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestDebianPrereleaseVersions(t *testing.T) {
+	for _, tc := range []struct{ version, debVersion, tag string }{
+		{"1.2.3-rc.1", "1.2.3~rc.1", "v1.2.3-rc.1"},
+		{"1.2.3-snapshot.abcdef0", "1.2.3~snapshot.abcdef0", ""},
+		{"1.2.3-rc.1-snapshot.abcdef0", "1.2.3~rc.1-snapshot.abcdef0", ""},
+	} {
+		t.Run(tc.version, func(t *testing.T) {
+			deb := strings.Replace(debPath, "1.2.3", strings.Replace(tc.debVersion, "~", ".", 1), 1)
+			versionFixture(t, tc.version, tc.debVersion, deb)
+			if err := Check(t.Context(), tc.tag); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Rename(deb, debPath); err != nil {
+				t.Fatal(err)
+			}
+			reject(t, tc.tag, "expected dist/fort-hamilton_")
+		})
 	}
 }
 
@@ -177,7 +237,7 @@ func TestExtractorFailures(t *testing.T) {
 	write(t, "rpm2archive", []byte("#!/bin/sh\n/bin/cat\nexit 1\n"))
 	reject(t, "", "rpm2archive")
 	write(t, "ar", []byte("#!/bin/sh\necho data.tar.gz\necho data.tar.gz\n"))
-	reject(t, "", "exactly one data.tar.gz")
+	reject(t, "", "exactly one debian-binary")
 }
 
 func TestCorruptTrailer(t *testing.T) {

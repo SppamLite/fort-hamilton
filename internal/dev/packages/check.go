@@ -4,10 +4,14 @@ package packages
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"fmt"
 	"io/fs"
 	"os"
 	"os/exec"
+	"path"
+	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -16,8 +20,10 @@ const (
 	notices = "THIRD-PARTY-NOTICES.txt"
 )
 
-// Check reads an existing build in dist. A tag also requires the release archive
-// name and the exact version from the original executable, not a packaged copy.
+var fortVersion = regexp.MustCompile(`^fort \(v([0-9]+\.[0-9]+\.[0-9]+(?:-rc\.[0-9]+)?(?:-snapshot\.[0-9a-f]+)?)\)$`)
+
+// Check reads an existing build in dist and runs the original executable, not a
+// packaged copy. A tag also requires the release archive name and exact version.
 func Check(ctx context.Context, tag string) error {
 	root, err := os.OpenRoot(".")
 	if err != nil {
@@ -41,17 +47,25 @@ func Check(ctx context.Context, tag string) error {
 	if err != nil {
 		return err
 	}
-	if tag != "" {
-		if archive != "dist/fort-linux-amd64.tar.gz" {
-			return fmt.Errorf("expected fort-linux-amd64.tar.gz for %s, got %s", tag, archive)
-		}
-		version, err := output(exec.CommandContext(ctx, binary, "--version"))
-		if err != nil {
-			return err
-		}
-		if strings.TrimRight(string(version), "\n") != "fort ("+tag+")" {
-			return fmt.Errorf("expected fort (%s), got %q", tag, version)
-		}
+	if tag != "" && archive != "dist/fort-linux-amd64.tar.gz" {
+		return fmt.Errorf("expected fort-linux-amd64.tar.gz for %s, got %s", tag, archive)
+	}
+	version, err := output(exec.CommandContext(ctx, binary, "--version"))
+	if err != nil {
+		return err
+	}
+	line := strings.TrimRight(string(version), "\n")
+	if tag != "" && line != "fort ("+tag+")" {
+		return fmt.Errorf("expected fort (%s), got %q", tag, version)
+	}
+	match := fortVersion.FindStringSubmatch(line)
+	if match == nil {
+		return fmt.Errorf("invalid Fort version: %q", version)
+	}
+	// nFPM separates the prerelease with ~. GitHub filenames use a dot instead.
+	debVersion := strings.Replace(match[1], "-", "~", 1)
+	if want := "dist/fort-hamilton_" + strings.Replace(debVersion, "~", ".", 1) + "_amd64.deb"; deb != want {
+		return fmt.Errorf("expected %s, got %s", want, deb)
 	}
 	license, err := original(root, "LICENSE")
 	if err != nil {
@@ -86,26 +100,55 @@ func Check(ctx context.Context, tag string) error {
 	}); err != nil {
 		return err
 	}
-	if err := checkDeb(ctx, deb, fort, copyright); err != nil {
+	if err := checkDeb(ctx, deb, debVersion, fort, copyright); err != nil {
 		return err
 	}
-	return checkRPM(ctx, root, rpm, fort, license, thirdParty)
+	if err := checkRPM(ctx, root, rpm, fort, license, thirdParty); err != nil {
+		return err
+	}
+	return checkSums(root, archive, deb, rpm)
 }
 
-func checkDeb(ctx context.Context, deb string, fort, copyright []byte) error {
+func checkSums(root *os.Root, artifacts ...string) error {
+	data, err := original(root, "dist/SHA256SUMS")
+	if err != nil {
+		return err
+	}
+	// Open only discovered artifacts, never paths supplied by the manifest.
+	lines := strings.Split(strings.TrimSuffix(string(data), "\n"), "\n")
+	for _, name := range artifacts {
+		contents, err := root.ReadFile(name)
+		if err != nil {
+			return err
+		}
+		want := fmt.Sprintf("%x  %s", sha256.Sum256(contents), path.Base(name))
+		i := slices.Index(lines, want)
+		if i < 0 {
+			return fmt.Errorf("dist/SHA256SUMS: missing or incorrect checksum for %s", name)
+		}
+		lines = slices.Delete(lines, i, i+1)
+	}
+	if len(lines) != 0 {
+		return fmt.Errorf("dist/SHA256SUMS: duplicate or unexpected entry %q", lines[0])
+	}
+	return nil
+}
+
+func checkDeb(ctx context.Context, deb, version string, fort, copyright []byte) error {
 	members, err := output(exec.CommandContext(ctx, "ar", "t", deb)) //nolint:gosec // G204: the validated dist/ path is a single non-option operand.
 	if err != nil {
 		return err
 	}
 	// ar p can return just the first matching member of a malformed package.
-	count := 0
-	for name := range strings.SplitSeq(string(members), "\n") {
-		if name == "data.tar.gz" {
-			count++
-		}
+	if string(members) != "debian-binary\ncontrol.tar.gz\ndata.tar.gz\n" {
+		return fmt.Errorf("%s: expected exactly one debian-binary, control.tar.gz and data.tar.gz in order", deb)
 	}
-	if count != 1 {
-		return fmt.Errorf("%s: expected exactly one data.tar.gz", deb)
+	control, err := output(exec.CommandContext(ctx, "ar", "p", deb, "control.tar.gz")) //nolint:gosec // G204: the validated dist/ path is a single non-option operand.
+	if err != nil {
+		return err
+	}
+	if err := checkControl(deb, control, version); err != nil {
+		return err
 	}
 	data, err := output(exec.CommandContext(ctx, "ar", "p", deb, "data.tar.gz")) //nolint:gosec // G204: the validated dist/ path is a single non-option operand.
 	if err != nil {

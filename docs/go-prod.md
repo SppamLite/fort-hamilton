@@ -26,6 +26,6 @@ Use a disposable non-root account and dummy credentials only. Do not run failure
 - [x] Restrict secret values to printable ASCII (`0x20` through `0x7E`) in the editor, dotenv imports and encrypted documents. `TestValueTerminalPaste` covers raw and bracketed input, including rejection of `U+FFFD`.
 - [x] Enforce one encrypted document per directory under the creation lock. Test concurrent setup with different filenames. Let users reconcile conflicting edits without exporting plaintext.
 - [x] Show complete names, paths, images and secret destinations before approval, without values. Test similar 255-byte names and deep paths at `32×15` and `80×24`, including delete confirmation and direct `fort up`.
-- [ ] Extend [package tests](../internal/dev/packages/check.go) to cover Debian metadata, the `fort-validator` conflict, executable ownership and permissions, and exactly one checksum per artifact.
+- [x] Extend [package tests](../internal/dev/packages/check.go) to cover Debian metadata, the `fort-validator` conflict, executable ownership and permissions, and exactly one checksum per artifact.
 - [ ] Test failed installer downloads and a different `fort` earlier on `PATH`. Require distribution tests for the same commit before deploying Pages. Monitor the signed APT index date.
 - [ ] Add the Go race detector and a pinned `govulncheck` to CI. Keep live Debian runtime tests separate from the installer fixture.
