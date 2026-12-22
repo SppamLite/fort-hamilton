@@ -25,14 +25,9 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
-        with:
-          go-version-file: go.mod
-          cache: false
+      - uses: ./.github/actions/setup-babashka
       - name: Stage the homepage and Cloudsmith APT bootstrap
-        env:
-          GOTOOLCHAIN: local
-        run: make stage-homepage SITE="$RUNNER_TEMP/site"
+        run: bb stage-homepage --site "$RUNNER_TEMP/site"
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: ${{ runner.temp }}/site

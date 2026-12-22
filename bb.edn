@@ -23,6 +23,11 @@
         :task (g/lint)}
   fmt {:doc "Format Go code with golangci-lint."
        :task (g/golangci "fmt" "--config" ".golangci.yml")}
+  stage-homepage {:doc "Validate and stage the five public homepage files."
+                  :exec-fn tasks.homepage/run}
+  apt-check-installer {:doc "Test the public installer in an offline Debian 13 container."
+                       :task (shell "bash" "dev/test/test-apt-installer.sh"
+                                    "docker.io/library/debian@sha256:ab3b3c8c5159eebfca4376430132d53c4d425f869c765ecbe47177a030da575d")}
   check-shell {:doc "Lint shell scripts and check formatting."
                :task (scripts/check)}
   fmt-shell {:doc "Format development and example scripts, excluding the public installer."

@@ -23,7 +23,7 @@ on:
       - 'go.mod'
       - 'go.sum'
       - 'cmd/dev/**'
-      - 'internal/dev/homepage/**'
+
       - 'internal/dev/release/**'
       - 'scripts/*.sh'
       - 'examples/*/*.sh'
@@ -52,14 +52,16 @@ jobs:
       - name: Lint shell scripts and check formatting
         run: bb check-shell
       - name: Test homepage staging and release safeguards
-        run: go test -mod=readonly ./cmd/dev ./internal/dev/homepage ./internal/dev/release
+        run: |
+          bb test-dev
+          go test -mod=readonly ./cmd/dev ./internal/dev/release
       - name: Check distribution scripts and stage the homepage
         run: |
-          for script in scripts/*-apt-*.sh; do
+          for script in scripts/*-apt-*.sh dev/test/test-apt-installer.sh; do
             bash -n "$script"
           done
           bash scripts/test-apt-release.sh
           python3 -B -m unittest discover -s scripts -p 'test_apt_index.py'
-          make stage-homepage SITE="$RUNNER_TEMP/site"
+          bb stage-homepage --site "$RUNNER_TEMP/site"
       - name: Test the installer in an isolated Debian 13 client
-        run: make apt-check-installer CONTAINER_ENGINE=docker
+        run: CONTAINER_ENGINE=docker bb apt-check-installer

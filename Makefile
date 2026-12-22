@@ -1,10 +1,9 @@
 GO ?= go
-# Debian trixie-slim for the offline installer test.
-APT_IMAGE := docker.io/library/debian@sha256:ab3b3c8c5159eebfca4376430132d53c4d425f869c765ecbe47177a030da575d
+
 VERSION ?= development
 export GOWORK := off
 
-.PHONY: help release-snapshot release-build check-packages verify-apt promote-apt stage-homepage apt-check-installer test-compose-argv test-fort-up debian-acceptance
+.PHONY: help release-snapshot release-build check-packages verify-apt promote-apt test-compose-argv test-fort-up debian-acceptance
 
 help:
 	@echo "Run bb tasks to list maintenance tasks."
@@ -30,11 +29,6 @@ else
 	"$(GO)" run -mod=readonly ./cmd/dev promote-apt
 endif
 
-stage-homepage:
-	"$(GO)" run -mod=readonly ./cmd/dev stage-homepage "$$SITE"
-
-apt-check-installer:
-	bash scripts/test-apt-installer.sh "$(APT_IMAGE)"
 
 test-compose-argv:
 	FORT_TEST_COMPOSE_ARGV=1 "$(GO)" test -mod=readonly -count=1 -v -run '^TestComposeProviderArgv$$' ./internal/project

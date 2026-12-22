@@ -163,8 +163,8 @@ Before deployment:
 
 1. Review [index.html](index.html) in a browser. If the page features a new release, update its status, tag, asset links, filenames, sizes and verification commands together.
 2. Inspect [install.sh](install.sh) as executable code that users run directly from Pages.
-3. With the [source build tools](../README.md#build-from-source) and local rootless Podman, run `make apt-check-installer`.
-4. To inspect the exact files locally, run `mkdir -p dist && make stage-homepage SITE=dist/homepage` from the repository root. Set `SITE` to a new directory under an existing parent. Staging refuses to overwrite an existing path.
+3. With [Babashka](../README.md#development) and rootless Podman, run `bb apt-check-installer`.
+4. To inspect the exact files locally, run `mkdir -p dist && bb stage-homepage --site dist/homepage` from the repository root. Set `--site` to a new directory under an existing parent. Staging refuses to overwrite an existing path.
 
 To deploy the reviewed site:
 
@@ -229,10 +229,10 @@ Two independent jobs run `bb race` and `bb vuln` for Fort and the Secret API exa
 
 [Check Pages and APT](../.github/workflows/check-distribution.yml) runs on relevant pull requests and pushes to `master`. It runs [`bb check-shell`](../README.md#build-and-release-tasks), tests the release rules and runs the [offline command tests](../scripts/test-apt-release.sh) with substitutes for Git, the GitHub CLI and the Cloudsmith CLI.
 
-The workflow also tests the [Go staging code](../internal/dev/homepage) and runs `make stage-homepage`. Staging tests the installer syntax with `sh -n` and compares the `.sources` digest with the pins in the installer, guide and homepage.
+The workflow also tests the [staging code](../dev/tasks/homepage.clj) and runs `bb stage-homepage --site PATH`. Staging tests the installer syntax with `sh -n` and compares the `.sources` digest with the pins in the installer, guide and homepage.
 
-`make apt-check-installer` uses the pinned Debian 13 image with Docker in CI and Podman locally. After the image pull, the container runs without a network. It tests the homepage command with a local repository, real APT and simulated `curl` and `sudo`. It covers installation, reruns, upgrades, failed downloads and a different `fort` earlier on `PATH`. It does not test live Pages or Cloudsmith signatures. [Homepage deployment](#publish-the-installation-homepage) stays manual.
+`bb apt-check-installer` uses the pinned Debian 13 image with Docker in CI and Podman locally. After the image pull, the container runs without a network. It tests the homepage command with a local repository, real APT and simulated `curl` and `sudo`. It covers installation, reruns, upgrades, failed downloads and a different `fort` earlier on `PATH`. It does not test live Pages or Cloudsmith signatures. [Homepage deployment](#publish-the-installation-homepage) stays manual.
 
 The [signed APT index monitor](apt-distribution.md#monitor-the-signed-index) runs separately from the offline tests. It uses the live Cloudsmith repository.
 
-If you add distribution inputs, include them in the workflow’s path filters. Before and after distribution changes, run `bash scripts/test-apt-release.sh` and `make apt-check-installer`. For Docker, use `make apt-check-installer CONTAINER_ENGINE=docker`. Run `make stage-homepage SITE=...` with a new path each time. Compare the five staged files and their permissions. The directory mode is `0755` and each file mode is `0644`.
+If you add distribution inputs, include them in the workflow’s path filters. Before and after distribution changes, run `bash scripts/test-apt-release.sh` and `bb apt-check-installer`. For Docker, use `CONTAINER_ENGINE=docker bb apt-check-installer`. Run `bb stage-homepage --site PATH` with a new path each time. Compare the five staged files and their permissions. The directory mode is `0755` and each file mode is `0644`.

@@ -12,7 +12,7 @@ on:
       - '.github/workflows/check-distribution.yml'
       - 'scripts/check-apt-release.sh'
       - 'scripts/test-apt-release.sh'
-      - 'scripts/test-apt-installer.sh'
+
   push:
     branches: [master]
     paths-ignore: *non_app_paths

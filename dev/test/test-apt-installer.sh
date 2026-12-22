@@ -4,7 +4,7 @@ set -euo pipefail
 image=${1:?missing Debian image}
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
-make --no-print-directory stage-homepage SITE="$work/site"
+bb stage-homepage --site "$work/site"
 
 # Test the copy button's command, not a separate test-only invocation.
 command=$(sed -n 's|.*<code id="install-command">\(.*\)</code>.*|\1|p' "$work/site/index.html" | sed 's/&amp;/\&/g')

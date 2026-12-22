@@ -10,15 +10,6 @@ Keep the root Make target names for the new tasks. Give each task a one-line des
 
 Use temporary directories, local fixtures and fake external services for migration tests. Never publish, deploy, push tags, upload packages or overwrite an existing release build to verify this work.
 
-
-
-## 4. Move homepage staging and installer checks
-
-- [ ] Port `stage-homepage` and the cases in `internal/dev/homepage/stage_test.go`. Use `bb stage-homepage --site PATH`. Preserve the five-file allowlist, regular-file and symlink checks, installer syntax, all three checksum pins, new-directory requirement and cleanup on failure.
-- [ ] Stage with both implementations in separate new directories. Compare names, bytes and modes under a restrictive umask. Expect directory mode `0755` and file mode `0644`. Confirm an existing destination stays untouched.
-- [ ] Port `apt-check-installer`. Move the shell fixture under `dev/` and replace its nested Make invocation. Keep the pinned Debian image, offline container and Docker/Podman override. Run the fixture before and after the change. Keep the public installer in POSIX shell.
-- [ ] Switch distribution checks and manual Pages staging to Babashka. Preserve the deployment permissions and branch restrictions. Remove the old homepage package, dispatch case and corresponding lint exception once callers have switched.
-
 ## 5. Build and inspect release artifacts
 
 - [ ] Port `release-snapshot` and `release-build`. Keep GoReleaser, its config check, snapshot distinction, disabled publishing and manifest verification. Test in a disposable checkout because GoReleaser cleans `dist/`.

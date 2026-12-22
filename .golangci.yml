@@ -43,7 +43,7 @@ linters:
           files:
             - "!$test"
             - "!**/internal/project/**"
-            - "!**/internal/dev/homepage/*.go"
+
             - "!**/internal/dev/packages/*.go"
             - "!**/internal/dev/release/commands.go"
           deny:
