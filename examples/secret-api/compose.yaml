@@ -1,0 +1,33 @@
+services:
+  api:
+    image: ghcr.io/sppamlite/fort-secret-api@sha256:b31cf134ec7d9b0f0b35be892ca154d7cb55f77ddac0a493fbfb53327f8e7702
+    pull_policy: never
+    ports:
+      - "127.0.0.1:8080:8080"
+    environment:
+      LOG_LEVEL: "info"
+      HTTP_HOST: "0.0.0.0"
+      HTTP_PORT: "8080"
+      HTTP_READ_TIMEOUT: "5s"
+      HTTP_WRITE_TIMEOUT: "10s"
+      HTTP_MAX_BODY_BYTES: "65536"
+      CORS_ALLOWED_ORIGIN: "https://app.example.test"
+      SQLITE_PATH: "/data/messages.db"
+      SQLITE_BUSY_TIMEOUT_MS: "5000"
+      SQLITE_JOURNAL_MODE: "WAL"
+
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    secrets:
+      - source: app-env
+        type: env
+        target: APP_ENV
+      - source: api-token
+        type: mount
+        target: api-token
+secrets:
+  app-env:
+    x-fort-sops: APP_ENV
+  api-token:
+    x-fort-sops: API_TOKEN

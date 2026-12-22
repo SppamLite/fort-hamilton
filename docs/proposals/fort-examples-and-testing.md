@@ -23,11 +23,11 @@ The two-file rule applies to the project directory. Podman maintains its own ima
 | Original directory | Destination | Reason |
 | --- | --- | --- |
 | [secrets-demo](../../examples/secrets-demo/) | Keep in Fort | Teach dotenv import, encryption and editing offline. Clearly label the bundled key and values as public fixtures. |
-| `secret-api` | [Standalone walkthrough](https://github.com/SppamLite/fort-secret-api#test-a-release-with-fort) | Test the [single mount](../../internal/project/testdata/api-token.yaml) and [both sample bindings](../../internal/project/testdata/secret-api.yaml) without the backend. |
+| [secret-api](../../examples/secret-api/) | Keep the deployment files and public demo credentials in Fort | Run the [standalone application](https://github.com/SppamLite/fort-secret-api#test-a-release-with-fort) without copying its source or build tools into Fort. |
 | `compose-smoke` | [Compose argument diagnostic](../../internal/project/testdata/compose-argv/) | Keep the known provider failure separate from passing Fort tests. |
 | `podman-secrets-smoke` | [Go deployment tests](../../internal/acceptance/) | Test secret delivery, rotation and recovery through the built Fort CLI. |
 
-The result is one introductory example in Fort and one independently usable application. Keep a small, local Compose fixture for offline tests. They must run without cloning the sample, contacting a registry or installing Podman.
+Fort includes an offline editor demo and a Compose deployment demo. Offline tests use separate fixtures for the [single mount](../../internal/project/testdata/api-token.yaml) and [both sample bindings](../../internal/project/testdata/secret-api.yaml). They run without cloning the sample, contacting a registry or installing Podman.
 
 ## What to test
 

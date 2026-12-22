@@ -2,7 +2,7 @@
 
 Fort reads one encrypted document beside `compose.yaml`. It does not give Compose the whole environment. Each service names the secrets it needs and where to put them.
 
-Use local rootless Podman (Podman without root) 5.4.2 or newer and `podman-compose` 1.3.0 or newer in the 1.x series. Use absolute paths on `PATH` for the directories that contain both programs. Debian 13 supplies the minimum versions. The second test pair is Podman 6.2.1 with `podman-compose` 1.6.0. Passing the version check does not mean that we tested every combination. For a runnable project, follow the [Fort Secret API walkthrough](https://github.com/SppamLite/fort-secret-api#test-a-release-with-fort).
+Use local rootless Podman (Podman without root) 5.4.2 or newer and `podman-compose` 1.3.0 or newer in the 1.x series. Use absolute paths on `PATH` for the directories that contain both programs. Debian 13 supplies the minimum versions. The second test pair is Podman 6.2.1 with `podman-compose` 1.6.0. Passing the version check does not mean that we tested every combination. Try the [Secret API demo](../examples/secret-api/) with its bundled Compose file and public key material. To create your own credentials, follow the [standalone walkthrough](https://github.com/SppamLite/fort-secret-api#test-a-release-with-fort).
 
 ## Opt-in syntax
 

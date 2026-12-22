@@ -14,7 +14,7 @@ The [version 1 encryption format](docs/encryption.md) needs independent security
 | Try the editor | [Create a file](#create-an-encrypted-file), [import a `.env` file](#import-an-existing-dotenv-file) or [open the demo](examples/secrets-demo/) |
 | Edit an existing file | [Unlock prompts](#unlock-prompts) and [editor controls](#editor-controls) |
 | Manage keys | [Backup and recovery](#key-backup-and-recovery), [key changes](#inspect-rename-or-rotate-keys) and [rotation limits](#security) |
-| Run services | [Compose setup](docs/compose-secrets.md), [launch](#launch-with-fort-up) and [logs](#read-container-status-and-logs) |
+| Run services | [Secret API demo](examples/secret-api/), [Compose setup](docs/compose-secrets.md), [launch](#launch-with-fort-up) and [logs](#read-container-status-and-logs) |
 | Work on Fort | [Development](#development), [roadmap](docs/roadmap.md) and [release process](docs/releases.md) |
 
 ## Installation
@@ -189,7 +189,7 @@ After rotation or replacement, reopen the file to test it. Back up any new priva
 
 Use local rootless Podman (Podman without root) 5.4.2 or newer and `podman-compose` 1.3.0 or newer in the 1.x series. The Debian 13 packages meet these minimums. Use the same non-root account for Fort, images and containers. Fort does not pull or build images.
 
-1. [Select secrets in `compose.yaml`](docs/compose-secrets.md#opt-in-syntax) and prepare the images locally. For a complete example, follow the [Fort Secret API walkthrough](https://github.com/SppamLite/fort-secret-api#test-a-release-with-fort).
+1. [Select secrets in `compose.yaml`](docs/compose-secrets.md#opt-in-syntax) and prepare the images locally. Try the [Secret API demo](examples/secret-api/) with public credentials or follow the [standalone walkthrough](https://github.com/SppamLite/fort-secret-api#test-a-release-with-fort) to create your own.
 2. Transfer only the encrypted document over a trusted channel. Put it beside the trusted `compose.yaml` on the server.
 3. In an interactive terminal, run `fort up` from that directory. For example:
 
