@@ -157,7 +157,9 @@ Start with `bb check` and `bb race`. `TestAgeUnwrap` needs the `age` command and
 
 ## Review record
 
-This review was done by an AI, not by an independent human reviewer. It does not close the [roadmap item](roadmap.md#before-production-use).
+Neither AI review found a blocker. Neither replaces the [independent security review](roadmap.md#before-production-use).
+
+### First review at `455829a`
 
 | | |
 | --- | --- |
@@ -176,6 +178,16 @@ This review was done by an AI, not by an independent human reviewer. It does not
 | A delayed paste marker could change the value that Fort saved. | Low | Fixed after `22ad627`. Fort keeps split markers together. If it already handled the first byte as `Esc`, it rejects the late paste instead of applying it. The [terminal regression](../internal/acceptance/README.md#split-paste-over-ssh) passed locally and over loopback SSH. |
 
 The original review did not cover power loss, SSH or the internals of `filippo.io/age` and the Go cryptography packages. The later SSH regression adds 350 ms pauses at marker boundaries. It does not test general network failures.
+
+### External feedback at `852c0cf`
+
+On 2026-12-23, Claude Opus 5.6 reviewed `852c0cf56bb34fa4af813f8935aab7252fad8145`. The non-test Go code matched v0.8.0. A separate reader built from this guide used the real `age` tool to decrypt both examples. The storage tests rejected all modified documents they tried. After 300 forced stops during saves and key replacement, a key on disk always opened the saved document.
+
+The storage tests used a substitute for Fort’s `age` library. Three tests that needed the real library failed. The reviewer read the terminal and Compose code but could not run the full program. The launch tests used a simulated Podman. The review did not cover power loss, packaging or dependency internals.
+
+A developer who did not write Fort also tried it on a ZimaBlade 7700 with Debian stable, Podman 5.4.2 and podman-compose 1.3. The developer reported no problems but did not record the steps or test an existing database volume, a reboot or a secret change.
+
+The main finding was that `fort up` can start a database on a new, empty volume while the original data stays in the old volume. The [roadmap](roadmap.md#review-follow-up) tracks this and the five lower-severity findings.
 
 ## Independent vectors
 
