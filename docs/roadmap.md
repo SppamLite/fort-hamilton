@@ -1,58 +1,52 @@
 # First stable release
 
-Target fresh installs from Cloudsmith via APT on Debian 13 (`trixie`) `amd64`. Earlier Fort builds need no upgrade path.
+Fort creates, imports and edits encrypted environment files in the terminal. Editing works without Podman. `fort up` launches services with rootless Podman. Podman manages the containers after launch.
 
-1. Import a `.env` file or create `<name>.fort.json` manually.
-2. Review or edit the encrypted file without needing Podman.
-3. Run `fort up` to unlock the file and launch [Secret API](../examples/secret-api/) with rootless Podman.
+The release target is a fresh install on Debian 13 (`trixie`) `amd64` through Cloudsmith APT. Earlier Fort builds need no upgrade path. Keep the portable Linux `amd64` archive for workstations such as Fedora.
+
+## Simplify Fort before tagging
+
+- [ ] Remove container status and Logs from the [TUI](../internal/tui/model.go), [help](../cmd/fort/main.go), tests and guides. Keep the launch result and the container identity checks that protect deployments.
+- [ ] Remove public key browsing and key label renaming. Keep key creation, recovery, replacement, rotation and protection against conflicting edits.
+- [ ] Use only `<name>.fort.json` in discovery, help, errors and tests. Reject a bare `.fort.json` with a clear explanation.
+- [ ] Move `rewriteCompose` in [compose_secrets.go](../internal/project/compose_secrets.go) to a test file. Remove the unused masking argument from [`beginInput`](../internal/tui/editor.go). Keep value fields masked.
+
+## End-to-end test plan
+
+Use [CI](releases.md#what-ci-checks) for routine changes. Run one automated test of the installed package on a disposable Debian 13 machine for each new release package. Reuse the result if the package and test inputs stay the same. Documentation changes alone do not require a live deployment.
+
+- [ ] Keep direct Go tests for model state and rendering. Use [teatest/v2](https://pkg.go.dev/github.com/charmbracelet/x/exp/teatest/v2) for selected interactions that need the Bubble Tea event loop. Remove duplicate preflight runs from CI.
+- [ ] Keep real terminal tests for split pastes, disconnects during saves and credential exposure. Keep focused deployment tests for isolation, cancellation, partial failure and retry. Use dummy data and keep keystrokes and transcripts out of failure reports.
+- [ ] Cover interruptions after saving a new key but before installing the document, and after replacing a document but before syncing its directory. Make sure that the correct key opens the saved document and that a retry does not overwrite a key.
+- [ ] Replace the separate Debian kit and two-machine SSH workflows with the [installed-package test](#from-a-fresh-install-to-a-running-api). Remove the obsolete guest setup, tasks and CI steps. Update the [test guide](../internal/acceptance/README.md) and [release guide](releases.md#live-release-acceptance) to match.
+
+### From a fresh install to a running API
+
+Use `/usr/bin/fort` from the exact tagged `.deb` and dummy data from [Secret API](../examples/secret-api/). Keep the API on loopback. Never run this test on the production server.
+
+1. Import the sample `.env`, edit a value, save and reopen the encrypted document. Make sure that the private key stays outside the project.
+2. Run `fort up` with rootless Podman. Make sure that the API accepts the dummy token and receives the edited value.
+3. Replace the token and redeploy. Make sure that the API rejects the old token and accepts the new one. [Remove the test resources](compose-secrets.md#manual-cleanup).
+
+## Packaging and distribution
+
+- [ ] Publish the `.deb` and portable archive on GitHub Releases. Drop RPM builds, RPM-specific tests and related instructions for now. Keep GoReleaser and simplify [package verification](../dev/packages/) without losing checks for executable identity, versions, checksums, package conflicts or licenses.
+- [ ] Keep Go for application code and tests. Trim [Babashka tasks](../bb.edn) and their tests as the release workflow shrinks. Keep the existing website and design tooling. Do not add distribution infrastructure.
+- [ ] Drop special reuse of `fort-hamilton-testing.sources` from the [installer](install.sh), [guide](debian-install.md) and [tests](../dev/test/test-apt-installer.sh). Preserve duplicate-source and origin checks.
 
 ## Before production use
 
 - [ ] Obtain an independent [format and implementation review](encryption.md#reviewer-brief) before shipping stable. Record the revision, reviewer, findings and resolutions. The earlier AI review leaves this open.
 - [ ] Review the [security limits](../README.md#security), including key exposure in the terminal and server memory, Podman plaintext storage, swap, crash dumps and backups.
 
-## End-to-end test plan
-
-End-to-end tests use the installed Fort executable and test what a user can do with it. Run them on disposable machines with dummy credentials. Automate repeatable tests instead of repeating the full workflow by hand. Reuse a passing result when the artifact and its test inputs did not change.
-
-| When | Run | What it proves |
-| --- | --- | --- |
-| On code changes | [CI](releases.md#what-ci-checks) and focused tests for failures in the code that changed | Fort handles the cases covered by those tests without a live Debian run. |
-| For a new release package, or when qualifying changes that affect installation, editing or deployment | The [Debian kit](../internal/acceptance/README.md#debian-13-acceptance-kit) and the [packaged Secret API test](../internal/acceptance/README.md#two-file-api-deployment) on clean Debian 13 with the exact `.deb` | Users can install Fort, edit without Podman, deploy and replace an application credential. |
-| At publication and promotion | [Compare the published artifacts](releases.md#verify-the-downloads) and test [public APT delivery](#release-test-on-real-debian-stable) | The public channels deliver the approved package and the installer uses the expected source. |
-| When an operating procedure changes | Test the changed procedure with dummy data. For key loss, test starting over without the old workstation, or test [restoring a backup](../README.md#key-backup-and-recovery) if that procedure uses one. For a leaked key, test key replacement, revocation at the source and redeployment. | The chosen procedure works without relying on the old device or assuming that key replacement revokes application credentials. |
-
-A documentation-only change that does not affect packaging or delivery does not require another live Debian run. A change to the installer, APT source or published Pages files requires the delivery tests for that path. Passing these tests does not replace an independent review.
-
-- [ ] Add focused automated tests for interrupted setup and key replacement. Cover interruption after saving the new key and before installing the document. Also cover interruption after replacing an existing document and before syncing its directory. Make sure that the correct key still opens the saved document and that a retry does not overwrite a key.
-
-## Proposed cuts before tagging
-
-- [ ] Use only `<name>.fort.json` in discovery, help, errors and tests. Reject a bare `.fort.json` clearly. Drop special reuse of `fort-hamilton-testing.sources` from the [installer](install.sh), [guide](debian-install.md) and [tests](../dev/test/test-apt-installer.sh). Preserve duplicate-source and origin checks.
-- [ ] Leave logs and status to Podman. Remove Logs, key label renaming and public key browsing from the [menu](../internal/tui/model.go) and update [help](../cmd/fort/main.go). Preserve key recovery, rotation and conflict protection. Separate the [Debian kit](../internal/acceptance/README.md#debian-13-acceptance-kit) checks for isolation, cancellation and retry from its Logs UI test.
-
 ## Release test on real Debian stable
 
-- [ ] Before publication, require passing [CI tests](releases.md#what-ci-checks) on the approved commit. [Build once](releases.md#prepare-and-publish) and review the packages and [licenses](releases.md#licenses-and-source). Make sure that the exact tagged `.deb` passes the Secret API test on clean Debian and that the Debian kit passes against `/usr/bin/fort` with an empty Podman store.
-- [ ] After GitHub publication, [compare the downloads](releases.md#verify-the-downloads). Get separate approval to [promote the same package to Cloudsmith](releases.md#promote-a-debian-package-to-cloudsmith). Make sure the [published Pages files](releases.md#publish-the-installation-homepage) match the reviewed files.
-- [ ] Run the [public APT end-to-end test](../internal/acceptance/README.md#public-apt-delivery) on separate clean Debian guests. Require Cloudsmith as the sole origin of the approved candidate. Compare the package version and hash, executable hash and `fort` path (`/usr/bin/fort`) with the approved build. For the first stable release, also run the API test with the package installed by the public installer. Neither CI’s local APT fixture nor a direct `.deb` installation tests public delivery.
-
-### From a fresh install to a running API
-
-Run the [packaged Secret API test](../internal/acceptance/README.md#two-file-api-deployment) for the workflow below. Use disposable accounts, dummy data and [example files](../examples/secret-api/) from the release tag. Keep the API on loopback.
-
-1. **Import.** Before installing Podman on the editing machine, copy only [`.env.staging`](../examples/secret-api/.env.staging) as `.env` into a fresh directory. [Import](../README.md#import-an-existing-dotenv-file) all 12 entries. Verify the original is unchanged, the named document contains encrypted values and the new private key is outside the project with mode `0600`.
-2. **Create.** In another empty directory, [create a file manually](../README.md#create-an-encrypted-file) with a fresh key. Add a dummy value, save, quit and reopen. Verify the value and confirm that discarded edits leave the file unchanged.
-3. **Launch.** On the Debian deployment host, [prepare rootless Podman](../internal/acceptance/README.md#debian-13-acceptance-kit). Transfer only the imported document and [compose.yaml](../examples/secret-api/compose.yaml). Pull the pinned image as the deployment user. Run `fort up` and review 11 environment targets and the token mount. Try the wrong key and cancel. Expect no new containers or secrets. Repeat with the correct key.
-4. **Verify.** Require the [documented API responses](../examples/secret-api/README.md#check-the-running-api), including health 200, missing or wrong token 401 and authenticated 200 with all settings and the token path.
-5. **Edit and redeploy.** On the editing machine, reopen the imported document with values masked, change `LOG_LEVEL` and the dummy token, save and reopen. Replace only the document at the same path and relaunch. Verify the changed setting, old token 401, new token 200 and exactly 12 project secrets. Keep keys and tokens out of command arguments, responses and logs. Follow [project cleanup](compose-secrets.md#manual-cleanup).
-
-## Sign-off
-
-- [ ] Move [past deployment test results](releases.md#deployment-test-record) from the guide to the stable release notes.
-- [ ] Record the commit, tag, OS, APT origin, hashes, runtime versions, image digest and results in the release notes. Omit credentials and transcripts. Announce stable only after the public run passes. Follow [publication failure recovery](releases.md#if-publishing-fails) on any mismatch.
+- [ ] Require passing CI on the approved commit. [Build once](releases.md#prepare-and-publish), review the packages and [licenses](releases.md#licenses-and-source), and run the [installed-package test](#from-a-fresh-install-to-a-running-api) before publication.
+- [ ] [Compare the GitHub downloads](releases.md#verify-the-downloads). Get separate approval to [promote the same `.deb` to Cloudsmith](releases.md#promote-a-debian-package-to-cloudsmith).
+- [ ] Use a short manual checklist for public delivery. On a clean Debian 13 install, make sure that the [published installer and APT source](releases.md#publish-the-installation-homepage) match the reviewed files and that Cloudsmith is the sole origin of the approved candidate. Compare the package version, package hash and `/usr/bin/fort` hash with the approved build. Do not repeat the API deployment for an identical package.
+- [ ] Move [past deployment results](releases.md#deployment-test-record) to the release notes. Record the commit, tag, OS, APT origin, hashes, runtime versions, image digest and results without credentials or transcripts. Announce stable only after public delivery passes. On a mismatch, follow [publication failure recovery](releases.md#if-publishing-fails).
 
 ## Later ideas
 
-- Move `rewriteCompose` in [compose_secrets.go](../internal/project/compose_secrets.go) to a test file. Only tests call it. Simplify [`beginInput`](../internal/tui/editor.go) since every caller passes `false` for masking. Keep masking for value fields.
-- Revisit additional distribution formats, `fort stop`, wider mouse support, export, profiles, unattended operation and managed backups only when a concrete workflow needs them. Continue [monitoring the signed APT index](releases.md#monitor-the-signed-index).
+- Use one optional [VHS](https://github.com/charmbracelet/vhs) tape with dummy data for the README and visual review. Keep VHS out of required development and CI dependencies.
+- Revisit wider mouse support, export, profiles, unattended operation and managed backups only when a concrete workflow needs them.
