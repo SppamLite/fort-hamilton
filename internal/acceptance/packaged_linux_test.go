@@ -16,15 +16,16 @@ import (
 const apiKeyName = "secret-api-staging"
 
 var (
-	packageDeb     = flag.String("deb", "", "approved fort-hamilton amd64 .deb for the Debian package end-to-end test")
-	packageEditor  = flag.String("editor-ssh", "", "SSH alias of the disposable Debian 13 editor without Podman")
-	packageDeploy  = flag.String("deployment-ssh", "", "SSH alias of the disposable Debian 13 deployment guest with rootless Podman")
-	packageSSHConf = flag.String("ssh-config", "", "optional OpenSSH client configuration for the package test")
-	packageExample = flag.String("example-dir", "../../examples/secret-api", "Secret API example directory from the release tag")
+	packageDeb                = flag.String("deb", "", "approved fort-hamilton amd64 .deb for Debian package acceptance tests")
+	packageEditor             = flag.String("editor-ssh", "", "SSH alias of the disposable Debian 13 editor without Podman")
+	packageDeploy             = flag.String("deployment-ssh", "", "SSH alias of the disposable Debian 13 deployment guest with rootless Podman")
+	packageDeployPreinstalled = flag.Bool("deployment-preinstalled", false, "verify an existing Fort installation instead of installing the .deb on the deployment guest")
+	packageSSHConf            = flag.String("ssh-config", "", "optional OpenSSH client configuration for the package test")
+	packageExample            = flag.String("example-dir", "../../examples/secret-api", "Secret API example directory from the release tag")
 )
 
 func TestDebianPackageSecretAPI(t *testing.T) {
-	if *packageDeb == "" && *packageEditor == "" && *packageDeploy == "" {
+	if *packageEditor == "" && *packageDeploy == "" {
 		t.Skip("requires -deb, -editor-ssh and -deployment-ssh for disposable Debian guests")
 	}
 	if *packageDeb == "" || !packageHostAlias.MatchString(*packageEditor) || !packageHostAlias.MatchString(*packageDeploy) || *packageEditor == *packageDeploy {
@@ -65,13 +66,28 @@ func TestDebianPackageSecretAPI(t *testing.T) {
 
 	editor := packageGuest{host: *packageEditor, config: *packageSSHConf}
 	deploy := packageGuest{host: *packageDeploy, config: *packageSSHConf}
-	if editor.preflight(t) == deploy.preflight(t) {
+	editorID := editor.preflight(t)
+	var deployID string
+	if *packageDeployPreinstalled {
+		deployID = deploy.checkGuest(t)
+	} else {
+		deployID = deploy.preflight(t)
+	}
+	if editorID == deployID {
 		t.Fatal("editor and deployment aliases must select different disposable guests")
 	}
 	editor.mustRun(t, "require no Podman on editor", "/bin/sh", "-c", `! command -v podman >/dev/null && test ! -x /usr/bin/podman`)
 	editor = editor.workspace(t)
 	deploy = deploy.workspace(t)
-	if editor.install(t, deb, digest) != deploy.install(t, deb, digest) {
+	editorVersion := editor.install(t, deb, digest)
+	var deployVersion string
+	if *packageDeployPreinstalled {
+		approved := deploy.prepareApproved(t, deb, digest)
+		deployVersion = deploy.verifyInstalled(t, approved)
+	} else {
+		deployVersion = deploy.install(t, deb, digest)
+	}
+	if editorVersion != deployVersion {
 		t.Fatal("guests reported different Fort versions for the same approved package")
 	}
 

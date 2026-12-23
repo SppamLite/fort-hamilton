@@ -17,9 +17,16 @@ import (
 )
 
 // An alias must name a dedicated guest in OpenSSH configuration. The caller
-// opts in to installing the package and running the test as that guest's user.
+// opts in to running the test as that guest's user.
 type packageGuest struct {
 	host, config, root string
+}
+
+type approvedPackage struct {
+	version          string
+	digest           string
+	executableDigest string
+	path             string
 }
 
 var (
@@ -107,17 +114,23 @@ func (g packageGuest) terminal(t *testing.T, dir string, env, args []string, ste
 
 func (g packageGuest) preflight(t *testing.T) string {
 	t.Helper()
+	id := g.checkGuest(t)
+	g.mustRun(t, "require no existing Fort", "/bin/sh", "-eu", "-c", `
+		if command -v fort >/dev/null || test -e /usr/bin/fort || test -L /usr/bin/fort ||
+		   dpkg-query -W fort-hamilton >/dev/null 2>&1; then exit 1; fi
+	`)
+	return id
+}
+
+func (g packageGuest) checkGuest(t *testing.T) string {
+	t.Helper()
 	release := g.mustRun(t, "read guest OS", "/usr/bin/cat", "/etc/os-release")
 	if !strings.Contains("\n"+release+"\n", "\nID=debian\n") ||
 		!strings.Contains("\n"+release+"\n", "\nVERSION_ID=\"13\"\n") ||
 		strings.TrimSpace(g.mustRun(t, "read guest architecture", "/usr/bin/dpkg", "--print-architecture")) != "amd64" {
 		t.Fatalf("%s must run Debian 13 amd64", g.host)
 	}
-	g.mustRun(t, "require unprivileged guest user and no existing Fort", "/bin/sh", "-eu", "-c", `
-		test "$(id -u)" -ne 0
-		if command -v fort >/dev/null || test -e /usr/bin/fort || test -L /usr/bin/fort ||
-		   dpkg-query -W fort-hamilton >/dev/null 2>&1; then exit 1; fi
-	`)
+	g.mustRun(t, "require unprivileged guest user", "/bin/sh", "-eu", "-c", `test "$(/usr/bin/id -u)" -ne 0`)
 	id := strings.TrimSpace(g.mustRun(t, "read guest machine ID", "/usr/bin/cat", "/etc/machine-id"))
 	if !packageGuestID.MatchString(id) || id == strings.Repeat("0", 32) {
 		t.Fatal("expected a valid machine ID on the guest")
@@ -151,8 +164,11 @@ func (g packageGuest) upload(t *testing.T, path string, data io.Reader) {
 	}
 }
 
-func (g packageGuest) install(t *testing.T, data string, digest string) string {
+func (g packageGuest) prepareApproved(t *testing.T, data string, digest string) approvedPackage {
 	t.Helper()
+	if !packageGuestDir.MatchString(g.root) {
+		t.Fatal("expected a guest workspace for the approved package")
+	}
 	path := filepath.Join(g.root, "fort-hamilton.deb")
 	g.upload(t, path, strings.NewReader(data))
 	sum := strings.Fields(g.mustRun(t, "hash uploaded package", "/usr/bin/sha256sum", "--", path))
@@ -172,26 +188,52 @@ func (g packageGuest) install(t *testing.T, data string, digest string) string {
 	if version == "" {
 		t.Fatal("package did not report a version")
 	}
+	g.mustRun(t, "validate package version", "/usr/bin/dpkg", "--validate-version", version)
+	extract := filepath.Join(g.root, "package")
+	g.mustRun(t, "extract approved package without sudo", "/bin/sh", "-eu", "-c", `
+		test "$(/usr/bin/id -u)" -ne 0
+		exec /usr/bin/dpkg-deb -x "$1" "$2"
+	`, "fort-extract", path, extract)
+	// A link outside the archive could make the reference hash the installed Fort.
+	exe := strings.Fields(g.mustRun(t, "hash Fort from the approved package", "/bin/sh", "-eu", "-c", `
+		test -f "$1"
+		test "$(/usr/bin/realpath -e -- "$1")" = "$1"
+		exec /usr/bin/sha256sum -- "$1"
+	`, "fort-hash", filepath.Join(extract, "usr/bin/fort")))
+	if len(exe) != 2 {
+		t.Fatal("could not read approved executable digest")
+	}
+	return approvedPackage{version: version, digest: digest, executableDigest: exe[0], path: path}
+}
+
+func (g packageGuest) install(t *testing.T, data string, digest string) string {
+	t.Helper()
+	approved := g.prepareApproved(t, data, digest)
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute+10*time.Second)
 	defer cancel()
 	if _, err := g.run(ctx, nil, "/usr/bin/sudo", "-n", "/usr/bin/timeout", "--kill-after=5s", "120s",
-		"/usr/bin/env", "DEBIAN_FRONTEND=noninteractive", "/usr/bin/apt-get", "install", "-y", "--no-remove", path); err != nil {
+		"/usr/bin/env", "DEBIAN_FRONTEND=noninteractive", "/usr/bin/apt-get", "install", "-y", "--no-remove", approved.path); err != nil {
 		t.Fatalf("install approved local .deb: %v", err)
 	}
-	if installed := g.mustRun(t, "read installed package version", "/usr/bin/dpkg-query", "-W", "-f=${Version}", "fort-hamilton"); installed != version {
+	return g.verifyInstalled(t, approved)
+}
+
+func (g packageGuest) verifyInstalled(t *testing.T, approved approvedPackage) string {
+	t.Helper()
+	if installed := g.mustRun(t, "read installed package version", "/usr/bin/dpkg-query", "-W", "-f=${db:Status-Status} ${Version}", "fort-hamilton"); installed != "installed "+approved.version {
 		t.Fatal("installed Fort package does not match the selected version")
 	}
 	if path := strings.TrimSpace(g.mustRun(t, "resolve installed Fort", "/bin/sh", "-c", "command -v fort")); path != "/usr/bin/fort" {
 		t.Fatal("installed Fort must resolve to /usr/bin/fort")
 	}
-	extract := filepath.Join(g.root, "package")
-	g.mustRun(t, "extract approved package for comparison", "/usr/bin/dpkg-deb", "-x", path, extract)
-	g.mustRun(t, "compare installed Fort to approved package", "/usr/bin/cmp", "-s", "--", "/usr/bin/fort", filepath.Join(extract, "usr/bin/fort"))
 	exe := strings.Fields(g.mustRun(t, "hash installed Fort", "/usr/bin/sha256sum", "--", "/usr/bin/fort"))
 	if len(exe) != 2 {
 		t.Fatal("could not read installed executable digest")
 	}
-	t.Logf("%s: installed fort-hamilton %s, package SHA-256 %s, executable SHA-256 %s", g.host, version, digest, exe[0])
+	if exe[0] != approved.executableDigest {
+		t.Fatalf("installed Fort SHA-256 %s does not match approved executable SHA-256 %s", exe[0], approved.executableDigest)
+	}
+	t.Logf("%s: installed fort-hamilton %s, approved .deb SHA-256 %s, installed executable SHA-256 %s", g.host, approved.version, approved.digest, exe[0])
 	return strings.TrimSpace(g.mustRun(t, "read installed Fort version", "/usr/bin/fort", "--version"))
 }
 

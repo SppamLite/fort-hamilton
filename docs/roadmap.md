@@ -24,9 +24,7 @@ End-to-end tests use the installed Fort executable and test what a user can do w
 
 A documentation-only change that does not affect packaging or delivery does not require another live Debian run. A change to the installer, APT source or published Pages files requires the delivery tests for that path. Passing these tests does not replace an independent review.
 
-
 - [ ] Add focused automated tests for interrupted setup and key replacement. Cover interruption after saving the new key and before installing the document. Also cover interruption after replacing an existing document and before syncing its directory. Make sure that the correct key still opens the saved document and that a retry does not overwrite a key.
-- [ ] Automate the public APT checks for both installation methods. Reuse the API test after the public installer installs the package. Keep the public tests separate from the offline fixture that simulates the package source.
 
 ## Proposed cuts before tagging
 
@@ -37,7 +35,7 @@ A documentation-only change that does not affect packaging or delivery does not 
 
 - [ ] Before publication, require passing [CI tests](releases.md#what-ci-checks) on the approved commit. [Build once](releases.md#prepare-and-publish) and review the packages and [licenses](releases.md#licenses-and-source). Make sure that the exact tagged `.deb` passes the Secret API test on clean Debian and that the Debian kit passes against `/usr/bin/fort` with an empty Podman store.
 - [ ] After GitHub publication, [compare the downloads](releases.md#verify-the-downloads). Get separate approval to [promote the same package to Cloudsmith](releases.md#promote-a-debian-package-to-cloudsmith). Make sure the [published Pages files](releases.md#publish-the-installation-homepage) match the reviewed files.
-- [ ] Test public delivery on separate clean Debian guests with the [two APT installation methods](releases.md#test-the-cloudsmith-package). Require Cloudsmith as the sole origin of the approved candidate. Compare the package version and hash, executable hash and `fort` path (`/usr/bin/fort`) with the approved build. For the first stable release, also run the API test with the package installed by the public installer. Neither CI’s local APT fixture nor a direct `.deb` installation tests public delivery.
+- [ ] Run the [public APT end-to-end test](../internal/acceptance/README.md#public-apt-delivery) on separate clean Debian guests. Require Cloudsmith as the sole origin of the approved candidate. Compare the package version and hash, executable hash and `fort` path (`/usr/bin/fort`) with the approved build. For the first stable release, also run the API test with the package installed by the public installer. Neither CI’s local APT fixture nor a direct `.deb` installation tests public delivery.
 
 ### From a fresh install to a running API
 

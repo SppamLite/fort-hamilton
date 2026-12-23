@@ -137,4 +137,21 @@ go test -mod=readonly -count=1 -v -timeout=8m -run '^TestDebianPackageSecretAPI$
 
 If you use a separate SSH client configuration, add `-ssh-config` with its absolute path. If the checkout’s example differs from the tagged [Secret API example](../../examples/secret-api/), extract the tagged example and pass its absolute directory with `-example-dir`. Do not substitute the upstream template or the [reduced fixture](../project/testdata/secret-api.yaml).
 
-The test transfers only the imported document and `compose.yaml` into the deployment directory. It checks wrong-key cancellation, all 12 targets, the authenticated API response, token replacement and cleanup. It does not save terminal transcripts. Discard both guests after the run. This test does not replace the Debian kit or [public APT delivery tests](../../docs/releases.md#test-the-cloudsmith-package).
+The test transfers only the imported document and `compose.yaml` into the deployment directory. It checks wrong-key cancellation, all 12 targets, the authenticated API response, token replacement and cleanup. It does not save terminal transcripts. Discard both guests after the run. This test does not replace the Debian kit or [public APT delivery tests](#public-apt-delivery).
+
+## Public APT delivery
+
+Run this test only after the approved final package is on Cloudsmith and Pages serves the reviewed `install.sh` and `fort-hamilton.sources`. It checks public downloads, but does not upload or publish anything. It does not replace the [GitHub download comparison](../../docs/releases.md#verify-the-downloads).
+
+1. Prepare two fresh disposable Debian 13 `amd64` guests. Use a non-root account with passwordless `sudo` on each. Neither guest can have Fort or a Fort APT source configured. Both need `ca-certificates`. The installer guest also needs `curl` and the `script` command from `util-linux`.
+2. Set up the OpenSSH aliases `fort-test-manual` and `fort-test-installer` with key authentication and verified host keys. Set `package` to the absolute path to the approved final `.deb` from the release build.
+3. From the repository root, run:
+
+```sh
+go test -mod=readonly -count=1 -v -timeout=12m -run '^TestDebianPublicAPT$' ./internal/acceptance \
+  -args -deb "$package" -manual-ssh fort-test-manual -installer-ssh fort-test-installer
+```
+
+Use `-ssh-config` for a separate OpenSSH configuration. If the reviewed Pages files are outside this checkout, pass their directory with `-reviewed-pages-dir`. The test compares those bytes with the public downloads before running the downloaded installer. On each guest, it requires Cloudsmith as the sole origin of the approved candidate and compares the downloaded package and installed executable with the approved `.deb`. It runs the installer twice to make sure that it reuses the original source file.
+
+To run the API test after delivery, keep the installer guest and prepare rootless Podman there as the same non-root user. In the [two-file API deployment](#two-file-api-deployment) command, pass that guest as `-deployment-ssh` and add `-deployment-preinstalled`. The test checks the installed executable without reinstalling Fort on that guest. Use a separate fresh editor guest without Podman. Discard all the guests when the tests finish.

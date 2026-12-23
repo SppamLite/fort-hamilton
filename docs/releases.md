@@ -146,12 +146,9 @@ If the comparison passes and the upload has approval, choose Upload → Debian i
 
 Wait for synchronization. If Cloudsmith reports a duplicate or synchronization fails, inspect the existing upload before you retry. Never switch to `--republish`.
 
-Use separate clean Debian 13 `amd64` clients. Never add a second repository entry.
+After [Pages](#publish-the-installation-homepage) serves the reviewed files, run the [public APT end-to-end test](../internal/acceptance/README.md#public-apt-delivery) with the original approved `.deb`. It uses separate clean Debian 13 clients for the [manual install](debian-install.md#manual-installation) and the [automatic installer](debian-install.md#automatic-installation). It compares the installed version and executable, checks that Cloudsmith is the sole APT origin for the version, and tests installer source reuse.
 
-1. Follow the [manual guide](debian-install.md#manual-installation) through the APT candidate comparison. Stop unless the candidate matches the approved final version. Before installation, run `apt-get download fort-hamilton` in an empty directory and compare `sha256sum ./*.deb` with the original package hash.
-2. Transfer the downloaded package to the workstation. Set `cloudsmith_deb` to its path and run `bb verify-apt --version "$tag" --cloudsmith-deb "$cloudsmith_deb"` to compare all three copies. Finish the manual installation.
-3. Once [Pages](#publish-the-installation-homepage) serves the reviewed files, use the [automatic installer](debian-install.md#automatic-installation) on the other client. Repeat the command to test source reuse.
-4. On both clients, compare `apt policy fort-hamilton`, `/usr/bin/fort --version` and `sha256sum /usr/bin/fort` with the approved package version, tag and executable hash. Follow the roadmap’s [public delivery requirements](roadmap.md#release-test-on-real-debian-stable) for when to run the API test on the automatic client.
+The public test compares both Cloudsmith downloads with the original package hash. The [GitHub download comparison](#verify-the-downloads) remains a separate release check. Follow the roadmap’s [public delivery requirements](roadmap.md#release-test-on-real-debian-stable) for when to run the API test on the automatic client.
 
 ## Monitor the signed index
 
