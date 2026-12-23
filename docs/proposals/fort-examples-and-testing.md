@@ -19,15 +19,21 @@ Fort showed the launch review before masked unlock. After wrong-key rejection an
 
 Only the two project files and two active secrets remained. The terminal output, HTTP responses, container logs and guest journal showed neither token nor the pasted key. A search of the deployment home, `/tmp` and `/var/tmp` found no copy of the private key material. The controller used SSH and `podman logs`, not Cockpit. The operator discarded the guest and temporary credentials.
 
-## Remaining tests
+## Candidate API rehearsal in Cockpit, 2026-12-22
 
-Before release, use Cockpit on a fresh guest with the candidate package. Test launch review, masked paste and the container status and startup logs in steps 3 and 4 below.
+An automated test used headless Firefox 162.0 to sign in as `deploy` without administrator privileges. A fresh Debian 13.8 `amd64` guest ran the same candidate package and runtime versions as the SSH test, plus Cockpit `337-1+deb13u2` and `cockpit-podman` `108-1`.
+
+In Cockpit’s terminal, Fort showed the pinned image, `APP_ENV` and the `API_TOKEN` mount before unlock. Fort masked both multiline key pastes with `Ctrl+Shift+V`. After wrong-key rejection and cancellation, no containers or secrets existed. The correct key started the API. Cockpit showed the container as `Running` under `deploy`.
+
+After a repeat launch, Cockpit’s Logs tab showed `APP_ENV=production`, `API_TOKEN=configured source=/run/secrets/api-token` and `listening on 0.0.0.0:8080`. Neither the token value nor the private key appeared in the displayed logs.
+
+## Remaining test: public installer
 
 After stable publication, use the [public installer](../releases.md#test-the-cloudsmith-package) on another clean guest. Compare the installed version and executable digest with the approved stable build. Repeat the full deployment below.
 
-For each run, use the [Debian runtime packages](../../internal/acceptance/README.md#debian-13-acceptance-kit) and a non-root login. Record the OS, architecture, Fort version and digest, runtime versions, Compose revision, image digest and results. Keep credentials out of command arguments, reports and transcripts. Destroy each guest even if a test fails.
+Use the [Debian runtime packages](../../internal/acceptance/README.md#debian-13-acceptance-kit) and a non-root login. Record the OS, architecture, Fort version and digest, runtime versions, Compose revision, image digest and results. Keep credentials out of command arguments, reports and transcripts. Destroy the guest even if a test fails.
 
-## Two-file deployment on each guest
+## Two-file deployment
 
 Use the [upstream Compose template](https://github.com/SppamLite/fort-secret-api/blob/1e66ca6890bc2814af94f66c92fa9d94bfbca9e5/compose.yaml) with only `APP_ENV` and `API_TOKEN` from Fort. Pin `services.api.image` to `ghcr.io/sppamlite/fort-secret-api@sha256:b31cf134ec7d9b0f0b35be892ca154d7cb55f77ddac0a493fbfb53327f8e7702`. The [local demo](../../examples/secret-api/README.md) uses public credentials and takes all 12 inputs from Fort, so it tests a different configuration.
 
@@ -48,4 +54,4 @@ At each stage, require `GET /healthz` to return HTTP 200 and `{"status":"ok"}` w
 
 Every authenticated 200 response must report `API_TOKEN_SOURCE=/run/secrets/api-token`, `LOG_LEVEL=info` and `SQLITE_PATH=/data/messages.db`.
 
-Once both remaining tests pass, record the results with the release and remove this proposal. The other [live release tests](../releases.md#live-release-acceptance) remain separate.
+Once the public installer and deployment pass, record the results with the release and remove this proposal. The other [live release tests](../releases.md#live-release-acceptance) remain separate.
