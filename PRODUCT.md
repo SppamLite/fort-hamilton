@@ -8,7 +8,7 @@ web
 
 ## Stack
 
-GitHub Pages serves static HTML and CSS. An inline script adds a Copy button when the browser supports clipboard access. The instructions work without JavaScript. The site needs no external fonts or build step.
+GitHub Pages serves static HTML and CSS. An inline script adds a Copy button when the browser supports clipboard access. The instructions work without JavaScript. The site uses local fonts. The [Pages workflow](docs/releases.md#publish-the-installation-homepage) validates and stages the static files before deployment.
 
 ## Users
 

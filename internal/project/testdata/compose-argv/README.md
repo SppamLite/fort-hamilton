@@ -4,6 +4,6 @@ Run `bb test-compose-argv` from the repository root on Linux. Use a trusted `pod
 
 The [Compose fixture](compose.yaml) maps `FORT_SMOKE_SOURCE` to `FORT_SMOKE_MAPPED` and inherits `FORT_SMOKE_INHERITED` by name. A Podman stub records the arguments from the provider. The diagnostic does not pull images or start containers.
 
-Expect the diagnostic to fail with `podman-compose` 1.6.0. The provider puts both dummy values in Podman command arguments. A pass covers only the recorded arguments. This diagnostic runs separately from `bb check` and `bb test-offline`.
+Expect a failure with `podman-compose` 1.6.0. It puts both dummy values in Podman arguments. A pass means the stub recorded `create` or `run` and found neither value in any recorded argument. It does not test delivery inside a container.
 
-[`fort up`](../../../../docs/compose-secrets.md) sends selected values to `podman secret create` on standard input. Compose receives only secret references.
+This diagnostic runs separately from `bb check` and `bb test-offline`. It tests the provider, not [`fort up`](../../../../docs/compose-secrets.md#naming-and-replacement). Fort removes managed references before it calls Compose and sends values to `podman secret create` on standard input.

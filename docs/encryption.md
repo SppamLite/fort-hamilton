@@ -6,7 +6,7 @@ For everyday use, see [unlock prompts](../README.md#unlock-prompts) and [key bac
 
 ## Key pair and trust boundary
 
-`Create secrets` generates one native age hybrid key pair (ML-KEM-768 + X25519) with `filippo.io/age` v1.4.0. Fort suggests `$XDG_CONFIG_HOME/fort/keys/<name>.private`, normally `~/.config/fort/keys/<name>.private`. Use a trusted directory outside the project. Fort needs no separate public key file and supports no other key provider.
+Fort generates one native age hybrid key pair (ML-KEM-768 + X25519) with `filippo.io/age` v1.4.0 when you create or import a document. Keep the [private key](../README.md#create-an-encrypted-file) in a trusted directory outside the project. Fort needs no separate public key file and supports no other key provider.
 
 The private key file starts with three `# ` comments: the key name, UTC creation time and public key. One `AGE-SECRET-KEY-PQ-1…` line follows. Fort accepts up to 65,536 bytes of UTF-8, including comments, blank lines, CR, LF, CRLF and surrounding ASCII spaces or tabs. It rejects multiple keys, plugins and classical-only keys.
 
@@ -91,11 +91,13 @@ If the document changes after you open `Key details`, Fort stops the rename, rot
 
 `Rotate document` generates a new master key and encrypts all values again for the same key pair. `Replace key pair` also replaces the pair. Review the destination and authenticate the old document. Keep both keys until you test recovery.
 
-Fort creates the private key file first without overwriting an existing file. It uses `0600` for the file and `0700` for new directories. [Back up the plaintext key separately](../README.md#key-backup-and-recovery). Before Fort installs the encrypted file, it locks the project directory and checks for any name that ends in `.fort.json`. If two setups use different filenames, only one can install a document. The other setup can leave a private key. Keep that key separate from the one that opens the document. If only the key exists after an interruption, keep it and retry setup with a new destination.
+Fort creates the private key file first without overwriting an existing file. It uses `0600` for the file and `0700` for new directories. [Back up the plaintext key separately](../README.md#key-backup-and-recovery). Before Fort installs the encrypted file, it locks the project directory and checks for any name that ends in `.fort.json`. Even if concurrent setups use different filenames, only one can install a document. The other can leave an unused private key. Keep the keys separate. If only the key exists after an interruption, keep it and retry setup with a new destination.
 
-To replace a document, Fort writes an encrypted temporary file with mode `0600` in the same directory. It syncs and closes that file, compares the original revision again, renames the temporary file atomically and syncs the directory. If the last sync fails, the new file is visible but may not survive a crash. In the editor, choose `Save` again. If you made no further edits, Fort checks the installed revision under the directory lock and retries the sync without rewriting the file. If another process changed the file, Fort uses the current session key to authenticate the latest version. It compares each variable by name against the version you opened. A rename counts as a deletion and an addition. Fort combines independent edits in memory and asks you to [resolve conflicting changes](../README.md#editor-controls). If authentication or validation fails, Fort keeps your original draft.
+To replace a document, Fort writes an encrypted temporary file with mode `0600` in the same directory. It syncs and closes that file, compares the original revision again, renames the temporary file atomically and syncs the directory. If the last sync fails, the new file is visible but may not survive a crash. On a [save retry](../README.md#editor-controls) without further edits, Fort checks the installed revision under the directory lock and retries the sync without rewriting the file.
 
-Use trusted directories. Fort rejects symbolic links. Its locks coordinate Fort processes but cannot stop an external writer from changing the file just before the final rename. A crash can leave an encrypted temporary file or an incomplete private key file. Test recovery before removing anything.
+If another process changed the file, Fort uses the current session key to authenticate the latest version. It compares each variable by name against the version you opened. A rename counts as a deletion and an addition. Fort combines independent edits in memory and asks you to [resolve conflicting changes](../README.md#editor-controls). If authentication or validation fails, Fort keeps your original draft.
+
+Use trusted directories. Fort rejects symbolic links in private key and encrypted document paths. Its locks coordinate Fort processes but cannot stop an external writer from changing the file just before the final rename. A crash can leave an encrypted temporary file or an incomplete private key file. Test recovery before removing anything.
 
 ### What authentication does not prove
 

@@ -6,7 +6,6 @@ on:
     paths: &distribution_paths
       - '.github/workflows/pages.yml'
       - '.github/workflows/monitor-apt.yml'
-      - 'docs/apt-distribution.md'
       - 'README.md'
       - '.github/workflows/check-distribution.yml'
       - 'docs/index.html'

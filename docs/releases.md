@@ -33,7 +33,7 @@ sha256sum dist/fort_linux_amd64_v1/fort dist/fort-hamilton_*_amd64.deb
 
 Record the executable and package hashes separately for the Debian client tests. Review the [licenses and notices](#licenses-and-source) from this build.
 
-If the launcher changed, follow the [rootless Podman prerequisites](../internal/acceptance/#live-test-prerequisites) before you push. Do not use `bb test-fort-up` here. It builds a different binary. Run the driver against the tagged executable instead:
+Before you push, complete [live acceptance](#live-release-acceptance). Follow the [rootless Podman prerequisites](../internal/acceptance/README.md#live-test-prerequisites). Do not use `bb test-fort-up` here. It builds a different binary. Run the driver against the tagged executable instead:
 
 ```bash
 go test -mod=readonly -count=1 -v ./internal/acceptance -args -mode live -binary ../../dist/fort_linux_amd64_v1/fort
@@ -62,51 +62,26 @@ Before you publish:
 
 ## Live release acceptance
 
-Before production use, complete the [security review and recovery rehearsals](roadmap.md#review-native-encryption-before-production) and the tests below. Use a disposable non-root account and dummy credentials only. Do not run failure tests on production.
+Use the same tagged executable for both runtime pairs. A snapshot, a candidate or an offline test does not qualify a final release. For production use, also complete the [security review and key recovery rehearsals](roadmap.md#before-production-use).
 
-Use the same approved Fort executable for both runtime pairs. Record the source revision, executable digest, runtime versions, image IDs, results and downtime. Do not record keys, values or terminal transcripts.
+Use disposable non-root accounts and dummy credentials. Never run failure tests on production. Record the revision, package and executable hashes, runtime versions, image IDs, results and interruption timings with the release. Do not record credentials or terminal transcripts.
 
-1. Run the [Debian 13 acceptance kit](../internal/acceptance/README.md#debian-13-acceptance-kit) with rootless Podman 5.4.2 and `podman-compose` 1.3.0. The offline self-test does not count as a live run.
-2. Run the [general launch test](../internal/acceptance/README.md#test-fort-launch-rotation-and-logs) with rootless Podman 6.2.1 and `podman-compose` 1.6.0. Pass the approved executable with `-binary` as in [Prepare and publish](#prepare-and-publish). The Go test runs from `internal/acceptance/`.
-3. Test application access after rotation. Use distinct dummy values for each service and leave one value unselected. Make sure that only the intended services receive the selected values and that no value appears in arguments or logs. Test which container users can read each mount.
-4. Review the Debian kit’s [interruption tests](../internal/acceptance/interruption_linux_test.go). Make sure that cancellation stops the launch and preserves secrets that containers may still use. Record the retry times and [cleanup results](compose-secrets.md#automatic-cleanup).
-5. On a systemd host, test the [lingering status](compose-secrets.md#keep-containers-running-after-logout) and launch warning with lingering disabled and enabled. Make sure that Fort leaves the account setting and each service’s `restart` policy unchanged. The host controls startup after reboot.
-6. Install the tagged Debian package in a clean guest. Compare the installed version and executable digest with the approved build. Keep the tested package and recovery instructions offline.
+1. Run the [workstation test](../internal/acceptance/README.md#test-fort-launch-rotation-and-logs) with Podman 6.2.1 and `podman-compose` 1.6.0. Use the tagged executable command in [Prepare and publish](#prepare-and-publish).
+2. Install the tagged Debian package on a clean Debian 13 `amd64` guest. Compare `/usr/bin/fort --version` and `sha256sum /usr/bin/fort` with the approved build. Keep the tested package and recovery instructions offline.
+3. Run the [Debian kit](../internal/acceptance/README.md#debian-13-acceptance-kit) with `-binary /usr/bin/fort`, Podman 5.4.2 and `podman-compose` 1.3.0. Review service isolation, rotation, cancellation, retry and cleanup results. The kit needs an empty Podman store.
+4. Run the [two-file API deployment](../internal/acceptance/README.md#two-file-api-deployment) over SSH and in Cockpit. Test the [logout warning](compose-secrets.md#keep-containers-running-after-logout) with lingering off and on. Close the last deployment session and test the endpoint from another account after the user manager’s stop delay. Fort must not change lingering or the Compose restart policy.
 
-### Candidate results: `v0.8.0-rc.1` (2026-12-22)
+### Deployment test record
 
-The [candidate](https://github.com/SppamLite/fort-hamilton/releases/tag/v0.8.0-rc.1) at `5719b991aec82cabc5bef0edf7e2c903000cf510` passed both live Go tests. Both used the executable with SHA-256 `97aa125cc538bd49f2198c286d66ddebc72f570af564aeb05d030b4020565e2c`. These results apply to the candidate only. Repeat the checklist with the final tagged build before claiming acceptance for `v0.8.0`.
+These runs used Debian 13.8 `amd64` and the runtime pairs above. Each row applies only to the executable listed. The BusyBox tests used `1.38.0`, image ID `62fb3ecf4ae7be92598fb8f9baabdfe99be22799b3785ae9eb8e84969982ecc8`.
 
-| Test | Candidate evidence | Still needed |
+| Build | What passed | Executable SHA-256 |
 | --- | --- | --- |
-| 1. Debian 13 kit | The installed package passed on Debian 13.8 `amd64` with the stock runtime pair. | None for this candidate. |
-| 2. General launch | The workstation passed launch, rotation, restart and log tests with the second runtime pair. | None for this candidate. |
-| 3. Application access | The observer received neither secret. The API accepted only the active token after rotation and restart. | Repeat the [multi-service tests](#multi-service-tests-with-the-development-build) with the final build. |
-| 4. Interrupted launch | The kit forced the observer creation to fail. Fort retained both generations and recovered on retry. | Repeat the [interruption tests](#interruption-tests-with-the-development-build) with the final build. |
-| 5. Logout warning | The candidate predates the lingering warning. | Repeat the [development build rehearsal](#logout-rehearsal-with-the-development-build) with the final build. |
-| 6. Clean Debian install | The installed version and executable digest matched the candidate build. The API rehearsal over SSH and the Cockpit launch and log tests passed. | None for this candidate. |
+| [`v0.8.0-rc.1`](https://github.com/SppamLite/fort-hamilton/releases/tag/v0.8.0-rc.1) | Both live tests, the API response matrix over SSH and automated Cockpit launch and logs. The guest package SHA-256 was `ceb0bc24c272f3baccc4c11637beb837b7d24cf1665d377c426de78be5635f7b`. | `97aa125cc538bd49f2198c286d66ddebc72f570af564aeb05d030b4020565e2c` |
+| Development, `87f0cf0` | Both runtime pairs isolated private values and shared one mount. UID 1000 could read the worker’s `0:0` mount with mode `0444`. | `e72988a31f7a3b9eee2c34d8f58c61369f9b8241d142ffd1428e5e8b240bc375` |
+| Development, `01f117b` | Staging cancellation left the original services intact. From launch through verified retry, `Esc` took 32.781 s, `Ctrl+C` 32.885 s and direct `SIGHUP` 32.515 s. These are upper bounds on downtime. | `361962f1ff83d5a2618f73938d6e99535bda432acde5e0a242de2c6a82a1af2e` |
 
-The [release roadmap](roadmap.md#prepare-releases) also calls for a review of packaged notices and CI results. Test the [public installer](#test-the-cloudsmith-package) separately after stable publication.
-
-### Multi-service tests with the development build
-
-Both [live tests](../internal/acceptance/README.md#test-fort-launch-rotation-and-logs) passed on the runtime pairs above with the development executable from `87f0cf0` (SHA-256 `e72988a31f7a3b9eee2c34d8f58c61369f9b8241d142ffd1428e5e8b240bc375`). The tests used BusyBox `1.38.0` (image ID `62fb3ecf4ae7be92598fb8f9baabdfe99be22799b3785ae9eb8e84969982ecc8`).
-
-The services ran as container UIDs 0 and 1000. Each read its own file and environment token and the same shared file before rotation, after rotation and after restart. Fort staged five selected secrets and left the sixth value out. Both runtimes reported owner `0:0` and mode `0444` for the worker’s private mount. The file was private to the service, not to one user inside it. The Debian observer received neither mount nor the token.
-
-### Interruption tests with the development build
-
-The Debian 13.8 `amd64` kit passed with rootless Podman 5.4.2, `podman-compose` 1.3.0 and the same BusyBox image as the multi-service tests. The Fort executable from `01f117b` had SHA-256 `361962f1ff83d5a2618f73938d6e99535bda432acde5e0a242de2c6a82a1af2e`.
-
-During secret staging, `Esc` left the original containers and secrets intact. During observer creation, `Esc`, `Ctrl+C` and a direct `SIGHUP` each stopped the blocked subprocess. Fort retained both generations. A separate `fort up` restored all three services and removed the unused generations. The test did not simulate network loss.
-
-From launch through retry and verified application access, the runs took 32.781 seconds for `Esc`, 32.885 seconds for `Ctrl+C` and 32.515 seconds for `SIGHUP`. These intervals bound the possible downtime in this test. They do not measure the outage itself.
-
-### Logout rehearsal with the development build
-
-On Debian 13.8 `amd64` with systemd 257.13, Podman 5.4.2 and `podman-compose` 1.3.0, the [Secret API demo](../examples/secret-api/) returned HTTP 200 before logout in both runs. A separate administrator account tested `/healthz` 20 seconds after the last deployment session closed. The user manager’s stop delay was 10 seconds.
-
-With [lingering](compose-secrets.md#keep-containers-running-after-logout) disabled, Fort warned before unlock. The container stopped and the connection failed. With lingering enabled, Fort showed no logout warning. The same container process still served HTTP 200. This test did not cover a cold boot or the tagged candidate.
+In a separate development run with systemd 257.13, the API stopped after logout with lingering disabled. With lingering enabled, the same process still returned HTTP 200 after 20 seconds. The user manager’s stop delay was 10 seconds. This was not a reboot test.
 
 ## Verify the downloads
 
@@ -134,9 +109,9 @@ Stop promotion. If a draft is incomplete, inspect it before you retry with the s
 
 ## Promote a Debian package to Cloudsmith
 
-Promote final `vX.Y.Z` tags only. Release candidates stay on GitHub. Neither a tag nor a GitHub release uploads a package to [Cloudsmith](apt-distribution.md#cloudsmith-repository). Get separate approval for the upload.
+Promote final `vX.Y.Z` tags only. Release candidates stay on GitHub. Neither a tag nor a GitHub release uploads a package to [Cloudsmith](debian-install.md#cloudsmith-repository). Get separate approval for the upload.
 
-Use the original checkout, the local tag and a current authenticated GitHub CLI. Leave `APT_DEB` unset. Omit `CHANNEL` or set it to `stable`. In the authenticated Cloudsmith dashboard, make sure that the repository is `sppamlitte/fort-hamilton` and that Public Keys shows the [recorded fingerprint](apt-distribution.md#cloudsmith-repository).
+Use the original checkout, the local tag and a current authenticated GitHub CLI. Leave `APT_DEB` unset. Omit `CHANNEL` or set it to `stable`. In the authenticated Cloudsmith dashboard, make sure that the repository is `sppamlitte/fort-hamilton` and that Public Keys shows the [recorded fingerprint](debian-install.md#cloudsmith-repository).
 
 Choose either the [CLI](#upload-with-the-cloudsmith-cli) or the [dashboard](#upload-with-the-dashboard-instead), not both. Both use the [Babashka release verifier](../dev/tasks/apt.clj). It compares the release tag and the local and GitHub tag commits. It requires a publication date, explicit flags for an immutable final release, exactly one expected `.deb` and one `SHA256SUMS` file. Missing release metadata stops verification.
 
@@ -174,19 +149,20 @@ If the comparison passes and the upload has approval, choose Upload → Debian i
 
 Wait for synchronization. If Cloudsmith reports a duplicate or synchronization fails, inspect the existing upload before you retry. Never switch to `--republish`.
 
-Test the [manual installation](debian-install.md#manual-installation) and the [automatic installation](debian-install.md#automatic-installation) on separate clean Debian 13 `amd64` clients. Do not add a second source on an existing client. If Pages does not yet serve the renamed file, use the verified `docs/fort-hamilton.sources` from the reviewed checkout for the manual test. Wait for the [homepage deployment](#publish-the-installation-homepage) before you test the public installer.
+Use separate clean Debian 13 `amd64` clients. Never add a second repository entry.
 
-For the manual installation:
+1. Follow the [manual guide](debian-install.md#manual-installation) through the APT candidate comparison. Stop unless the candidate matches the approved final version. Before installation, run `apt-get download fort-hamilton` in an empty directory and compare `sha256sum ./*.deb` with the original package hash.
+2. Transfer the downloaded package to the workstation. Set `cloudsmith_deb` to its path and run `bb verify-apt --version "$tag" --cloudsmith-deb "$cloudsmith_deb"` to compare all three copies. Finish the manual installation.
+3. Once [Pages](#publish-the-installation-homepage) serves the reviewed files, use the [automatic installer](debian-install.md#automatic-installation) on the other client. Repeat the command to test source reuse.
+4. On both clients, compare `apt policy fort-hamilton`, `/usr/bin/fort --version` and `sha256sum /usr/bin/fort` with the approved package version, tag and executable hash. On the automatic client, repeat the [two-file API deployment](../internal/acceptance/README.md#two-file-api-deployment).
 
-1. If the client has no Fort source, add it as the guide describes.
-2. Run `sudo apt update --error-on=any`.
-3. Run `apt policy fort-hamilton`. Make sure that the candidate is the expected final version from the Cloudsmith URL under `trixie/main`. If it is missing, comes from elsewhere or contains `~rc`, stop.
-4. In an empty directory, run `apt-get download fort-hamilton`.
-5. Compare `sha256sum ./*.deb` with the recorded package hash.
-6. To compare all three package copies together, transfer the file to the workstation. Set `cloudsmith_deb` to its path. Run `bb verify-apt --version "$tag" --cloudsmith-deb "$cloudsmith_deb"`.
-7. On the Debian client, run `sudo apt install --no-remove fort-hamilton`.
+## Monitor the signed index
 
-On the other clean client, run the automatic installer from the guide. After each installation, compare `apt policy fort-hamilton`, `/usr/bin/fort --version` and `sha256sum /usr/bin/fort` with the approved package version, tag and local executable hash.
+The Cloudsmith metadata we inspected lacked `Valid-Until`. [Monitor signed APT index](../.github/workflows/monitor-apt.yml) runs daily at 08:23 UTC and on manual request on `master` in `SppamLite/fort-hamilton`. It downloads `dists/trixie/InRelease` and uses `gpgv` with the key in [the source file](fort-hamilton.sources). Only after the signature passes does it read the signed `Date` and report the age in the run log.
+
+The job fails if it cannot download the index or verify the signature. It also fails if the signed `Date` is missing, repeated, invalid, lacks a time zone, is more than five minutes in the future or is more than seven days old. The seven-day threshold alerts maintainers. It does not change APT settings or block Pages deployment.
+
+To repeat the check, install [Babashka](../README.md#development), `curl`, `gpg` and `gpgv`. Run `bb monitor-apt` from the repository root. This command contacts Cloudsmith. If the date is too old, compare it with earlier runs and the last approved upload. Check the clock and contact Cloudsmith if the index did not refresh.
 
 ## Publish the installation homepage
 
@@ -196,7 +172,7 @@ Pages replaces the entire site. Always stage all five files together. Cloudsmith
 
 Before deployment:
 
-1. Review [index.html](index.html) in a browser. If the page features a new release, update its status, tag, asset links, filenames, sizes and verification commands together.
+1. Review [index.html](index.html) in a browser. If the page features a new release, update the status, tag, asset links, filenames, verification commands and launch instructions in the page and README together. Use a screenshot from that build with dummy values hidden.
 2. Inspect [install.sh](install.sh) as executable code that users run directly from Pages.
 3. With [Babashka](../README.md#development) and rootless Podman, run `bb apt-check-installer`.
 4. To inspect the exact files locally, run `mkdir -p dist && bb stage-homepage --site dist/homepage` from the repository root. Set `--site` to a new directory under an existing parent. Staging refuses to overwrite an existing path.
@@ -258,16 +234,12 @@ When you redistribute Fort, retain the license and notices. The current release 
 
 ## What CI checks
 
-[Build and check](../.github/workflows/build-release.yml) runs on relevant pull requests, pushes to `master` and manual requests. It runs tests, lint, module verification and comparisons of unsigned snapshot packages. It runs `bb test-offline` with a stub runtime, then packages that executable with `bb debian-acceptance`. It compares the two executables, verifies the kit checksums and runs the kit’s offline self-test. Tag pushes do not trigger it. It has read-only repository access and never signs, attests, uploads release assets or promotes packages.
+| Workflow | Coverage | Limits |
+| --- | --- | --- |
+| [Build and check](../.github/workflows/build-release.yml) | `bb check`, race and vulnerability scans, offline CLI tests, Debian kit self-test and snapshot package comparisons | No live Podman launch, tag trigger or publication. Run it manually if path filters skip the approved commit. |
+| [Check Pages and APT](../.github/workflows/check-distribution.yml) | Shell checks, maintenance tests, homepage staging and installer tests in a Debian container | The installer uses real APT with a local repository and simulated `curl` and `sudo`. It does not test live Pages or Cloudsmith. |
+| [Signed APT index monitor](#monitor-the-signed-index) | Cloudsmith signature and index age | An alert does not block deployment or change APT settings. |
 
-Two independent jobs run `bb race` and `bb vuln`. The first runs the tests with Go’s race detector. The second scans Fort and its tests with the `govulncheck` version in `dev/tasks/go.clj`. Neither job runs a live Podman launch. The offline installer test does not replace [live Debian acceptance](#live-release-acceptance).
-
-[Check Pages and APT](../.github/workflows/check-distribution.yml) runs on relevant pull requests and pushes to `master`. It runs [`bb check-shell`](../README.md#build-and-release-tasks) and `bb test-dev`. The [offline APT tests](../dev/test/apt_test.clj) use substitutes for Git, the GitHub CLI and the Cloudsmith CLI.
-
-The workflow also tests the [staging code](../dev/tasks/homepage.clj) and runs `bb stage-homepage --site PATH`. Staging tests the installer syntax with `sh -n` and compares the `.sources` digest with the pins in the installer, guide and homepage.
-
-`bb apt-check-installer` uses the pinned Debian 13 image with Docker in CI and Podman locally. After the image pull, the container runs without a network. It tests the homepage command with a local repository, real APT and simulated `curl` and `sudo`. It covers installation, reruns, upgrades, failed downloads and a different `fort` earlier on `PATH`. It does not test live Pages or Cloudsmith signatures. [Homepage deployment](#publish-the-installation-homepage) stays manual.
-
-The [signed APT index monitor](apt-distribution.md#monitor-the-signed-index) runs `bb monitor-apt` against the live Cloudsmith repository. The [offline monitor tests](../dev/test/apt_index_test.clj) run under `bb test-dev` with substitutes for `curl`, `gpg` and `gpgv`.
+[Homepage staging](../dev/tasks/homepage.clj) checks shell syntax and compares the source file digest with the pins in the installer, Debian guide and homepage.
 
 If you add distribution inputs, include them in the workflow’s path filters. Before and after distribution changes, run `bb test-dev` and `bb apt-check-installer`. For Docker, use `CONTAINER_ENGINE=docker bb apt-check-installer`. Run `bb stage-homepage --site PATH` with a new path each time. Compare the five staged files and their permissions. The directory mode is `0755` and each file mode is `0644`.

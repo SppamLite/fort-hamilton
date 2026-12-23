@@ -28,7 +28,7 @@ typography:
     lineHeight: 1.48
 spacing:
   row-inset: "0.8rem"
-  column-gap: "1rem"
+  column-gap: "3%"
   mobile-inset: "1.25rem"
 components:
   project-nav: {typography: "{typography.label}", textColor: "{colors.ink}"}
@@ -37,6 +37,7 @@ components:
   verification: {padding: "0.8rem 0", textColor: "{colors.ink}"}
   guide-row: {typography: "{typography.body}", padding: "0.8rem 0"}
   command-block: {typography: "{typography.label}", backgroundColor: "{colors.wash}", padding: "1rem"}
+  copy-command: {typography: "{typography.label}", backgroundColor: "{colors.wash}", padding: "0.75rem"}
 ---
 
 # Design System: Fort Hamilton

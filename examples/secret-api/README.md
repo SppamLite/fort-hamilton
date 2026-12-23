@@ -6,7 +6,7 @@ The [demo values](.env.staging) and [private key](secret-api-staging.private) ar
 
 ## Launch the demo
 
-Use an interactive Linux `amd64` terminal with [Fort](../../README.md#installation), rootless Podman and [a compatible Compose provider](../../docs/compose-secrets.md). Keep port 8080 free. Open `secret-api-staging.private` on your workstation so you can paste its contents at the masked prompt.
+Use an interactive Linux `amd64` terminal with [Fort built from this checkout](../../README.md#build-from-source), rootless Podman and [a compatible Compose provider](../../docs/compose-secrets.md). Keep port 8080 free.
 
 For a local test, run these commands from the Fort repository root. For a separate server, transfer only `compose.yaml` and `secret-api-staging.fort.json` to a new directory and enter that directory instead. Leave the key and `.env.staging` on the workstation.
 
@@ -24,7 +24,7 @@ image=$(awk '$1 == "image:" {print $2}' compose.yaml) &&
   fort up
 ```
 
-Review the image, the 11 environment variables and the token mount. If the review spans multiple pages, press `↓` to advance. On the last page, press `y` to confirm. Paste the entire demo key file, not its path, and follow the [unlock prompt](../../README.md#unlock-prompts).
+[Review and confirm](../../README.md#review-before-you-confirm) the pinned image, the 11 environment variables and the token mount. At the [unlock prompt](../../README.md#unlock-prompts), paste the contents of `secret-api-staging.private` from your workstation, not its path.
 
 ## Check the running API
 

@@ -7,7 +7,7 @@ related_targets: ["docs/fort.css"]
 
 # Installation homepage
 
-Mode: Read. Help Debian operators install the stable release with APT or compare a direct download with the release before installation. Use a screenshot from that release, static links and native expandable sections. Cloudsmith serves the public APT repository.
+Mode: Read. Follow the [website brief](../../PRODUCT.md) and [design system](../../DESIGN.md). The [release guide](../../docs/releases.md#publish-the-installation-homepage) covers staging and publication.
 
 ## Direction contract
 
@@ -21,4 +21,4 @@ FIRST VIEWPORT: Place the FH mark and two links above a short introduction. Show
 
 FORM: seed: none (pinned). “usgraphics.com aesthetic, minimal and functional” and “installation first”, with the current stable release in view.
 
-FINISH: "unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance"
+FINISH: Review the page in a browser. Record the screenshot’s release and source with the review. Use only dummy entries with hidden values.

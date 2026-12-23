@@ -42,7 +42,7 @@
       <div>
 
         <h3>Debian 13 / amd64</h3>
-        <p>Both methods use the same signed <a href="https://cloudsmith.com">Cloudsmith</a> repository. APT keeps Fort up to date.</p>
+        <p>Both methods use the same signed <a href="https://cloudsmith.com">Cloudsmith</a> repository. APT offers updates during normal package upgrades.</p>
         <details id="automatic-install" open>
           <summary>Automatic installation</summary>
           <p>Copy and paste this command into a terminal as your normal user. It runs a downloaded script to configure APT and install Fort. Then launch <code>fort</code>.</p>
@@ -61,9 +61,9 @@
   SHA256:12cd86bde43094a1ebd8f684c46c14c2210d45a12640dd022f2b9fccffeb41be &amp;&amp;
 sudo install -m644 "$HOME/fort-hamilton.sources" /etc/apt/sources.list.d/fort-hamilton.sources</code></pre>
           <pre><code>sudo apt update --error-on=any</code></pre>
-          <p>Run <code>apt policy fort-hamilton</code>. Continue only if the candidate is a final <code>X.Y.Z</code> version from <code>dl.cloudsmith.io</code> under <code>trixie/main</code>.</p>
+          <p>Run <code>apt policy fort-hamilton</code>. Continue only if the candidate is a final <code>X.Y.Z</code> version and the <a href="https://github.com/SppamLite/fort-hamilton/blob/master/docs/debian-install.md#2-refresh-apt-and-check-the-candidate">Fort repository</a> under <code>trixie/main amd64</code> is its only source.</p>
           <pre><code>sudo apt install --no-remove fort-hamilton</code></pre>
-          <p>Check <code>/usr/bin/fort --version</code> against the release tag, then launch <code>fort</code>.</p>
+          <p>For package <code>X.Y.Z</code>, expect <code>/usr/bin/fort --version</code> to print <code>fort (vX.Y.Z)</code>. Run <code>fort</code> to open the editor.</p>
         </details>
         <p class="note">If you use Debian’s <code>fort-validator</code>, choose the portable archive instead. Both packages install <code>/usr/bin/fort</code>.</p>
         <h3>Direct downloads for Linux / amd64 <span>(x86_64)</span></h3>
@@ -98,7 +98,7 @@ awk -v file="$deb" '$2 == file' SHA256SUMS | sha256sum --strict -c - &amp;&amp;
       <div class="rail">
         <h2 id="editor-title">Secrets editor</h2>
         <p class="note">Run <code>fort</code> and choose <strong>Create secrets</strong>. Name the key pair and edit secrets offline without Podman. Back up the private key separately.</p>
-        <p class="note">Transfer only the encrypted document (for example, <code>bath-beach-sandbox.fort.json</code>) to your Compose project. Run <code>fort up</code>, review the launch plan and unlock at the prompt.</p>
+        <p class="note">Transfer only the encrypted document (for example, <code>bath-beach-sandbox.fort.json</code>) to your Compose project. For <code>v0.7.0</code>, use <code>podman-compose</code> 1.6.0. Review the files before you run <code>fort up</code> and unlock at the prompt.</p>
       </div>
       <figure>
         <a href="fort-editor.png"><img src="fort-editor.png" width="880" height="391" alt="Open full-size Fort editor screenshot: three example keys with hidden values, DB_PASSWORD selected, encrypted file saved."></a>

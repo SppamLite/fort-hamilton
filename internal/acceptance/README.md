@@ -6,7 +6,7 @@ Run the build commands from the repository root on Linux `amd64`. Use [Babashka]
 
 The offline launch test uses a 15-row terminal to exercise a two-page review. The Debian kit uses a larger terminal so the test plan fits on one page.
 
-If you run `fort up` manually, review `Confirm launch` before you enter the private key. If the review spans several pages, the subtitle shows your position, for example `Page 1/3`. When the footer shows `↓ Next`, press Down once to read the next page. On the last page, press `y` when you see `y Confirm`. Use the same keys to review setup in `Create secrets`.
+For manual launches, follow [Review before you confirm](../../README.md#review-before-you-confirm).
 
 `bb check` runs the fixture and recorder tests. CI also runs `bb test-offline` and the Debian kit self-test. Only the live tests use real Podman.
 
@@ -109,3 +109,25 @@ The test refuses to reuse a project with existing containers, secrets, or a pod.
 - After the test deletes the document and both keys, `Logs` lists the stopped container as `exited` and shows the last 100 lines from standard output and standard error. The test does not follow live logs.
 
 The test removes its containers and secrets, removes the matching empty pod without force, and makes sure that none remain.
+
+## Two-file API deployment
+
+Use a clean Debian 13 `amd64` guest with the [runtime packages](#debian-13-acceptance-kit), Cockpit and `cockpit-podman`. Test the installed `/usr/bin/fort` as a non-root user. Record the package and executable hashes, OS, runtime versions, Compose revision, image digest and results. Keep tokens and keys out of command arguments, reports and transcripts. Destroy the guest even if the test fails.
+
+Use the [upstream template](https://github.com/SppamLite/fort-secret-api/blob/1e66ca6890bc2814af94f66c92fa9d94bfbca9e5/compose.yaml) with only `APP_ENV` and `API_TOKEN` from Fort. Set `services.api.image` to `ghcr.io/sppamlite/fort-secret-api@sha256:b31cf134ec7d9b0f0b35be892ca154d7cb55f77ddac0a493fbfb53327f8e7702`. The [local demo](../../examples/secret-api/) uses public credentials and selects all 12 inputs, so it tests a different setup.
+
+1. On the workstation, use `Create secrets` to prepare `secret-api-production.fort.json` with `APP_ENV=production` and a disposable token. Edit a copy under the same key to use `APP_ENV=staging` and a different token.
+2. Transfer only `compose.yaml` and the first document. Pull the pinned image without registry credentials as the deployment user.
+3. Before the first launch, test `/usr/bin/fort up` over SSH and in Cockpit’s terminal. Review the image and targets. Paste a wrong key at the masked prompt and cancel after rejection. No containers or secrets may appear. Repeat with the correct key over SSH. In Cockpit, inspect the running container and startup logs.
+4. Temporarily reference an unavailable image. Expect refusal before unlock and unchanged container and secret IDs. Restore the pinned Compose file.
+5. Replace the document at the same path. Run `/usr/bin/fort up` in Cockpit’s terminal and paste the correct key. Test the rotated credentials, restart the container without another unlock and test again.
+6. Make sure only the two project files and two active project secrets remain. Look for a saved key on the guest. Neither token nor the private key may appear in terminal output, responses or logs.
+
+At each stage below, use a private connection to the guest’s loopback port 8080. Require `GET /healthz` to return HTTP 200 and `{"status":"ok"}` within 30 seconds. Test `GET /api/env-variables` before moving on:
+
+| Stage | Missing or wrong token | Original token | Replacement token |
+| --- | --- | --- | --- |
+| Initial launch and failed preflight | 401 | 200, `APP_ENV=production` | 401 |
+| Rotation and restart | 401 | 401 | 200, `APP_ENV=staging` |
+
+Every authenticated 200 response must report `API_TOKEN_SOURCE=/run/secrets/api-token`, `LOG_LEVEL=info` and `SQLITE_PATH=/data/messages.db`.
