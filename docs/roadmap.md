@@ -4,7 +4,7 @@
 
 ## Before production use
 
-- [ ] Obtain an independent review of the [version 1 format](encryption.md) and its implementation. Record the revision, reviewer, findings and resolution of each blocker.
+- [ ] Obtain an independent review of the [version 1 format](encryption.md) and its implementation. Record the revision, reviewer, findings and resolution of each blocker. Give the reviewer the [brief](encryption.md#reviewer-brief). An [AI review](encryption.md#review-record) found no blockers, but does not replace this review.
 - [ ] Decide whether the [security limits](../README.md#security) fit the deployment. The server handles the key in memory and Podman can retain plaintext. Review clipboard history, terminal recording, swap, crash dumps, disk encryption and backups on both machines.
 - [ ] With dummy credentials, [restore an encrypted offline key backup](../README.md#key-backup-and-recovery) on a trusted machine without the original workstation. Interrupt setup and [key replacement](encryption.md#editing-durability-and-rotation) separately and practice recovery after each interruption.
 - [ ] Rehearse a leaked private key. Replace the key pair, revoke and reissue the application credentials at their source, then redeploy. Make sure the old credentials no longer work.
@@ -19,6 +19,7 @@
 
 These are not release requirements. Keep local `.env` development independent of Podman. Leave container policy to Compose and the runtime.
 
+- Reproduce split bracketed-paste markers over a slow SSH link. Fix them in Ultraviolet or Fort's input reader without delaying a lone Esc.
 - Consider `fort stop` without an unlock. Use the launch lock and preserve containers, networks, volumes and secrets.
 - Extend mouse controls beyond the editor. Preserve keyboard access, explicit confirmation, selection and paste in Cockpit and SSH terminals.
 - Review [signed index dates](releases.md#monitor-the-signed-index) before changing the seven-day alert or setting a client age limit. Evaluate signed RPM installation on Fedora separately.

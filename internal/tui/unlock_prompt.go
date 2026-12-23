@@ -54,11 +54,7 @@ func (p *privateInput) parse() (*identity.PrivateKey, error) {
 	if p.overflow {
 		return nil, errors.New("private key input is too long")
 	}
-	input := string(p.data)
-	if strings.HasPrefix(input, "@") {
-		return nil, errors.New("paste the private key, not a file path")
-	}
-	return identity.Parse(input)
+	return identity.Parse(string(p.data))
 }
 
 func (m *model) inspect(next screen) tea.Cmd {
@@ -113,8 +109,8 @@ func (m *model) unlockKey(key tea.KeyPressMsg) tea.Cmd {
 	case "tab":
 		p.append("\t", true)
 	case "enter":
-		// Without bracketed paste a CR inside a file is indistinguishable
-		// from Enter. Never submit a prefix, even across slow SSH reads.
+		// Without bracketed paste, a pasted line break can look like Enter.
+		// Wait for explicit submission, even across slow SSH reads.
 		if p.raw {
 			if !m.tooSmall() {
 				p.append("\n", true)
@@ -175,7 +171,7 @@ func (m *model) unlockBody() (string, string, []string, []string) {
 	if m.keyChange == renameKey {
 		rows = append(rows, wrap("New key name: "+m.setup.name, w)...)
 	}
-	keys := []string{"Paste the private key", "Esc Cancel"}
+	keys := []string{"Paste the private key line", "Esc Cancel"}
 	switch {
 	case m.private.overflow:
 		rows = append(rows, warn.Render("Input too long. Esc to cancel."))

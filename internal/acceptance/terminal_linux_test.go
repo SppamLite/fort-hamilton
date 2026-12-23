@@ -7,6 +7,7 @@ import (
 	"math"
 	"os"
 	"os/exec"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -17,6 +18,11 @@ import (
 )
 
 const mask = "••••"
+
+// The format hint names the prefix without revealing key material.
+const keyPrefixError = "start with AGE-SECRET-KEY-PQ-1"
+
+var keyPrefixNotice = regexp.MustCompile(keyPrefixError + `\b`)
 
 type step struct{ prompt, keys string }
 
@@ -83,7 +89,7 @@ func driveSession(t *testing.T, binary, dir string, env, args []string, steps []
 		}
 	}
 	err := cmd.Wait()
-	if leaked(output.String()) {
+	if leaked(keyPrefixNotice.ReplaceAllString(output.String(), "")) {
 		t.Fatal("plaintext credential in terminal output")
 	}
 	if index != len(steps) || cmd.ProcessState.ExitCode() != status {

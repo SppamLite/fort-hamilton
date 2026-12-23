@@ -24,7 +24,7 @@ image=$(awk '$1 == "image:" {print $2}' compose.yaml) &&
   fort up
 ```
 
-[Review and confirm](../../README.md#review-before-you-confirm) the pinned image, the 11 environment variables and the token mount. At the [unlock prompt](../../README.md#unlock-prompts), paste the contents of `secret-api-staging.private` from your workstation, not its path.
+[Review and confirm](../../README.md#review-before-you-confirm) the pinned image, the 11 environment variables and the token mount. At the [unlock prompt](../../README.md#unlock-prompts), paste only the key line from `secret-api-staging.private` on your workstation.
 
 ## Check the running API
 

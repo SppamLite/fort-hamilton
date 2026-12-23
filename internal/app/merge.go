@@ -115,6 +115,5 @@ func (e *Editor) finishMerge() error {
 		return err
 	}
 	e.saved, e.rows, e.revision = m.disk, rows, m.revision
-	e.syncPending = false
 	return nil
 }

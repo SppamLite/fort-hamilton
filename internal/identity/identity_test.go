@@ -116,19 +116,31 @@ func TestRedaction(t *testing.T) {
 	}
 }
 
-func TestParsePaste(t *testing.T) {
+func TestParsePrivateFile(t *testing.T) {
 	key := newKey(t)
 	encoded := key.ExportPrivate()
 	for _, eol := range []string{"\n", "\r\n", "\r"} {
-		pasted := strings.Join([]string{"", "# key name: ../ignored", "# public key: not trusted", "", "\t" + encoded + " ", "# trailing comment", ""}, eol)
-		got, err := Parse(pasted)
+		input := strings.Join([]string{"", "# key name: ../ignored", "# public key: not trusted", "", "\t" + encoded + " ", "# trailing comment", ""}, eol)
+		got, err := parsePrivateFile(input)
 		if err != nil || got.PublicKey() != key.PublicKey() || got.ExportPrivate() != encoded {
-			t.Fatal("failed to parse commented paste")
+			t.Fatal("failed to parse a key file with comments")
 		}
 	}
 	atLimit := "#" + strings.Repeat("x", maxPrivateSize-len(encoded)-2) + "\n" + encoded
-	if _, err := Parse(atLimit); err != nil {
+	if _, err := parsePrivateFile(atLimit); err != nil {
 		t.Fatal(err)
+	}
+}
+
+const prefixError = "start with AGE-SECRET-KEY-PQ-1"
+
+func TestParsePaste(t *testing.T) {
+	key := newKey(t)
+	for _, ending := range []string{"", "\n", "\r", "\r\n", "\t \r\n"} {
+		got, err := Parse(key.ExportPrivate() + ending)
+		if err != nil || got.PublicKey() != key.PublicKey() {
+			t.Fatal("failed to parse the private key line")
+		}
 	}
 }
 
@@ -139,25 +151,27 @@ func TestParseRejectsInvalidInput(t *testing.T) {
 	}
 	key := newKey(t)
 	secret := key.ExportPrivate()
-	for name, input := range map[string]string{
-		"empty": "", "comments": "# nothing here\n", "truncated": secret[:len(secret)-1],
-		"public": key.PublicKey(), "unsupported": legacy.String(), "bad checksum": secret + "Q",
-		"multiple": secret + "\n# second\n" + secret, "mixed": legacy.String() + "\r" + secret,
-		"trailing data": secret + "\ndo-not-echo", "inline": secret + " # comment",
-		"invalid UTF-8": "# \xff\n" + secret, "oversize": secret + "\n#" + strings.Repeat("x", maxPrivateSize),
+	for _, tc := range []struct{ name, input, want string }{
+		{"empty", "", prefixError},
+		{"whole file", "# do-not-echo\n" + secret, prefixError},
+		{"leading space", " " + secret, prefixError},
+		{"leading newline", "\r\n" + secret, prefixError},
+		{"public key", key.PublicKey(), prefixError},
+		{"classical key", legacy.String(), prefixError},
+		{"plugin key", "AGE-PLUGIN-EXAMPLE-1do-not-echo", prefixError},
+		{"lowercase", strings.ToLower(secret), prefixError},
+		{"truncated", secret[:len(secret)-1], "invalid private key; use the complete key line"},
+		{"bad checksum", secret + "Q", "invalid private key; use the complete key line"},
+		{"inline comment", secret + " # do-not-echo", "invalid private key; use the complete key line"},
+		{"invalid UTF-8", secret + "\xff", "invalid private key; use the complete key line"},
+		{"multiple keys", secret + "\n" + secret, "enter exactly one private key line"},
+		{"trailing comment", secret + "\ndo-not-echo", "enter exactly one private key line"},
+		{"oversize", secret + strings.Repeat(" ", maxPrivateSize), errTooLarge.Error()},
 	} {
-		t.Run(name, func(t *testing.T) {
-			got, err := Parse(input)
-			if err == nil || got != nil {
-				t.Fatal("accepted invalid private key input")
-			}
-			if name == "unsupported" && !strings.Contains(err.Error(), "unsupported") {
-				t.Fatal("unsupported key type not distinguished from malformed input")
-			}
-			for _, raw := range []string{"do-not-echo", "AGE-", "age1", "X25519", "ML-KEM", "quantum", "identity"} {
-				if strings.Contains(err.Error(), raw) {
-					t.Fatal("private key error contains input or implementation details")
-				}
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := Parse(tc.input)
+			if got != nil || err == nil || err.Error() != tc.want {
+				t.Fatal("expected a safe private key error")
 			}
 		})
 	}
@@ -170,7 +184,7 @@ func FuzzParse(f *testing.F) {
 	f.Fuzz(func(t *testing.T, text string) {
 		key, err := Parse(text)
 		if err != nil {
-			if key != nil || strings.Contains(err.Error(), "AGE-") {
+			if key != nil || (err.Error() != prefixError && strings.Contains(err.Error(), "AGE-")) {
 				t.Fatal("partial result or key material in an error")
 			}
 			return

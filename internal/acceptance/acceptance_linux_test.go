@@ -49,6 +49,13 @@ func read(t *testing.T, path string) string {
 	return string(data)
 }
 
+func readPrivateLine(t *testing.T, path string) string {
+	t.Helper()
+	key, err := identity.ReadPrivate(path)
+	must(t, err)
+	return key.ExportPrivate()
+}
+
 func write(t *testing.T, path, data string) {
 	t.Helper()
 	must(t, os.WriteFile(path, []byte(data), 0o600))

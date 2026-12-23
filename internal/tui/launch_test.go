@@ -147,11 +147,11 @@ func TestLaunchUnlocksOnceWithoutAnEditor(t *testing.T) {
 					t.Fatal(err)
 				}
 				m.Update(tea.PasteMsg{Content: "@" + path})
-				if cmd := press(m, tea.KeyEnter, 0); cmd != nil || m.screen != unlock || !m.warning || len(m.private.data) != 0 || c.calls != 0 || !strings.Contains(m.notice, "not a file path") || strings.Contains(rendered(t, m), "changed-name.private") {
+				if cmd := press(m, tea.KeyEnter, 0); cmd != nil || m.screen != unlock || !m.warning || len(m.private.data) != 0 || c.calls != 0 || m.notice != keyPrefixError || strings.Contains(rendered(t, m), "changed-name.private") {
 					t.Fatal("a valid key path must be rejected without echoing it or launching")
 				}
 			}
-			m.Update(tea.PasteMsg{Content: "# dummy\r\n" + key.ExportPrivate() + "\r\n"})
+			m.Update(tea.PasteMsg{Content: key.ExportPrivate() + "\r\n"})
 			cmd := press(m, tea.KeyEnter, 0)
 			if m.screen != launchBusy || len(m.private.data) != 0 || m.session != nil {
 				t.Fatal("launch should clear the form and never create an editor session")

@@ -101,7 +101,7 @@ The test runner creates fresh dummy key pairs and two encrypted documents. The t
 The test refuses to reuse a project with existing containers, secrets, or a pod. It tests [`fort up`](../../README.md#launch-with-fort-up) in a simulated terminal:
 
 - Fort rejects missing project files and a symlink in place of the encrypted document. After the test confirms the launch, a wrong key with the right name prompts a retry. Before unlock, Fort can only ask Podman for the runtime versions and local image details.
-- Fort masks a multiline key paste with comments. After the paste, the test looks for private key text and dummy plaintext in the project’s top-level files.
+- Fort masks the pasted private key line. After the paste, the test looks for private key text and dummy plaintext in the project’s top-level files.
 - `check` runs as container UID 0 and `worker` as UID 1000. Each reads its own `/run/secrets/app-token` and `FORT_SMOKE_TOKEN` and the same `/run/secrets/shared` file. The test compares hashes from inside each container and reports the worker mount’s owner, group and mode. Fort leaves permissions to Podman.
 - Five secrets must exist for the project. The sixth value has a declaration but no service requests it. The recorder rejects dummy values in Podman arguments and its process environment. The test also scans container logs.
 - A missing image stops the launch without changing the running container or its secrets.

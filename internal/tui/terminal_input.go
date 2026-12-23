@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"bytes"
 	"io"
 	"os"
 	"unicode/utf8"
@@ -25,16 +26,24 @@ func terminalInput(r io.Reader) io.Reader {
 	return in
 }
 
+const (
+	pasteStart = "\x1b[200~"
+	pasteEnd   = "\x1b[201~"
+)
+
 type checkedInput struct {
 	src     io.Reader
 	partial []byte
+	started int // Bytes of pasteStart seen so far.
+	pasting bool
 }
 
-// Ultraviolet drops RuneError in both raw and bracketed input. Signal it
-// with NUL instead: the value field rejects Ctrl+Space and pasted NUL.
-// Keep incomplete UTF-8 across reads without reading ahead on the TTY.
+// Ultraviolet drops RuneError in both raw and bracketed input, and escape
+// sequences inside a bracketed paste. Signal them with NUL instead: the value
+// field rejects Ctrl+Space and pasted NUL. Keep incomplete UTF-8 and paste end
+// markers across reads without reading ahead on the TTY.
 func (in *checkedInput) Read(p []byte) (int, error) {
-	if len(p) < utf8.UTFMax {
+	if len(p) < len(pasteEnd) {
 		return 0, io.ErrShortBuffer
 	}
 	start := copy(p, in.partial)
@@ -48,7 +57,32 @@ func (in *checkedInput) Read(p []byte) (int, error) {
 			break
 		}
 		r, size := utf8.DecodeRune(data)
-		if r == utf8.RuneError {
+		dropped := r == utf8.RuneError
+		switch {
+		case !in.pasting:
+			switch data[0] {
+			case pasteStart[in.started]:
+				in.started++
+			case pasteStart[0]:
+				in.started = 1
+			default:
+				in.started = 0
+			}
+			if in.started == len(pasteStart) {
+				in.started, in.pasting = 0, true
+			}
+		case r == '\x1b':
+			if err == nil && len(data) < len(pasteEnd) && bytes.HasPrefix([]byte(pasteEnd), data) {
+				in.partial = append(in.partial, data...)
+				return written, nil
+			}
+			if bytes.HasPrefix(data, []byte(pasteEnd)) {
+				in.pasting, size = false, len(pasteEnd)
+			} else {
+				dropped = true
+			}
+		}
+		if dropped {
 			p[written] = 0
 			written++
 		} else {

@@ -14,7 +14,7 @@ func offlineEnv(tools, home string) []string {
 
 func editAndReopen(t *testing.T, binary, dir string, env []string, name, keyPath, suffix string) {
 	t.Helper()
-	key := read(t, keyPath)
+	key := readPrivateLine(t, keyPath)
 	prompt := "Enter the private key for " + name + ":"
 	document := dir + "/" + name + ".fort.json"
 	before := read(t, document)
@@ -22,7 +22,7 @@ func editAndReopen(t *testing.T, binary, dir string, env []string, name, keyPath
 		{"Edit secrets", "\r"},
 		{prompt, paste("@" + keyPath)},
 		{mask, "\r"},
-		{"not a file path", paste(key)},
+		{keyPrefixError, paste(key)},
 		{mask, "\r"},
 		{"API_TOKEN", "\r"},
 		{"[Done]", "\t\x05" + paste(suffix) + "\x1b[B\r"},
@@ -106,7 +106,7 @@ func runOffline(t *testing.T, binary string) {
 	must(t, err)
 	write(t, path, string(data))
 	// Match footers: a partial redraw may emit only the changed page digit.
-	steps := []step{{"↓ Next", "\x1b[B"}, {"y Confirm", "y"}, {"Enter the private key for " + name + ":", paste(read(t, keyPath))}, {mask, "\r"}}
+	steps := []step{{"↓ Next", "\x1b[B"}, {"y Confirm", "y"}, {"Enter the private key for " + name + ":", paste(readPrivateLine(t, keyPath))}, {mask, "\r"}}
 	out := session(t, binary, server, env, args, steps, 15, 1)
 	for _, want := range []string{"Confirm launch", "authenticate", "API_TOKEN", "/run/secrets/api-token", path, compose} {
 		if !strings.Contains(out, want) {
@@ -160,12 +160,12 @@ func runSelfTest(t *testing.T, binary string) {
 		}
 		up(t, binary, dir, env, "", missing, false)
 		write(t, root+"/image", "")
-		up(t, binary, dir, env, read(t, fixtures+"/wrong.private"), "", true)
+		up(t, binary, dir, env, readPrivateLine(t, fixtures+"/wrong.private"), "", true)
 		if exists(root + "/called") {
 			t.Fatal("preflight or wrong key invoked more than probes")
 		}
 		write(t, root+"/image", "")
-		up(t, binary, dir, env, read(t, keyPath), missing, false)
+		up(t, binary, dir, env, readPrivateLine(t, keyPath), missing, false)
 		must(t, os.Remove(root+"/called"))
 	}
 }

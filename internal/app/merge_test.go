@@ -46,6 +46,18 @@ func TestMergeAddAndDeleteConflicts(t *testing.T) {
 	}
 }
 
+func TestMergeKeepsPendingSync(t *testing.T) {
+	rows := secrets.Document{{Key: "KEY"}}
+	store := &memoryStore{rows: rows}
+	e := &Editor{key: generateIdentity(t), store: store, rows: slices.Clone(rows), saved: slices.Clone(rows), syncPending: true}
+	if err := e.BeginMerge(); err != nil {
+		t.Fatal(err)
+	}
+	if !e.SyncPending() || e.Dirty() {
+		t.Fatal("a merge does not sync the directory")
+	}
+}
+
 func TestOversizedMergePreservesDraft(t *testing.T) {
 	disk := make(secrets.Document, 4096)
 	for i := range disk {

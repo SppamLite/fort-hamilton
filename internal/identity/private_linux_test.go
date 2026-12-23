@@ -85,7 +85,7 @@ func TestAgeKeygen(t *testing.T) {
 	if err != nil {
 		t.Fatal("age-keygen failed to generate a test key")
 	}
-	parsed, err := Parse(string(data))
+	parsed, err := parsePrivateFile(string(data))
 	if err != nil || !bytes.Contains(data, []byte("# public key: "+parsed.PublicKey())) {
 		t.Fatal("could not import a commented age-keygen file")
 	}
@@ -227,7 +227,7 @@ func TestReadPrivate(t *testing.T) {
 		t.Fatal("missing file not reported")
 	}
 	key := newKey(t)
-	for _, data := range []string{"", "# do-not-echo", key.ExportPrivate() + "\n" + key.ExportPrivate(), key.ExportPrivate() + "\n#" + strings.Repeat("x", maxPrivateSize)} {
+	for _, data := range []string{"", "# do-not-echo", "# \xff\n" + key.ExportPrivate(), key.ExportPrivate() + "\n" + key.ExportPrivate(), key.ExportPrivate() + "\n#" + strings.Repeat("x", maxPrivateSize)} {
 		if err := os.WriteFile(path, []byte(data), 0o600); err != nil {
 			t.Fatal(err)
 		}

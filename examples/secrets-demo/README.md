@@ -18,7 +18,7 @@ demo_dir=$(mktemp -d) &&
 ```
 
 1. Choose `Edit secrets`.
-2. At the [masked prompt](../../README.md#unlock-prompts), paste the contents of `demo-staging.private`. Press the unlock shortcut shown on screen.
+2. At the [masked prompt](../../README.md#unlock-prompts), paste only the key line from `demo-staging.private`. Press the unlock shortcut shown on screen.
 3. Use `↑` or `↓` to select a row. Values start hidden. Choose `Reveal` to show the value or press `Enter` to edit the row.
 4. Press `Esc` to go back and `q` to quit.
 

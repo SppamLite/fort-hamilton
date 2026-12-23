@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -66,6 +67,10 @@ func complete(t *testing.T, m *model, cmd tea.Cmd) {
 	m.Update(cmd())
 }
 
+const keyPrefixError = "start with AGE-SECRET-KEY-PQ-1"
+
+var keyPrefixNotice = regexp.MustCompile(keyPrefixError + `\b`)
+
 func rendered(t *testing.T, m *model) string {
 	t.Helper()
 	view := m.View()
@@ -73,8 +78,12 @@ func rendered(t *testing.T, m *model) string {
 		t.Fatal("expected an alternate screen")
 	}
 	plain := ansi.Strip(view.Content)
+	checked := plain
+	if m.screen == unlock && m.warning && m.notice == keyPrefixError {
+		checked = keyPrefixNotice.ReplaceAllString(plain, "")
+	}
 	for _, term := range []string{"post-quantum", "x25519", "ml-kem", "age key", "encryption", "aes-", "sha-256", "age-secret-key-"} {
-		if strings.Contains(strings.ToLower(plain), term) {
+		if strings.Contains(strings.ToLower(checked), term) {
 			t.Fatalf("screen %d contains %q", m.screen, term)
 		}
 	}

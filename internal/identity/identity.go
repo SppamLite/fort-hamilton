@@ -32,26 +32,36 @@ func Generate() (*PrivateKey, error) {
 	return &PrivateKey{key: key}, nil
 }
 
-const maxPrivateSize = 64 << 10
+const (
+	maxPrivateSize   = 64 << 10
+	privateKeyPrefix = "AGE-SECRET-KEY-PQ-1"
+)
 
 var errTooLarge = errors.New("private key input exceeds the 64 KiB limit")
 
-// Parse accepts a pasted key or a single-key file, including blank lines and
-// descriptive comments. Terminals can deliver line breaks as CR, LF or CRLF.
-func Parse(pasted string) (*PrivateKey, error) {
-	if len(pasted) > maxPrivateSize {
+// Parse accepts only the private key line for pasted or typed input.
+func Parse(input string) (*PrivateKey, error) {
+	if len(input) > maxPrivateSize {
 		return nil, errTooLarge
 	}
-	if !utf8.ValidString(pasted) {
+	return parsePrivateLine(strings.TrimRight(input, " \t\r\n"))
+}
+
+// parsePrivateFile accepts blank lines and descriptive comments around one key.
+func parsePrivateFile(input string) (*PrivateKey, error) {
+	if len(input) > maxPrivateSize {
+		return nil, errTooLarge
+	}
+	if !utf8.ValidString(input) {
 		return nil, errors.New("invalid private key text")
 	}
 	var encoded string
-	for pasted != "" {
-		line := pasted
-		if end := strings.IndexAny(pasted, "\r\n"); end >= 0 {
-			line, pasted = pasted[:end], pasted[end+1:]
+	for input != "" {
+		line := input
+		if end := strings.IndexAny(input, "\r\n"); end >= 0 {
+			line, input = input[:end], input[end+1:]
 		} else {
-			pasted = ""
+			input = ""
 		}
 		line = strings.Trim(line, " \t")
 		if line == "" || strings.HasPrefix(line, "#") {
@@ -65,12 +75,19 @@ func Parse(pasted string) (*PrivateKey, error) {
 	if encoded == "" {
 		return nil, errors.New("a private key is required")
 	}
-	if strings.HasPrefix(encoded, "AGE-SECRET-KEY-1") || strings.HasPrefix(encoded, "AGE-PLUGIN-") {
-		return nil, errors.New("unsupported private key type")
+	return parsePrivateLine(encoded)
+}
+
+func parsePrivateLine(encoded string) (*PrivateKey, error) {
+	if !strings.HasPrefix(encoded, privateKeyPrefix) {
+		return nil, errors.New("start with " + privateKeyPrefix)
+	}
+	if strings.ContainsAny(encoded, "\r\n") {
+		return nil, errors.New("enter exactly one private key line")
 	}
 	key, err := age.ParseHybridIdentity(encoded)
 	if err != nil {
-		return nil, errors.New("invalid private key; check that the entire key was pasted")
+		return nil, errors.New("invalid private key; use the complete key line")
 	}
 	return &PrivateKey{key: key}, nil
 }

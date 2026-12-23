@@ -306,6 +306,7 @@ func runLive(t *testing.T, binary string, debian bool) {
 	fixtures := makeFixtures(t, root)
 	key := filepath.Join(fixtures, "launch.private")
 	wrong := filepath.Join(fixtures, "wrong.private")
+	keyLine := readPrivateLine(t, key)
 	project := filepath.Join(root, "project")
 	must(t, os.Mkdir(project, 0o700))
 	compose := filepath.Join(project, "compose.yaml")
@@ -353,13 +354,13 @@ func runLive(t *testing.T, binary string, debian bool) {
 	launch("", "encrypted document must be a regular file", false)
 	must(t, os.Remove(encrypted))
 	must(t, os.Rename(initial, encrypted))
-	launch(read(t, wrong), "", true)
+	launch(readPrivateLine(t, wrong), "", true)
 	if exists(called) {
 		t.Fatal("failed discovery or unlock invoked more than version and image probes")
 	}
 	p.requireEmpty()
 
-	launch(read(t, key), "", false)
+	launch(keyLine, "", false)
 	if !exists(filepath.Join(root, "create-seen")) {
 		t.Fatal("the Podman recorder did not see container creation")
 	}
@@ -391,7 +392,7 @@ func runLive(t *testing.T, binary string, debian bool) {
 	if debian {
 		p.checkCollision(func(reserved string) {
 			write(t, compose, strings.Replace(definition, "  check:\n", "  check:\n    container_name: "+reserved+"\n", 1))
-			launch(read(t, key), "not uniquely owned", false)
+			launch(keyLine, "not uniquely owned", false)
 		})
 		unchanged()
 	}
@@ -399,13 +400,13 @@ func runLive(t *testing.T, binary string, debian bool) {
 	must(t, os.Rename(filepath.Join(fixtures, "rotated.json"), encrypted))
 	if debian {
 		write(t, filepath.Join(root, "fail-observer"), "")
-		launch(read(t, key), partialFailure, false)
+		launch(keyLine, partialFailure, false)
 		if !exists(filepath.Join(root, "injected")) {
 			t.Fatal("observer failure was not exercised")
 		}
 		old = p.checkPartial(original, old)
 	}
-	launch(read(t, key), "", false)
+	launch(keyLine, "", false)
 	rotated := p.checkValues(rotatedValue)
 	worker := p.container("worker")
 	if rotated == original || worker == originalWorker {
@@ -413,7 +414,7 @@ func runLive(t *testing.T, binary string, debian bool) {
 	}
 	p.checkPruned(old)
 	if debian {
-		p.checkInterruptions(binary, project, env, read(t, key), func() { launch(read(t, key), "", false) })
+		p.checkInterruptions(binary, project, env, keyLine, func() { launch(keyLine, "", false) })
 		rotated, worker = p.container("check"), p.container("worker")
 	}
 	p.run("restart", "--time", "2", rotated, worker)

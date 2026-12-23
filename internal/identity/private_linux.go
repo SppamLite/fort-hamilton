@@ -130,5 +130,5 @@ func ReadPrivate(path string) (*PrivateKey, error) {
 	if err != nil {
 		return nil, errors.New("could not read the private key file")
 	}
-	return Parse(string(data))
+	return parsePrivateFile(string(data))
 }

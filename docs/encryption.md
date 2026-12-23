@@ -8,7 +8,9 @@ For everyday use, see [unlock prompts](../README.md#unlock-prompts) and [key bac
 
 Fort generates one native age hybrid key pair (ML-KEM-768 + X25519) with `filippo.io/age` v1.4.0 when you create or import a document. Keep the [private key](../README.md#create-an-encrypted-file) in a trusted directory outside the project. Fort needs no separate public key file and supports no other key provider.
 
-The private key file starts with three `# ` comments: the key name, UTC creation time and public key. One `AGE-SECRET-KEY-PQ-1…` line follows. Fort accepts up to 65,536 bytes of UTF-8, including comments, blank lines, CR, LF, CRLF and surrounding ASCII spaces or tabs. It rejects multiple keys, plugins and classical-only keys.
+Fort writes three `# ` comments to the private key file: the key name, UTC creation time and public key. The private key follows on one line that starts with `AGE-SECRET-KEY-PQ-1`.
+
+At the [masked prompt](../README.md#unlock-prompts), Fort requires the prefix at the start of the input. It ignores trailing ASCII spaces, tabs and line breaks. When Fort reads a key from a file, it also accepts comments, blank lines and leading ASCII spaces or tabs. It accepts CR, LF and CRLF line endings. The file must be a regular file with mode `0600` or `0400`. Both input methods accept up to 65,536 bytes of UTF-8 and reject multiple keys, plugins and classical-only keys.
 
 `Key details` shows public information before authentication. Never trust a filename, comment, key name or partial fingerprint. Never use a document field to infer a file path. Derive and compare the entire canonical public key.
 
@@ -42,7 +44,7 @@ Require each fixed field exactly once, with the spelling and type shown. Only th
 | `version` | Use the integer token `1` only. It fixes all algorithms. Reject other number forms. |
 | `keyName` | Use 1–128 ASCII characters matching `[A-Za-z0-9._-]+`, except `.` and `..`. To prevent accidental disclosure, reject `AGE-SECRET-KEY-` anywhere in the name, regardless of case. |
 | `publicKey` | Limit the text to 2,048 bytes. Parse it with `age.ParseHybridRecipient`. Require an exact match with its `String()` output. |
-| `wrappedKey` | Limit the decoded age file to 4,096 bytes. |
+| `wrappedKey` | Require a decoded age file of 1–4,096 bytes. |
 | `env` | Allow 0–4,096 entries. Names are case-sensitive and must match `[A-Za-z_][A-Za-z0-9_]*` in at most 255 ASCII bytes. |
 | `mac` | Encode the full 32-byte message authentication code (MAC). |
 
@@ -74,7 +76,7 @@ for each sorted entry: F(variableName) || F(encodedValue)
 Do not expose partial results or start deployment if any step fails. Keep the recovered master key in memory. Never send it to terminal output or a temporary file.
 
 1. Apply the [size and format rules](#exact-json-profile) to the full document. Parse exactly one private key with `age.ParseHybridIdentity`. Before unwrapping, make sure that the entire derived public key matches.
-2. Decode `wrappedKey`. Require a single hybrid stanza. Pass the binary file and matching key to `age.Decrypt`.
+2. Decode `wrappedKey`. Require a single hybrid stanza. `age.Decrypt` does not enforce this, so the reader must. Pass the binary file and matching key to `age.Decrypt`.
 3. Read the authenticated plaintext through the end of the file with a limit of 33 bytes. Require exactly 32 bytes, no trailing data and no read error.
 4. Derive `Kv` and `Ka`. Recompute the MAC from all protected fields. Compare it with the decoded MAC in constant time using `hmac.Equal`. Stop on any mismatch.
 5. Authenticate and decrypt every `env` value with the AAD for its original name. Apply the environment limits to all entries, even those that no service selects.
@@ -93,7 +95,7 @@ If the document changes after you open `Key details`, Fort stops the rename, rot
 
 Fort creates the private key file first without overwriting an existing file. It uses `0600` for the file and `0700` for new directories. [Back up the plaintext key separately](../README.md#key-backup-and-recovery). Before Fort installs the encrypted file, it locks the project directory and checks for any name that ends in `.fort.json`. Even if concurrent setups use different filenames, only one can install a document. The other can leave an unused private key. Keep the keys separate. If only the key exists after an interruption, keep it and retry setup with a new destination.
 
-To replace a document, Fort writes an encrypted temporary file with mode `0600` in the same directory. It syncs and closes that file, compares the original revision again, renames the temporary file atomically and syncs the directory. If the last sync fails, the new file is visible but may not survive a crash. On a [save retry](../README.md#editor-controls) without further edits, Fort checks the installed revision under the directory lock and retries the sync without rewriting the file.
+To replace a document, Fort writes an encrypted temporary file with mode `0600` in the same directory. It syncs and closes that file, compares the original revision again, renames the temporary file atomically and syncs the directory. If the last sync fails, the new file is visible but may not survive a crash. On a [save retry](../README.md#editor-controls) without further edits, Fort checks the installed revision under the directory lock and retries the sync without rewriting the file. Only editor saves offer this retry. Rename, rotation and key replacement report the failure but cannot retry it.
 
 If another process changed the file, Fort uses the current session key to authenticate the latest version. It compares each variable by name against the version you opened. A rename counts as a deletion and an addition. Fort combines independent edits in memory and asks you to [resolve conflicting changes](../README.md#editor-controls). If authentication or validation fails, Fort keeps your original draft.
 
@@ -104,6 +106,76 @@ Use trusted directories. Fort rejects symbolic links in private key and encrypte
 The key name, public key, variable names, ciphertext lengths and unchanged entries remain visible. The MAC is not a signature. Anyone with the public key can create a new valid document. Without a trusted revision counter, Fort also accepts an older valid file. Authenticate the distribution channel and revision independently.
 
 Old copies still unlock with their original private keys. If a key leaks, [replace the pair and change exposed application credentials](../README.md#key-backup-and-recovery) before redeployment. A new master key alone does not solve this problem. No service can recover a lost private key.
+
+## Reviewer brief
+
+Review the version 1 format and its implementation before production use. The reviewer must not have written either one. Record the exact commit, your name, your findings and how each blocker was resolved under [review record](#review-record). A blocker is any flaw that exposes a key or value, accepts a changed document, loses data or a key, or deploys something other than what was approved.
+
+### Scope
+
+| In scope | Code |
+| --- | --- |
+| Keys and private key files | [`internal/identity`](../internal/identity) |
+| Format, cryptography, storage and dotenv import | [`internal/secrets`](../internal/secrets) |
+| Editor sessions and merge | [`internal/app`](../internal/app) |
+| Unlock, paste handling and key changes | [`internal/tui`](../internal/tui) |
+| Use of decrypted values at launch | [`internal/project`](../internal/project) |
+
+Also check how Fort uses `filippo.io/age`, Bubble Tea and Ultraviolet. Auditing their internals, the Go cryptography packages, Podman, Compose and the release process is out of scope.
+
+### Threat model
+
+Protect the private key, the secret values and the integrity of each authenticated document.
+
+Assume an attacker can:
+
+- Read, change, replace or replay the encrypted document and other project files.
+- Supply a hostile document or dotenv file, including oversized and malformed input.
+- Change files while Fort is running, or interrupt Fort at any step.
+
+The design does not protect against:
+
+- A compromised host, deployment account, container runtime, terminal or clipboard.
+- Recovery of secrets from process memory, swap or core dumps.
+- A stolen private key.
+- A new valid document made with the public key, or replay of an older one. See [what authentication does not prove](#what-authentication-does-not-prove).
+- Podman keeping deployed values in plaintext.
+
+Say whether these exclusions are acceptable, and whether any user-facing text promises more than Fort provides.
+
+### Where to look first
+
+1. **Unlock order:** [`unlock` and `unwrap`](../internal/secrets/envelope.go). No plaintext may escape before the key match, unwrap and MAC checks succeed.
+2. **Framing and key separation:** [`derive`, `aad` and `mac`](../internal/secrets/auth.go). Look for two different documents that produce the same MAC input, and check the [nonce limit](#editing-durability-and-rotation), which Fort does not enforce.
+3. **Parser:** [`parse`](../internal/secrets/format.go). It relies on `encoding/json/v2` to reject duplicate and unknown members.
+4. **Replacement and interruption:** [`replace`, `install` and `Rotate`](../internal/secrets/store_linux.go). An external writer can still race the final rename. A new private key must be safe on disk before the document depends on it.
+5. **Key and value input:** [`checkedInput`](../internal/tui/terminal_input.go) and [the unlock prompt](../internal/tui/unlock_prompt.go). The paste escape check is new. It can return no bytes and no error while it waits for the rest of a marker.
+6. **Merge:** [`BeginMerge` and `finishMerge`](../internal/app/merge.go). Check deletions, renames, empty values and a failed directory sync.
+7. **Launch:** [`launch_linux.go`](../internal/project/launch_linux.go). The approved document and Compose file must be the ones deployed.
+
+Start with `bb check` and `bb race`. `TestAgeUnwrap` needs the `age` command and is skipped without it. Form your own view before you read the AI review record below.
+
+## Review record
+
+This review was done by an AI, not by an independent human reviewer. It does not close the [roadmap item](roadmap.md#before-production-use).
+
+| | |
+| --- | --- |
+| Date | 2026-12-23 |
+| Revision | `455829a` |
+| Reviewer | Claude Sonnet 5.6 in Zed, with two subagents |
+| Methods | Code reading, a second reader and writer built from this document and compared with Fort, fault and race reproductions, short fuzz runs, `go test -race` and `govulncheck` |
+| Blockers | None found |
+
+| Finding | Severity | Resolution |
+| --- | --- | --- |
+| A merge after a failed directory sync cleared the pending warning. | Low | Fixed after `455829a` |
+| Some escape sequences disappeared from pasted values without a warning. | Low | Fixed after `455829a`. Fort now rejects the value. |
+| This document omitted the `wrappedKey` minimum, the key file modes and the need for an explicit stanza check. | Low | Fixed after `455829a` |
+| Rename, rotation and key replacement cannot retry a failed directory sync. | Informational | Documented under [editing and durability](#editing-durability-and-rotation) |
+| A delayed, split paste marker can corrupt input or stop the interface from responding. Reproduced with a test program, not over SSH. | Low | Open, on the [roadmap](roadmap.md#later-ideas) |
+
+Not covered: power loss, a real SSH session with a slow link, and the internals of `filippo.io/age` and the Go cryptography packages.
 
 ## Independent vectors
 
