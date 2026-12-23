@@ -6,8 +6,7 @@ The release target is a fresh install on Debian 13 (`trixie`) `amd64` through Cl
 
 ## Review follow-up
 
-- [ ] Warn before `fort up` starts a service with a project-scoped named volume. Fort derives the project name from the Compose file path. Switching to Fort or moving the file can start a database on a new, empty volume. Explain how to reuse the original volume with an explicit `name` in the [Compose guide](compose-secrets.md).
-- [ ] Test an existing database with dummy data on rootless Podman. Try the first `fort up` and a move of `compose.yaml` with and without an explicit volume `name`. Make sure that the original data stays intact and that the explicit name keeps it visible.
+- [ ] Start a database with dummy data under rootless `podman compose up`. Make sure that the first `fort up` uses the same [named volume](compose-secrets.md#naming-and-replacement) and reads the data. Repeat with an explicit volume `name` after moving the project to a directory with a different name.
 - [ ] Reproduce `Ctrl+C` with a typed change that the user has not applied with `Done`. If Fort drops the edit, prompt before discarding it and add a regression test.
 - [ ] Test access through a `0711` parent directory as a non-root user. Allow traversal without read permission on the parent. Keep the existing checks on symbolic links and the destination directory.
 - [ ] Explain where `.env` imports differ from Node 22 `util.parseEnv`. Decide whether to warn about unquoted `#` and double backslashes in double quotes without displaying values.

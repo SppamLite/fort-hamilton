@@ -94,10 +94,11 @@ func TestLaunchProvider(t *testing.T) {
 	if !filepath.IsAbs(provider) {
 		t.Skip("set FORT_TEST_LAUNCH_PROVIDER to an absolute podman-compose path")
 	}
+	t.Setenv("COMPOSE_PROJECT_NAME", "")
 	plan := launchFixture(t)
 	plan.env = []string{"PATH=" + filepath.Dir(plan.podman) + ":/usr/bin", "HOME=" + t.TempDir(), "TEST_PROVIDER=" + provider}
 	fixture := strings.ReplaceAll(launchYAML, "localhost/app:1", "docker.io/library/busybox:1")
-	fixture = strings.Replace(fixture, "  app:", "  app:\n    scale: 2", 1)
+	fixture = strings.Replace(fixture, "  app:", "  app:\n    volumes: [pgdata:/data]\n    scale: 2", 1)
 	fixture = strings.Replace(fixture, "  helper:", "  helper:\n    container_name: fixed-helper", 1)
 	writeTestFile(t, plan.podman, `#!/bin/sh
 set -eu
@@ -106,11 +107,11 @@ case "$1" in
   compose) shift; exec "$TEST_PROVIDER" "$@" ;;
   --version) echo "podman version $TEST_RUNTIME" ;;
   ps) case "$*" in *json*) echo '[]';; esac ;;
-  network|start) exit 0 ;;
+  volume|network|start) exit 0 ;;
   run|create)
     for arg do
       case "$arg" in
-        --name=fort-*_app_1|--name=fort-*_app_2|--name=fixed-helper)
+        --name=*_app_1|--name=*_app_2|--name=fixed-helper)
           printf '%s\000' "$@" > "record-${arg#*=}"; exit 0 ;;
       esac
     done
@@ -126,7 +127,13 @@ esac
 			t.Fatalf("provider probe with Podman %s: %v", runtime, err)
 		}
 		for _, gen := range []string{"first", "rotated"} {
-			cfg, err := rewriteCompose([]byte(fixture), plan.scope, gen)
+			data := fixture + "volumes:\n  pgdata: {}\n"
+			wantProject := filepath.Base(plan.dir)
+			if runtime == "6.2.1" {
+				data = "name: existing-app\n" + data
+				wantProject = "existing-app"
+			}
+			cfg, err := rewriteWithImages([]byte(data), plan.scope, gen, composeNames{directory: filepath.Base(plan.dir)}, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -148,10 +155,15 @@ esac
 			}
 			for name, want := range cfg.containers {
 				args := strings.Split(readLaunchTest(t, plan, "record-"+name), "\x00")
-				for _, label := range []string{composeProjectLabel + "=" + plan.scope, dockerProjectLabel + "=" + plan.scope, serviceLabel + "=" + want.service, replicaLabel + "=" + want.number, generationLabel + "=" + gen} {
+				for _, label := range []string{composeProjectLabel + "=" + wantProject, dockerProjectLabel + "=" + wantProject, scopeLabel + "=" + plan.scope, serviceLabel + "=" + want.service, replicaLabel + "=" + want.number, generationLabel + "=" + gen} {
 					if !slices.Contains(args, label) {
 						t.Fatalf("%s missing %s in %q", name, label, args)
 					}
+				}
+				if want.service == "app" && !slices.ContainsFunc(args, func(arg string) bool {
+					return strings.HasPrefix(arg, wantProject+"_pgdata:/data") || strings.Contains(arg, ",source="+wantProject+"_pgdata,")
+				}) {
+					t.Fatalf("wrong named volume in %q", args)
 				}
 				if want.service == "helper" && slices.Contains(args, "--secret") {
 					t.Fatal("helper received a secret")

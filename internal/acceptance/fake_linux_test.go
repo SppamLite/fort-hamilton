@@ -93,7 +93,7 @@ func fakePodman(root *os.Root, args []string) int {
 		}
 		rows := fmt.Sprintf(`[{"Id":%q,"Names":["fort-secret-api"],"State":"running","Labels":{
 			"io.podman.compose.project":%q,"com.docker.compose.project":%q,"com.docker.compose.service":"api",
-			"com.docker.compose.container-number":"1","io.fort-hamilton.generation":%q}}]`, strings.Repeat("a", 64), scope, scope, generation)
+			"com.docker.compose.container-number":"1","io.fort-hamilton.scope":%q,"io.fort-hamilton.generation":%q}}]`, strings.Repeat("a", 64), "server", "server", scope, generation)
 		if root.WriteFile("containers", []byte(rows), 0o600) != nil {
 			return reject()
 		}

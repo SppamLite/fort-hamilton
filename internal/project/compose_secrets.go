@@ -49,6 +49,7 @@ type servicePlan struct {
 }
 
 type composeConfig struct {
+	project    string
 	yaml       []byte
 	images     []string
 	bindings   []binding
@@ -57,10 +58,38 @@ type composeConfig struct {
 }
 
 func rewriteCompose(data []byte, scope, generation string) (composeConfig, error) {
-	return rewriteWithImages(data, scope, generation, nil)
+	return rewriteWithImages(data, scope, generation, composeNames{directory: scope}, nil)
 }
 
-func rewriteWithImages(data []byte, scope, generation string, resolve func([]string) (map[string]string, error)) (composeConfig, error) {
+type composeNames struct {
+	directory, environment string
+}
+
+var invalidProjectChar = regexp.MustCompile(`[^-_a-z0-9]`)
+
+// Predict the provider's names for preflight, without overriding Compose with -p.
+func (n composeNames) project(top *yaml.Node) (string, error) {
+	name := n.environment
+	if node := field(top, "name"); node != nil {
+		// 1.3 prefers the file and 1.6 prefers the environment.
+		if name != "" && name != text(node) {
+			return "", errors.New("COMPOSE_PROJECT_NAME and the Compose name must agree")
+		}
+		name = text(node)
+		setField(top, "name", str(name))
+	} else if name == "" {
+		if strings.Contains(n.directory, "$") {
+			return "", errors.New("set a literal Compose name for a directory containing $")
+		}
+		name = invalidProjectChar.ReplaceAllString(strings.ToLower(n.directory), "")
+	}
+	if name == "" || invalidProjectChar.MatchString(name) || name[0] == '-' || name[0] == '_' {
+		return "", errors.New("use a literal Compose project name with lowercase letters, digits, hyphens or underscores, starting with a letter or digit")
+	}
+	return name, nil
+}
+
+func rewriteWithImages(data []byte, scope, generation string, names composeNames, resolve func([]string) (map[string]string, error)) (composeConfig, error) {
 	prefix := scope + "-" + generation + "-"
 	var root yaml.Node
 	if err := yaml.Load(data, &root); err != nil || root.Kind != yaml.DocumentNode || len(root.Content) != 1 {
@@ -103,7 +132,11 @@ func rewriteWithImages(data []byte, scope, generation string, resolve func([]str
 	if services == nil || services.Kind != yaml.MappingNode || len(services.Content) == 0 {
 		return composeConfig{}, errors.New("expected a nonempty services mapping")
 	}
-	cfg := composeConfig{services: make(map[string]servicePlan), containers: make(map[string]replica)}
+	project, err := names.project(top)
+	if err != nil {
+		return composeConfig{}, err
+	}
+	cfg := composeConfig{project: project, services: make(map[string]servicePlan), containers: make(map[string]replica)}
 	used, images := make(map[string]bool), make(map[string]bool)
 	for i := 0; i < len(services.Content); i += 2 {
 		name, service := text(services.Content[i]), services.Content[i+1]
@@ -125,10 +158,10 @@ func rewriteWithImages(data []byte, scope, generation string, resolve func([]str
 			return composeConfig{}, fmt.Errorf("service %q: %w", name, err)
 		}
 		cfg.services[name] = plan
-		if err := cfg.planReplicas(scope, name, service); err != nil {
+		if err := cfg.planReplicas(name, service); err != nil {
 			return composeConfig{}, fmt.Errorf("service %q: %w", name, err)
 		}
-		if err := addGenerationLabel(service, generation); err != nil {
+		if err := addLaunchLabels(service, scope, generation); err != nil {
 			return composeConfig{}, err
 		}
 	}
@@ -166,7 +199,6 @@ func rewriteWithImages(data []byte, scope, generation string, resolve func([]str
 			image.Value = ids[image.Value]
 		}
 	}
-	var err error
 	cfg.yaml, err = yaml.Dump(top, yaml.WithV3Defaults())
 	if err != nil {
 		return composeConfig{}, errors.New("could not prepare the Compose definition")
@@ -296,7 +328,7 @@ func checkUnmanagedTarget(ref *yaml.Node, targets map[string]bool) error {
 	return nil
 }
 
-func addGenerationLabel(service *yaml.Node, generation string) error {
+func addLaunchLabels(service *yaml.Node, scope, generation string) error {
 	labels := field(service, "labels")
 	if labels == nil {
 		labels = &yaml.Node{Kind: yaml.MappingNode}
@@ -311,17 +343,18 @@ func addGenerationLabel(service *yaml.Node, generation string) error {
 		}
 		key, _, _ := strings.Cut(text(label), "=")
 		switch key {
-		case generationLabel, serviceLabel, composeProjectLabel, dockerProjectLabel, replicaLabel, podmanServiceLabel:
-			return errors.New("the Fort generation label and Compose project, replica and service labels are reserved")
+		case scopeLabel, workingDirLabel, generationLabel, serviceLabel, composeProjectLabel, dockerProjectLabel, replicaLabel, podmanServiceLabel:
+			return errors.New("the Fort scope and generation labels and Compose project, working directory, replica and service labels are reserved")
 		}
 		if key == "" || strings.Contains(key, "$") {
 			return errors.New("service labels need literal keys")
 		}
 	}
 	if labels.Kind == yaml.MappingNode {
+		setField(labels, scopeLabel, str(scope))
 		setField(labels, generationLabel, str(generation))
 	} else {
-		labels.Content = append(labels.Content, str(generationLabel+"="+generation))
+		labels.Content = append(labels.Content, str(scopeLabel+"="+scope), str(generationLabel+"="+generation))
 	}
 	return nil
 }

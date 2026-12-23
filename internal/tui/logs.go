@@ -257,7 +257,7 @@ func (m *model) logsBody() (title, subtitle string, rows, keys []string) {
 func (m *model) logsPickBody() (title, subtitle string, rows, keys []string) {
 	title, subtitle = "Container logs", "Project containers"
 	if m.logs.inspection != nil {
-		subtitle = "Project: " + escaped(m.logs.inspection.Name())
+		subtitle = "Fort scope: " + escaped(m.logs.inspection.Name())
 	}
 	keys = []string{"Esc Back"}
 	switch {

@@ -321,7 +321,7 @@ func logsTestModel(t *testing.T, containers []project.Container, body string) *m
 			ID:     id,
 			State:  c.State,
 			Names:  []string{c.Name},
-			Labels: map[string]string{"io.podman.compose.project": inspection.Name()},
+			Labels: map[string]string{"io.fort-hamilton.scope": inspection.Name()},
 		})
 	}
 	data, err := json.Marshal(rows)
@@ -336,7 +336,7 @@ case "$1" in
   info) echo true ;;
   ps)
     test "$2" = --all
-    test "$4" = 'label=io.podman.compose.project=` + inspection.Name() + `'
+    test "$4" = 'label=io.fort-hamilton.scope=` + inspection.Name() + `'
     /bin/cat <<'JSON'
 ` + string(data) + `
 JSON

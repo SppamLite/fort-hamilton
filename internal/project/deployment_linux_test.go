@@ -13,10 +13,10 @@ func deploymentFixture(p *LaunchPlan) []containerRow {
 	var rows []containerRow
 	for i, service := range []string{"app", "helper"} {
 		rows = append(rows, containerRow{
-			ID: strings.Repeat([]string{"a", "b"}[i], 64), Names: []string{p.scope + "_" + service + "_1"}, State: "running",
+			ID: strings.Repeat([]string{"a", "b"}[i], 64), Names: []string{p.Name() + "_" + service + "_1"}, State: "running",
 			Labels: map[string]string{
-				composeProjectLabel: p.scope, dockerProjectLabel: p.scope,
-				serviceLabel: service, replicaLabel: "1", generationLabel: p.generation,
+				composeProjectLabel: p.Name(), dockerProjectLabel: p.Name(),
+				scopeLabel: p.scope, serviceLabel: service, replicaLabel: "1", generationLabel: p.generation,
 			},
 		})
 	}
@@ -38,7 +38,7 @@ func TestLaunchRefusesNameCollisionBeforeStaging(t *testing.T) {
 		rows := deploymentFixture(p)
 		if fixed {
 			data := strings.Replace(launchYAML, "  app:", "  app:\n    container_name: shared", 1)
-			cfg, err := rewriteCompose([]byte(data), p.scope, p.generation)
+			cfg, err := rewriteCompose([]byte(data), p.Name(), p.generation)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -54,6 +54,28 @@ func TestLaunchRefusesNameCollisionBeforeStaging(t *testing.T) {
 			t.Fatalf("collision fixed=%t: %t, %v", fixed, launched, err)
 		}
 		assertNoLaunchFile(t, p, "unexpected")
+	}
+}
+
+func TestExistingComposeProject(t *testing.T) {
+	p := launchFixture(t)
+	rows := deploymentFixture(p)
+	for _, row := range rows {
+		delete(row.Labels, scopeLabel)
+		delete(row.Labels, generationLabel)
+		row.Labels[workingDirLabel] = p.dir
+	}
+	writeDeployment(t, p, "before-launch", rows)
+	if err := p.checkDeployment(t.Context(), false); err != nil {
+		t.Fatalf("existing Compose deployment: %v", err)
+	}
+	for label, value := range map[string]string{workingDirLabel: t.TempDir(), scopeLabel: "fort-other"} {
+		rows[0].Labels[label] = value
+		writeDeployment(t, p, "before-launch", rows)
+		if err := p.checkDeployment(t.Context(), false); err == nil {
+			t.Errorf("accepted conflicting %s", label)
+		}
+		delete(rows[0].Labels, label)
 	}
 }
 
@@ -102,7 +124,7 @@ func TestDeploymentReplicaPlan(t *testing.T) {
 	for _, spec := range []string{"scale: 2", "deploy: {replicas: 2}", "scale: 2\n    deploy: {mode: replicated, replicas: 2}"} {
 		p := launchFixture(t)
 		data := strings.Replace(launchYAML, "  app:", "  app:\n    "+spec, 1)
-		cfg, err := rewriteCompose([]byte(data), p.scope, p.generation)
+		cfg, err := rewriteCompose([]byte(data), p.Name(), p.generation)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -114,7 +136,7 @@ func TestDeploymentReplicaPlan(t *testing.T) {
 			t.Fatal("missing replica passed verification")
 		}
 		extra := deploymentFixture(p)[0]
-		extra.ID, extra.Names, extra.Labels[replicaLabel] = strings.Repeat("c", 64), []string{p.scope + "_app_2"}, "2"
+		extra.ID, extra.Names, extra.Labels[replicaLabel] = strings.Repeat("c", 64), []string{p.Name() + "_app_2"}, "2"
 		writeDeployment(t, p, "before-launch", append(rows, extra))
 		if err := p.checkDeployment(t.Context(), true); err != nil {
 			t.Fatal(err)

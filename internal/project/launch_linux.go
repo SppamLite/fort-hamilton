@@ -91,7 +91,8 @@ func PrepareLaunch(ctx context.Context, local Project) (*LaunchPlan, error) {
 	}
 	ctx, cancel := context.WithTimeout(ctx, launchTimeout)
 	defer cancel()
-	plan.config, err = rewriteWithImages(data, plan.scope, plan.generation, func(images []string) (map[string]string, error) {
+	names := composeNames{directory: filepath.Base(plan.dir), environment: os.Getenv("COMPOSE_PROJECT_NAME")}
+	plan.config, err = rewriteWithImages(data, plan.scope, plan.generation, names, func(images []string) (map[string]string, error) {
 		if err := plan.CheckProvider(ctx); err != nil {
 			return nil, err
 		}
@@ -108,6 +109,9 @@ func PrepareLaunch(ctx context.Context, local Project) (*LaunchPlan, error) {
 	})
 	if err != nil {
 		return nil, err
+	}
+	if names.environment != "" {
+		plan.env = append(plan.env, "COMPOSE_PROJECT_NAME="+names.environment)
 	}
 	plan.hint, plan.revision, err = (secrets.FileStore{}).Inspect(plan.document)
 	if err != nil {
@@ -142,8 +146,8 @@ func readCompose(path string) ([]byte, composeRevision, error) {
 	return data, composeRevision{stat, sha256.Sum256(data)}, nil
 }
 
-// Name is the Compose project name and the scope of Fort-managed secrets.
-func (p *LaunchPlan) Name() string { return p.scope }
+// Name is the Compose project name, independent of the Fort secret scope.
+func (p *LaunchPlan) Name() string { return p.config.project }
 
 // SecretCount is the number of opted-in Compose aliases, not the number of variables in the encrypted document.
 func (p *LaunchPlan) SecretCount() int { return len(p.config.bindings) }
@@ -238,7 +242,7 @@ func (p *LaunchPlan) stage(ctx context.Context, values []string, limit time.Dura
 
 func (p *LaunchPlan) composeUp(ctx context.Context, delegate string) *exec.Cmd {
 	cmd := p.command(ctx, "compose", "--podman-path", delegate,
-		"--in-pod=false", "--env-file", "/dev/null", "-f", "-", "-p", p.scope, "up", "-d", "--no-build")
+		"--in-pod=false", "--env-file", "/dev/null", "-f", "-", "up", "-d", "--no-build")
 	cmd.Env = append(slices.Clone(p.env), "FORT_LOCAL_PODMAN="+p.podman)
 	cmd.Stdin = bytes.NewReader(p.config.yaml)
 	cmd.WaitDelay = time.Second

@@ -73,8 +73,8 @@ func TestInspectionUsesLaunchScopeThroughComposeSymlink(t *testing.T) {
 	}
 	hash := sha256.Sum256([]byte(path))
 	want := fmt.Sprintf("fort-%x", hash[:16])
-	if launch.Name() != want || inspection.Name() != want || inspection.dir != launch.dir {
-		t.Fatalf("launch name = %q, inspection = %q in %q; want %q in %q", launch.Name(), inspection.Name(), inspection.dir, want, launch.dir)
+	if launch.scope != want || inspection.Name() != want || inspection.dir != launch.dir {
+		t.Fatalf("launch name = %q, inspection = %q in %q; want %q in %q", launch.scope, inspection.Name(), inspection.dir, want, launch.dir)
 	}
 }
 
@@ -89,18 +89,18 @@ test "$#" -eq 6
 test "$1" = ps
 test "$2" = --all
 test "$3" = --filter
-test "$4" = 'label=io.podman.compose.project=%[1]s'
+test "$4" = 'label=io.fort-hamilton.scope=%[1]s'
 test "$5" = --format
 test "$6" = json
 /bin/cat <<'JSON'
 [
-  {"Id":"%[2]s","Names":["z-app","alias"],"State":"running","Labels":{"io.podman.compose.project":"%[1]s"}},
-  {"Id":"%[3]s","Names":["a-stopped"],"State":"exited","Labels":{"io.podman.compose.project":"%[1]s"}},
-  {"Id":"%[2]s","Names":["unrelated"],"State":"running","Labels":{"io.podman.compose.project":"%[1]s-extra"}},
+  {"Id":"%[2]s","Names":["z-app","alias"],"State":"running","Labels":{"io.fort-hamilton.scope":"%[1]s"}},
+  {"Id":"%[3]s","Names":["a-stopped"],"State":"exited","Labels":{"io.fort-hamilton.scope":"%[1]s"}},
+  {"Id":"%[2]s","Names":["unrelated"],"State":"running","Labels":{"io.fort-hamilton.scope":"%[1]s-extra"}},
   {"Id":"%[2]s","Names":["unlabeled"],"State":"running","Labels":{}},
-  {"Id":"%[2]s","Names":["infra"],"State":"running","Labels":{"io.podman.compose.project":"%[1]s"},"IsInfra":true},
-  {"Id":"0123456789ab","Names":["truncated"],"State":"running","Labels":{"io.podman.compose.project":"%[1]s"}},
-  {"Id":"%[4]s","Names":["invalid"],"State":"running","Labels":{"io.podman.compose.project":"%[1]s"}}
+  {"Id":"%[2]s","Names":["infra"],"State":"running","Labels":{"io.fort-hamilton.scope":"%[1]s"},"IsInfra":true},
+  {"Id":"0123456789ab","Names":["truncated"],"State":"running","Labels":{"io.fort-hamilton.scope":"%[1]s"}},
+  {"Id":"%[4]s","Names":["invalid"],"State":"running","Labels":{"io.fort-hamilton.scope":"%[1]s"}}
 ]
 JSON
 `, p.Name(), inspectionTestID, stoppedID, strings.Repeat("z", 64)))
@@ -117,7 +117,7 @@ JSON
 func TestInspectionContainersEmptyAndFailures(t *testing.T) {
 	for _, tc := range []struct{ name, reply, want string }{
 		{"empty", `echo '[]'`, ""},
-		{"only unrelated", `echo '[{"Id":"` + inspectionTestID + `","Names":["other"],"Labels":{"io.podman.compose.project":"different"}}]'`, ""},
+		{"only unrelated", `echo '[{"Id":"` + inspectionTestID + `","Names":["other"],"Labels":{"io.fort-hamilton.scope":"different"}}]'`, ""},
 		{"invalid JSON", `echo 'private diagnostic'`, "could not decode the Podman container list"},
 		{"command error", `echo 'private diagnostic' >&2; exit 23`, "could not list project containers"},
 	} {
@@ -159,7 +159,7 @@ func TestInspectionLogsUseOnlySelectedID(t *testing.T) {
 	p := inspectionFixture(t)
 	writeInspectionPodman(t, p, fmt.Sprintf(`
 case "$1" in
-  ps) echo '[{"Id":"%[1]s","Names":["service"],"Labels":{"io.podman.compose.project":"%[2]s"}}]';;
+  ps) echo '[{"Id":"%[1]s","Names":["service"],"Labels":{"io.fort-hamilton.scope":"%[2]s"}}]';;
   logs)
     test "$2" = --tail
     test "$3" = 100

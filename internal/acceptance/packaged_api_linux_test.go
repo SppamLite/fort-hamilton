@@ -78,11 +78,11 @@ func packagedFixtureImage(compose string) (string, error) {
 }
 
 type packagedAPI struct {
-	t                          *testing.T
-	g                          packageGuest
-	dir, compose, image, scope string
-	expected                   map[string]string
-	volumes                    []string
+	t                                   *testing.T
+	g                                   packageGuest
+	dir, compose, image, scope, project string
+	expected                            map[string]string
+	volumes                             []string
 }
 
 // compose is the approved fixture's contents, already copied to dir/compose.yaml.
@@ -103,7 +103,7 @@ func preparePackagedAPI(t *testing.T, g packageGuest, dir, compose string, expec
 	must(t, err)
 	p := &packagedAPI{
 		t: t, g: g, dir: dir, compose: compose, image: image, expected: maps.Clone(expected),
-		scope: "fort-" + liveDigest(filepath.Join(dir, "compose.yaml"))[:32],
+		project: filepath.Base(dir), scope: "fort-" + liveDigest(filepath.Join(dir, "compose.yaml"))[:32],
 	}
 	p.checkCompose()
 	p.checkRuntime()
@@ -196,7 +196,7 @@ func (p *packagedAPI) projectSecretIDs() []string {
 
 func (p *packagedAPI) projectContainers() []string {
 	p.t.Helper()
-	ids := strings.Fields(p.podman("list project containers", "ps", "-aq", "--no-trunc", "--filter", "label=io.podman.compose.project="+p.scope))
+	ids := strings.Fields(p.podman("list project containers", "ps", "-aq", "--no-trunc", "--filter", "label=io.podman.compose.project="+p.project))
 	if slices.ContainsFunc(ids, func(id string) bool { return !liveFullID.MatchString(id) }) {
 		p.t.Fatal("invalid project container ID")
 	}
@@ -214,8 +214,8 @@ func (p *packagedAPI) registerCleanup() {
 	}
 	p.t.Cleanup(p.checkEmpty)
 	p.t.Cleanup(func() {
-		name := p.scope + "_default"
-		names := strings.Fields(p.podman("list project network", "network", "ls", "--format", "{{.Name}}", "--filter", "label=io.podman.compose.project="+p.scope))
+		name := p.project + "_default"
+		names := strings.Fields(p.podman("list project network", "network", "ls", "--format", "{{.Name}}", "--filter", "label=io.podman.compose.project="+p.project))
 		if slices.Contains(names, name) {
 			remove("remove project network", "network", "rm", name)
 		}
@@ -232,7 +232,7 @@ func (p *packagedAPI) registerCleanup() {
 		}
 	})
 	p.t.Cleanup(func() {
-		ids := strings.Fields(p.podman("list project pod", "pod", "ps", "-q", "--no-trunc", "--filter", "name=^pod_"+p.scope+"$"))
+		ids := strings.Fields(p.podman("list project pod", "pod", "ps", "-q", "--no-trunc", "--filter", "name=^pod_"+p.project+"$"))
 		for _, id := range ids {
 			if !liveFullID.MatchString(id) {
 				p.t.Error("invalid project pod ID; left it untouched")
@@ -283,7 +283,7 @@ func (p *packagedAPI) launch(key string, wrong bool, forbidden ...string) {
 		p.t.Fatal("expected launch review before unlock")
 	}
 	review := out[start:end]
-	for _, row := range []string{"Project: " + p.scope, "Key name: " + apiKeyName, "Selected secrets: 12", "Service: api", "Image: " + p.image, "Variable: API_TOKEN", "File: " + packagedAPIMount} {
+	for _, row := range []string{"Project: " + p.project, "Key name: " + apiKeyName, "Selected secrets: 12", "Service: api", "Image: " + p.image, "Variable: API_TOKEN", "File: " + packagedAPIMount} {
 		if !strings.Contains(review, row) {
 			p.t.Fatalf("launch review is missing %q", row)
 		}
@@ -298,7 +298,7 @@ func (p *packagedAPI) launch(key string, wrong bool, forbidden ...string) {
 			p.t.Fatal("wrong key did not lead to a canceled launch")
 		}
 		p.checkEmpty()
-	} else if !strings.Contains(out[end:], "Compose project "+p.scope+" started.") ||
+	} else if !strings.Contains(out[end:], "Compose project "+p.project+" started.") ||
 		!strings.Contains(out[end:], "health was not checked") || strings.Contains(out[end:], "Warning:") {
 		p.t.Fatal("expected a successful launch without warnings")
 	}

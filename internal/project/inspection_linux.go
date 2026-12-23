@@ -51,7 +51,7 @@ func PrepareInspection(local Project) (*Inspection, error) {
 	return &Inspection{dir: filepath.Dir(path), scope: scope, podman: local.Podman, env: env}, nil
 }
 
-// Name is the Compose project name used at launch.
+// Name is the path-specific Fort scope used at launch.
 func (p *Inspection) Name() string { return p.scope }
 
 type containerRow struct {
@@ -70,7 +70,7 @@ func (p *Inspection) Containers(ctx context.Context) ([]Container, error) {
 		return nil, err
 	}
 	out, err := localPodmanCommand(ctx, p.podman, p.dir, p.env, "ps", "--all", "--filter",
-		"label="+composeProjectLabel+"="+p.scope, "--format", "json").Output()
+		"label="+scopeLabel+"="+p.scope, "--format", "json").Output()
 	if err != nil {
 		return nil, preflightError(ctx, "could not list project containers")
 	}
@@ -80,7 +80,7 @@ func (p *Inspection) Containers(ctx context.Context) ([]Container, error) {
 	}
 	containers := make([]Container, 0, len(rows))
 	for _, row := range rows {
-		if row.IsInfra || row.Labels[composeProjectLabel] != p.scope || !fullContainerID(row.ID) ||
+		if row.IsInfra || row.Labels[scopeLabel] != p.scope || !fullContainerID(row.ID) ||
 			len(row.Names) == 0 || row.Names[0] == "" {
 			continue
 		}

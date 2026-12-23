@@ -65,10 +65,10 @@ secrets:
 `
 
 type livePodman struct {
-	t           *testing.T
-	path, scope string
-	env         []string
-	debian      bool
+	t                    *testing.T
+	path, scope, project string
+	env                  []string
+	debian               bool
 }
 
 func liveDigest(data string) string {
@@ -133,9 +133,9 @@ func (p livePodman) checkPruned(old []string) {
 }
 
 func (p livePodman) containers(service string) []string {
-	args := []string{"ps", "-aq", "--no-trunc", "--filter", "label=com.docker.compose.project=" + p.scope}
+	args := []string{"ps", "-aq", "--no-trunc", "--filter", "label=com.docker.compose.project=" + p.project}
 	if service != "" {
-		args = append(args, "--filter", "name=^"+p.scope+"_"+service+"_1$")
+		args = append(args, "--filter", "name=^"+p.project+"_"+service+"_1$")
 	}
 	return strings.Fields(p.run(args...))
 }
@@ -152,7 +152,7 @@ func (p livePodman) container(service string) string {
 var liveFullID = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
 func (p livePodman) pods() []string {
-	return strings.Fields(p.run("pod", "ps", "-q", "--no-trunc", "--filter", "name=^pod_"+p.scope+"$"))
+	return strings.Fields(p.run("pod", "ps", "-q", "--no-trunc", "--filter", "name=^pod_"+p.project+"$"))
 }
 
 func (p livePodman) requireEmpty() {
@@ -307,7 +307,8 @@ func runLive(t *testing.T, binary string, debian bool) {
 	key := filepath.Join(fixtures, "launch.private")
 	wrong := filepath.Join(fixtures, "wrong.private")
 	keyLine := readPrivateLine(t, key)
-	project := filepath.Join(root, "project")
+	p.project = filepath.Base(root)
+	project := filepath.Join(root, p.project)
 	must(t, os.Mkdir(project, 0o700))
 	compose := filepath.Join(project, "compose.yaml")
 	encrypted := filepath.Join(project, "fort-smoke.fort.json")

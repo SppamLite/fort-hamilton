@@ -100,6 +100,40 @@ func launchDoc() secrets.Document {
 	}
 }
 
+func TestComposeProjectNames(t *testing.T) {
+	for _, tc := range []struct{ directory, environment, header, want string }{
+		{"My.App-2", "", "", "myapp-2"},
+		{"app", "", "name: existing_db\n", "existing_db"},
+		{"app", "production", "", "production"},
+		{"app", "production", "name: production\n", "production"},
+		{"app", "production", "name: staging\n", ""},
+		{"app", "", "name: ${PROJECT}\n", ""},
+		{"app", "", "name: []\n", ""},
+		{"...", "", "", ""},
+	} {
+		cfg, err := rewriteWithImages([]byte(tc.header+launchYAML), "fort-scope", "gen", composeNames{directory: tc.directory, environment: tc.environment}, nil)
+		if tc.want == "" {
+			if err == nil {
+				t.Errorf("accepted ambiguous name: %+v", tc)
+			}
+			continue
+		}
+		if err != nil || cfg.project != tc.want || cfg.containers[tc.want+"_app_1"].service != "app" || cfg.bindings[0].name != "fort-scope-gen-1" {
+			t.Errorf("project for %+v = %q, %v", tc, cfg.project, err)
+		}
+	}
+}
+
+func TestLaunchSnapshotsComposeProjectName(t *testing.T) {
+	t.Setenv("COMPOSE_PROJECT_NAME", "existing")
+	plan := launchFixture(t)
+	t.Setenv("COMPOSE_PROJECT_NAME", "other")
+	cmd := plan.composeUp(t.Context(), "delegate")
+	if plan.Name() != "existing" || !slices.Contains(cmd.Env, "COMPOSE_PROJECT_NAME=existing") || slices.Contains(cmd.Args, "-p") {
+		t.Fatal("launch did not preserve the reviewed Compose project")
+	}
+}
+
 func TestLaunchScopeUsesCanonicalComposePath(t *testing.T) {
 	original := launchFixture(t)
 	aliasDir := t.TempDir()
@@ -115,7 +149,7 @@ func TestLaunchScopeUsesCanonicalComposePath(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if alias.Name() != original.Name() || alias.dir != original.dir {
+	if alias.scope != original.scope || alias.Name() != original.Name() || alias.dir != original.dir {
 		t.Fatalf("same Compose file resolved to distinct project names or directories: %q/%q vs %q/%q", alias.Name(), alias.dir, original.Name(), original.dir)
 	}
 	if err := os.Remove(local.Compose.Path); err != nil {
@@ -131,7 +165,7 @@ func TestLaunchScopeUsesCanonicalComposePath(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if distinct.Name() == original.Name() {
+	if distinct.scope == original.scope {
 		t.Fatal("distinct Compose paths with identical content share a scope")
 	}
 }
@@ -225,7 +259,7 @@ case "$1:$2" in
     test -x "$3"
     printf '%%s' "$3" > delegate-path
     shift 3
-    test "$*" = '--in-pod=false --env-file /dev/null -f - -p %s up -d --no-build'
+    test "$*" = '--in-pod=false --env-file /dev/null -f - up -d --no-build'
     /bin/cat > received
     /bin/mv expected after-launch;;
   secret:ls)
@@ -249,7 +283,7 @@ case "$1:$2" in
   *) exit 94;;
 esac
 `, scopeLabel, plan.scope, generationLabel, plan.generation, plan.config.bindings[0].name, plan.config.bindings[1].name,
-		plan.podman, plan.scope, unusedID, plan.scope, unusedGen, stoppedID, plan.scope, stoppedGen, unownedID, plan.scope, unusedGen,
+		plan.podman, unusedID, plan.scope, unusedGen, stoppedID, plan.scope, stoppedGen, unownedID, plan.scope, unusedGen,
 		unusedID, scopeLabel, plan.scope, generationLabel, unusedGen, stoppedID, scopeLabel, plan.scope, generationLabel, stoppedGen,
 		unownedID, generationLabel, stoppedGen, generationLabel, unusedGen))
 	if launched, err := plan.Run(t.Context(), doc); !launched || err != nil {
@@ -520,6 +554,7 @@ func TestComposeOptInValidation(t *testing.T) {
 		{"pull_policy: always", "build: .", "without build"},
 		{"target: app-token", "source: other", "unique mapping keys"},
 		{"labels: [example=keep]", "labels: [io.fort-hamilton.generation=bad]", "generation label"},
+		{"labels: [example=keep]", "labels: [io.fort-hamilton.scope=bad]", "reserved"},
 		{"labels: [example=keep]", "labels: [com.docker.compose.service=other]", "service label"},
 		{"services:", "x-podman:\n  in_pod: true\nservices:", "shared pod"},
 		{"  app:", "  ../app:", "literal name"},

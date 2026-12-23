@@ -37,7 +37,7 @@ For secrets that Fort manages, follow these rules:
 - Put only `x-fort-sops` under each top-level alias. Aliases and mount filenames must match `[A-Za-z0-9_][A-Za-z0-9_.-]*`. Environment targets must match `[A-Za-z_][A-Za-z0-9_]*`.
 - Select at least one secret in at least one service. Use literal `source` and `target` fields. The only other field you can add is `type`.
 - Use a different target for each secret of the same type in a service. Do not point another Compose secret at a Fort mount or environment variable.
-- Use literal service label keys. Fort reserves `io.fort-hamilton.generation`, `io.podman.compose.project`, `io.podman.compose.service`, `com.docker.compose.project`, `com.docker.compose.service` and `com.docker.compose.container-number` on all services.
+- Use literal service label keys. Fort reserves `io.fort-hamilton.scope`, `io.fort-hamilton.generation`, `com.docker.compose.project.working_dir`, `io.podman.compose.project`, `io.podman.compose.service`, `com.docker.compose.project`, `com.docker.compose.service` and `com.docker.compose.container-number` on all services.
 
 Fort disables automatic `.env` loading and rejects `env_file` on every service, including services that use no Fort secrets. Compose can put values from these files in Podman command arguments. Move secrets into the encrypted document and select them with `x-fort-sops`.
 
@@ -102,11 +102,22 @@ Fort passes each service’s `restart` setting, such as `always` or `unless-stop
 
 ## Naming and replacement
 
-Fort derives the `fort-...` project name from the full path of `compose.yaml` after it resolves symbolic links. It resolves relative paths from that file’s directory. A link to the same file refers to the same project. Moving the file changes the project name, so keep the path the same for updates.
+`fort up` runs Compose from the directory of the resolved `compose.yaml` without a `-p` override. By default, `podman-compose` uses the directory name. For example, in `app/`, Compose uses `app_pgdata` for a volume called `pgdata`. Fort does not rename volumes or networks.
 
-A directory lock prevents two `fort up` commands from launching the same project at once. Before it stages secrets, Fort checks the planned container names against all containers in the local store, including stopped containers. If an existing name does not belong to the expected project, service and replica, Fort stops. If you set `container_name`, use a different name for each project copy. Do not start or rename containers with other tools during a launch.
+To keep a project name across directory changes, set a top-level `name:` in `compose.yaml` or export `COMPOSE_PROJECT_NAME` before starting Fort. Use lowercase letters, digits, hyphens and underscores. Start with a letter or digit. If you set both names, they must match because provider versions disagree about which takes precedence. Fort does not load `.env`. If you previously used `-p` or set the name in `.env`, supply the same name explicitly.
 
-Each launch creates a new set of Podman secrets, called a generation. Fort labels each secret with `io.fort-hamilton.scope` for the project and `io.fort-hamilton.generation` for the launch. It does not overwrite existing secrets.
+Before switching from an older Fort release that used a `fort-...` project name, compare the project shown at review with the existing project. A different name can start a database on an empty volume. To keep the entire stack, use the old project name as the top-level `name:`. To reuse only the data, stop the old database first. Use `podman volume ls` to find the exact volume name and declare it as an external volume so Compose fails if it is missing:
+
+```yaml
+volumes:
+  pgdata:
+    external: true
+    name: app_pgdata
+```
+
+A directory lock prevents two `fort up` commands from launching from the same directory at once. If existing containers identify another directory or Fort deployment for the same project, Fort stops. Before it stages secrets, Fort checks the planned container names against all containers in the local store, including stopped containers. If an existing name does not belong to the expected project, service and replica, Fort stops. If you set `container_name`, use a different name for each project copy. Do not start or rename containers with other tools during a launch.
+
+Each launch creates a new set of Podman secrets, called a generation. Fort labels secrets and containers with `io.fort-hamilton.scope` for the resolved Compose file path and `io.fort-hamilton.generation` for the launch. The path hash keeps Fort’s secret cleanup and logs separate from Compose naming. It does not overwrite existing secrets.
 
 Fort sends the exact bytes of each value to `podman secret create` on standard input. It preserves spaces, dollar signs, quotes and equals signs. It does not append a newline. Fort removes managed secret references from the Compose file that it sends to the provider. A temporary wrapper reads the service label and adds the matching Podman `--secret` options to `run` or `create`. These options contain generated names and targets, not values. Fort tests that the wrapper can run in `/tmp` before it stages secrets.
 
@@ -134,12 +145,13 @@ Fort allows one minute to create all secrets for a launch and five minutes for C
 
 ### Manual cleanup
 
-Do not run `podman secret rm --all`. It deletes unrelated secrets in your Podman store. To find the containers and secrets for one project, use the `fort-...` name that `fort up` printed:
+Do not run `podman secret rm --all`. It deletes unrelated secrets in your Podman store. To find the containers, use the Compose project name from `fort up`. To find the secrets, use the `io.fort-hamilton.scope` label from a project container:
 
 ```sh
-project=fort-... # Replace with the project name from fort up.
-podman ps -a --filter "label=io.podman.compose.project=$project"
-podman secret ls --filter "name=^$project-"
+project=app # Replace with the project name from fort up.
+podman ps -a --filter "label=io.podman.compose.project=$project" --format '{{.Names}} {{.Label "io.fort-hamilton.scope"}}'
+scope=fort-... # Replace with the scope from the container.
+podman secret ls --filter "name=^$scope-"
 ```
 
 1. Stop and remove the project’s containers first.

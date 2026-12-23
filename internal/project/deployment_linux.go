@@ -11,6 +11,7 @@ import (
 )
 
 const (
+	workingDirLabel    = "com.docker.compose.project.working_dir"
 	dockerProjectLabel = "com.docker.compose.project"
 	podmanServiceLabel = "io.podman.compose.service"
 	replicaLabel       = "com.docker.compose.container-number"
@@ -23,7 +24,7 @@ type replica struct {
 	number  string
 }
 
-func (cfg *composeConfig) planReplicas(scope, name string, service *yaml.Node) error {
+func (cfg *composeConfig) planReplicas(name string, service *yaml.Node) error {
 	if field(service, "name") != nil {
 		return errors.New("use container_name instead of name")
 	}
@@ -70,7 +71,7 @@ func (cfg *composeConfig) planReplicas(scope, name string, service *yaml.Node) e
 	}
 	for i := 1; i <= count; i++ {
 		number := strconv.Itoa(i)
-		container := scope + "_" + name + "_" + number
+		container := cfg.project + "_" + name + "_" + number
 		if fixed != nil {
 			container = text(fixed)
 		}
@@ -100,20 +101,28 @@ func (p *LaunchPlan) checkDeployment(ctx context.Context, afterLaunch bool) erro
 		name := row.Names[0]
 		want, expected := p.config.containers[name]
 		labels := row.Labels
+		if labels[composeProjectLabel] == p.Name() || labels[dockerProjectLabel] == p.Name() {
+			if dir := labels[workingDirLabel]; dir != "" && dir != p.dir {
+				return errors.New("the Compose project belongs to another directory; choose a distinct project name")
+			}
+			if scope := labels[scopeLabel]; scope != "" && scope != p.scope {
+				return errors.New("the Compose project belongs to another Fort deployment")
+			}
+		}
 		if !expected {
-			if afterLaunch && (labels[composeProjectLabel] == p.scope || labels[dockerProjectLabel] == p.scope) {
+			if afterLaunch && (labels[composeProjectLabel] == p.Name() || labels[dockerProjectLabel] == p.Name()) {
 				return errors.New("unexpected container in the Compose project")
 			}
 			continue
 		}
-		if seen[name] || ids[row.ID] || row.IsInfra || labels[composeProjectLabel] != p.scope || labels[dockerProjectLabel] != p.scope ||
+		if seen[name] || ids[row.ID] || row.IsInfra || labels[composeProjectLabel] != p.Name() || labels[dockerProjectLabel] != p.Name() ||
 			labels[serviceLabel] != want.service || labels[replicaLabel] != want.number {
 			return fmt.Errorf("container name %q is not uniquely owned by the expected project and replica", name)
 		}
 		if service, present := labels[podmanServiceLabel]; present && service != want.service {
 			return fmt.Errorf("container %q has conflicting service labels", name)
 		}
-		if afterLaunch && (row.State != "running" || labels[generationLabel] != p.generation) {
+		if afterLaunch && (row.State != "running" || labels[generationLabel] != p.generation || labels[scopeLabel] != p.scope) {
 			return fmt.Errorf("container %q is not running the approved generation", name)
 		}
 		seen[name], ids[row.ID] = true, true
