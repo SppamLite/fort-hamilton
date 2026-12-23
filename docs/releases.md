@@ -56,13 +56,13 @@ Before you publish:
 
 ## Live release acceptance
 
-Use the exact tagged Debian package for this test. A snapshot, a candidate or an offline test does not qualify a final release. For production use, also complete the [security review and key recovery rehearsals](roadmap.md#before-production-use).
+Use the exact tagged Debian package for this test. A snapshot, a candidate or an offline test does not qualify a final release. Follow the [end-to-end test plan](roadmap.md#end-to-end-test-plan) to decide which tests to rerun. The [independent review](roadmap.md#before-production-use) is a separate requirement.
 
 Use disposable non-root accounts and dummy credentials. Never run failure tests on production. Record the revision, package and executable hashes, runtime versions, image IDs, results and interruption timings with the release. Do not record credentials or terminal transcripts.
 
 1. Install the tagged Debian package on a clean Debian 13 `amd64` guest. Compare `/usr/bin/fort --version` and `sha256sum /usr/bin/fort` with the approved build. Keep the tested package and recovery instructions offline.
 2. Run the [Debian kit](../internal/acceptance/README.md#debian-13-acceptance-kit) with `-binary /usr/bin/fort`, Podman 5.4.2 and `podman-compose` 1.3.0. Review service isolation, rotation, cancellation, retry and cleanup results. The kit needs an empty Podman store.
-3. With the tagged package installed, follow the [two-file API deployment](../internal/acceptance/README.md#two-file-api-deployment). Use the release tag’s Secret API example with all 12 inputs. The Debian kit does not replace this run.
+3. Run the [packaged Secret API test](../internal/acceptance/README.md#two-file-api-deployment) with the same `.deb` and the release tag’s example. Use fresh editing and deployment guests where the test can install the package itself. The Debian kit does not replace this run.
 
 For extra coverage, run the [workstation test](../internal/acceptance/README.md#test-fort-launch-rotation-and-logs) with Podman 6.2.1 and `podman-compose` 1.6.0. Pass `-binary ../../dist/fort_linux_amd64_v1/fort` to test the tagged executable instead of rebuilding.
 
@@ -151,7 +151,7 @@ Use separate clean Debian 13 `amd64` clients. Never add a second repository entr
 1. Follow the [manual guide](debian-install.md#manual-installation) through the APT candidate comparison. Stop unless the candidate matches the approved final version. Before installation, run `apt-get download fort-hamilton` in an empty directory and compare `sha256sum ./*.deb` with the original package hash.
 2. Transfer the downloaded package to the workstation. Set `cloudsmith_deb` to its path and run `bb verify-apt --version "$tag" --cloudsmith-deb "$cloudsmith_deb"` to compare all three copies. Finish the manual installation.
 3. Once [Pages](#publish-the-installation-homepage) serves the reviewed files, use the [automatic installer](debian-install.md#automatic-installation) on the other client. Repeat the command to test source reuse.
-4. On both clients, compare `apt policy fort-hamilton`, `/usr/bin/fort --version` and `sha256sum /usr/bin/fort` with the approved package version, tag and executable hash. On the automatic client, repeat the full [fresh install to running API test](roadmap.md#from-a-fresh-install-to-a-running-api).
+4. On both clients, compare `apt policy fort-hamilton`, `/usr/bin/fort --version` and `sha256sum /usr/bin/fort` with the approved package version, tag and executable hash. Follow the roadmap’s [public delivery requirements](roadmap.md#release-test-on-real-debian-stable) for when to run the API test on the automatic client.
 
 ## Monitor the signed index
 

@@ -124,6 +124,17 @@ The test removes its containers and secrets, removes the matching empty pod with
 
 ## Two-file API deployment
 
-Follow the roadmap’s [fresh install to running API test](../../docs/roadmap.md#from-a-fresh-install-to-a-running-api) with the installed `/usr/bin/fort`. Use the [Secret API example](../../examples/secret-api/) from the release tag. The two deployment files are the imported encrypted document and the example’s `compose.yaml`. Compose selects 11 environment variables and mounts `API_TOKEN` at `/run/secrets/api-token`.
+Run the [packaged end-to-end test](packaged_linux_test.go) to exercise the roadmap’s [fresh install to running API workflow](../../docs/roadmap.md#from-a-fresh-install-to-a-running-api). The test installs the exact supplied `.deb` on both guests and compares `/usr/bin/fort` with the copy in the package. Only the Go test runner is built on the workstation. Neither Fort nor the package is rebuilt.
 
-Do not substitute the upstream template or the [reduced Compose fixture](../project/testdata/secret-api.yaml) for the release example. The [offline example test](../project/secret_api_example_linux_test.go) uses the bundled public demo key. It does not replace the live run with a newly imported document.
+1. Prepare two separate disposable Debian 13 `amd64` guests with no Fort installation. On each guest, use a non-root account with passwordless `sudo` for package installation. Leave Podman off the editing guest. On the deployment guest, install the [Debian runtime packages](#debian-13-acceptance-kit) and `curl`. Use an empty rootless Podman store with port 8080 free. The test pulls the pinned image from the registry.
+2. Set up OpenSSH aliases `fort-test-editor` and `fort-test-deploy` with key authentication and verified host keys. The test refuses unknown host keys and rejects aliases that reach the same machine. Do not point the aliases at production.
+3. Set `package` to the absolute path to the approved `.deb`. From the repository root, run:
+
+```sh
+go test -mod=readonly -count=1 -v -timeout=8m -run '^TestDebianPackageSecretAPI$' ./internal/acceptance \
+  -args -deb "$package" -editor-ssh fort-test-editor -deployment-ssh fort-test-deploy
+```
+
+If you use a separate SSH client configuration, add `-ssh-config` with its absolute path. If the checkout’s example differs from the tagged [Secret API example](../../examples/secret-api/), extract the tagged example and pass its absolute directory with `-example-dir`. Do not substitute the upstream template or the [reduced fixture](../project/testdata/secret-api.yaml).
+
+The test transfers only the imported document and `compose.yaml` into the deployment directory. It checks wrong-key cancellation, all 12 targets, the authenticated API response, token replacement and cleanup. It does not save terminal transcripts. Discard both guests after the run. This test does not replace the Debian kit or [public APT delivery tests](../../docs/releases.md#test-the-cloudsmith-package).
