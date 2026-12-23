@@ -28,14 +28,15 @@ image=$(awk '$1 == "image:" {print $2}' compose.yaml) &&
 
 ## Check the running API
 
-Run these commands on the deployment host. The first request must return `200` and `{"status":"ok"}`. The second must return `401` without a token.
+Run these commands on the deployment host. The health request must return HTTP `200` and `{"status":"ok"}`. The other two requests must return HTTP `401`: one omits the token and one sends a wrong token.
 
 ```sh
 curl -i http://127.0.0.1:8080/healthz
 curl -i http://127.0.0.1:8080/api/env-variables
+curl -i -H 'Authorization: Bearer wrong-demo-token' http://127.0.0.1:8080/api/env-variables
 ```
 
-Use the public demo token for the authenticated request:
+Use the public demo token for the authenticated request below. For release acceptance, keep the test tokens out of command arguments and logs.
 
 ```sh
 curl -fsS -H 'Authorization: Bearer fort-public-demo-only' http://127.0.0.1:8080/api/env-variables

@@ -287,6 +287,16 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.KeyPressMsg:
 		return m, m.key(msg)
 	case tea.PasteMsg:
+		if msg.Content == rejectedPaste {
+			if m.screen == unlock {
+				m.private.reset()
+			}
+			if m.screen == rowForm {
+				m.valueRejected = true
+			}
+			m.setNotice("Fort rejected the paste. Paste the text again.", true)
+			return m, nil
+		}
 		if m.screen == unlock {
 			m.private.visible = false
 			m.private.append(msg.Content, false)

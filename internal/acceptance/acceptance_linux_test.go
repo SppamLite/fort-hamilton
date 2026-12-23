@@ -13,8 +13,9 @@ import (
 )
 
 var (
-	mode = flag.String("mode", "", "offline, self-test, live or debian13")
-	fort = flag.String("binary", "./fort", "Fort executable to test")
+	mode    = flag.String("mode", "", "offline, self-test, live or debian13")
+	fort    = flag.String("binary", "./fort", "Fort executable to test")
+	sshHost = flag.String("ssh-host", "", "optional SSH host alias for the split-paste test (same user and filesystem)")
 )
 
 func TestAcceptance(t *testing.T) {
@@ -27,6 +28,10 @@ func TestAcceptance(t *testing.T) {
 	case "offline":
 		t.Run("editor-and-launch", func(t *testing.T) { runOffline(t, binary) })
 		t.Run("preflight", func(t *testing.T) { runSelfTest(t, binary) })
+		t.Run("split-paste", func(t *testing.T) { runSplitPaste(t, binary, "") })
+		if *sshHost != "" {
+			t.Run("split-paste-ssh", func(t *testing.T) { runSplitPaste(t, binary, *sshHost) })
+		}
 	case "self-test":
 		runSelfTest(t, binary)
 	case "live", "debian13":

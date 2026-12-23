@@ -8,7 +8,6 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
-
 	"testing"
 	"time"
 
@@ -50,7 +49,6 @@ func TestWritePrivate(t *testing.T) {
 	if files, err := os.ReadDir(filepath.Dir(path)); err != nil || len(files) != 1 {
 		t.Fatal("unexpected extra file beside private key")
 	}
-
 }
 
 func TestAgeKeygen(t *testing.T) {

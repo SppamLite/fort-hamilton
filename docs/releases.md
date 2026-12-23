@@ -18,7 +18,7 @@ For all builds, use Linux `amd64` with the [source build tools](../README.md#bui
 
 ## Prepare and publish
 
-Do not push a test tag. Older revisions can still run the former publishing workflow. Make sure that the approved commit on `master` contains the [read-only build workflow](../.github/workflows/build-release.yml) and that Build and check passed for that commit. If the path filters skipped it, start it manually first.
+Do not push a test tag. Older revisions can still run the former publishing workflow. Make sure that the approved commit on `master` contains the [read-only build workflow](../.github/workflows/build-release.yml). Require both Build and check and Check Pages and APT to pass on that exact commit. If path filters skip either workflow, run it manually and make sure that its run shows the approved commit.
 
 Use the [build tools](#build-tools) in a clean checkout with the full Git history. Make sure that `git status --short` prints nothing and `git rev-parse HEAD` prints the approved commit. Move any files you need out of `dist/` before the build. Both `bb release-build` and `bb release-snapshot` clear that directory.
 
@@ -33,13 +33,7 @@ sha256sum dist/fort_linux_amd64_v1/fort dist/fort-hamilton_*_amd64.deb
 
 Record the executable and package hashes separately for the Debian client tests. Review the [licenses and notices](#licenses-and-source) from this build.
 
-Before you push, complete [live acceptance](#live-release-acceptance). Follow the [rootless Podman prerequisites](../internal/acceptance/README.md#live-test-prerequisites). Do not use `bb test-fort-up` here. It builds a different binary. Run the driver against the tagged executable instead:
-
-```bash
-go test -mod=readonly -count=1 -v ./internal/acceptance -args -mode live -binary ../../dist/fort_linux_amd64_v1/fort
-```
-
-For [live Debian 13 acceptance](#live-release-acceptance), run `bb debian-acceptance --binary dist/fort_linux_amd64_v1/fort` to copy the tagged executable without rebuilding it. Compare the bundled `fort` digest with the approved executable digest. Follow the [Debian kit procedure](../internal/acceptance/#debian-13-acceptance-kit) on the disposable guest. A development build or offline test alone does not qualify a release.
+Before you push, complete [live release acceptance](#live-release-acceptance). For the Debian kit, run `bb debian-acceptance --binary dist/fort_linux_amd64_v1/fort` to copy the tagged executable without rebuilding it. Compare the bundled `fort` digest with the approved executable digest. Follow the [Debian kit procedure](../internal/acceptance/#debian-13-acceptance-kit) on the disposable guest. A development build or offline test alone does not qualify a release.
 
 Push only the reviewed tag. Create a draft with the four files below. The Bash array adds `--prerelease` only for a release candidate:
 
@@ -62,18 +56,21 @@ Before you publish:
 
 ## Live release acceptance
 
-Use the same tagged executable for both runtime pairs. A snapshot, a candidate or an offline test does not qualify a final release. For production use, also complete the [security review and key recovery rehearsals](roadmap.md#before-production-use).
+Use the exact tagged Debian package for this test. A snapshot, a candidate or an offline test does not qualify a final release. For production use, also complete the [security review and key recovery rehearsals](roadmap.md#before-production-use).
 
 Use disposable non-root accounts and dummy credentials. Never run failure tests on production. Record the revision, package and executable hashes, runtime versions, image IDs, results and interruption timings with the release. Do not record credentials or terminal transcripts.
 
-1. Run the [workstation test](../internal/acceptance/README.md#test-fort-launch-rotation-and-logs) with Podman 6.2.1 and `podman-compose` 1.6.0. Use the tagged executable command in [Prepare and publish](#prepare-and-publish).
-2. Install the tagged Debian package on a clean Debian 13 `amd64` guest. Compare `/usr/bin/fort --version` and `sha256sum /usr/bin/fort` with the approved build. Keep the tested package and recovery instructions offline.
-3. Run the [Debian kit](../internal/acceptance/README.md#debian-13-acceptance-kit) with `-binary /usr/bin/fort`, Podman 5.4.2 and `podman-compose` 1.3.0. Review service isolation, rotation, cancellation, retry and cleanup results. The kit needs an empty Podman store.
-4. Run the [two-file API deployment](../internal/acceptance/README.md#two-file-api-deployment) over SSH and in Cockpit. Test the [logout warning](compose-secrets.md#keep-containers-running-after-logout) with lingering off and on. Close the last deployment session and test the endpoint from another account after the user manager’s stop delay. Fort must not change lingering or the Compose restart policy.
+1. Install the tagged Debian package on a clean Debian 13 `amd64` guest. Compare `/usr/bin/fort --version` and `sha256sum /usr/bin/fort` with the approved build. Keep the tested package and recovery instructions offline.
+2. Run the [Debian kit](../internal/acceptance/README.md#debian-13-acceptance-kit) with `-binary /usr/bin/fort`, Podman 5.4.2 and `podman-compose` 1.3.0. Review service isolation, rotation, cancellation, retry and cleanup results. The kit needs an empty Podman store.
+3. With the tagged package installed, follow the [two-file API deployment](../internal/acceptance/README.md#two-file-api-deployment). Use the release tag’s Secret API example with all 12 inputs. The Debian kit does not replace this run.
+
+For extra coverage, run the [workstation test](../internal/acceptance/README.md#test-fort-launch-rotation-and-logs) with Podman 6.2.1 and `podman-compose` 1.6.0. Pass `-binary ../../dist/fort_linux_amd64_v1/fort` to test the tagged executable instead of rebuilding.
+
+You can also run the API deployment in Cockpit or test the [logout warning](compose-secrets.md#keep-containers-running-after-logout) with lingering off and on. For the logout test, close the last deployment session and test the endpoint from another account after the user manager’s stop delay. Fort must not change lingering or the Compose restart policy.
 
 ### Deployment test record
 
-These runs used Debian 13.8 `amd64` and the runtime pairs above. Each row applies only to the executable listed. The BusyBox tests used `1.38.0`, image ID `62fb3ecf4ae7be92598fb8f9baabdfe99be22799b3785ae9eb8e84969982ecc8`.
+These runs used Debian 13.8 `amd64` and both runtime pairs listed above. Each row applies only to the executable listed. These earlier runs do not replace the 12-input release test. The BusyBox tests used `1.38.0`, image ID `62fb3ecf4ae7be92598fb8f9baabdfe99be22799b3785ae9eb8e84969982ecc8`.
 
 | Build | What passed | Executable SHA-256 |
 | --- | --- | --- |
@@ -154,7 +151,7 @@ Use separate clean Debian 13 `amd64` clients. Never add a second repository entr
 1. Follow the [manual guide](debian-install.md#manual-installation) through the APT candidate comparison. Stop unless the candidate matches the approved final version. Before installation, run `apt-get download fort-hamilton` in an empty directory and compare `sha256sum ./*.deb` with the original package hash.
 2. Transfer the downloaded package to the workstation. Set `cloudsmith_deb` to its path and run `bb verify-apt --version "$tag" --cloudsmith-deb "$cloudsmith_deb"` to compare all three copies. Finish the manual installation.
 3. Once [Pages](#publish-the-installation-homepage) serves the reviewed files, use the [automatic installer](debian-install.md#automatic-installation) on the other client. Repeat the command to test source reuse.
-4. On both clients, compare `apt policy fort-hamilton`, `/usr/bin/fort --version` and `sha256sum /usr/bin/fort` with the approved package version, tag and executable hash. On the automatic client, repeat the [two-file API deployment](../internal/acceptance/README.md#two-file-api-deployment).
+4. On both clients, compare `apt policy fort-hamilton`, `/usr/bin/fort --version` and `sha256sum /usr/bin/fort` with the approved package version, tag and executable hash. On the automatic client, repeat the full [fresh install to running API test](roadmap.md#from-a-fresh-install-to-a-running-api).
 
 ## Monitor the signed index
 
@@ -236,7 +233,7 @@ When you redistribute Fort, retain the license and notices. The current release 
 
 | Workflow | Coverage | Limits |
 | --- | --- | --- |
-| [Build and check](../.github/workflows/build-release.yml) | `bb check`, race and vulnerability scans, offline CLI tests, Debian kit self-test and snapshot package comparisons | No live Podman launch, tag trigger or publication. Run it manually if path filters skip the approved commit. |
+| [Build and check](../.github/workflows/build-release.yml) | `bb check`, race and vulnerability scans, offline CLI tests (including split paste), Debian kit self-test and snapshot package comparisons | No live Podman launch, tag trigger or publication. Run it manually if path filters skip the approved commit. |
 | [Check Pages and APT](../.github/workflows/check-distribution.yml) | Shell checks, maintenance tests, homepage staging and installer tests in a Debian container | The installer uses real APT with a local repository and simulated `curl` and `sudo`. It does not test live Pages or Cloudsmith. |
 | [Signed APT index monitor](#monitor-the-signed-index) | Cloudsmith signature and index age | An alert does not block deployment or change APT settings. |
 

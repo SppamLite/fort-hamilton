@@ -173,9 +173,9 @@ This review was done by an AI, not by an independent human reviewer. It does not
 | Some escape sequences disappeared from pasted values without a warning. | Low | Fixed after `455829a`. Fort now rejects the value. |
 | This document omitted the `wrappedKey` minimum, the key file modes and the need for an explicit stanza check. | Low | Fixed after `455829a` |
 | Rename, rotation and key replacement cannot retry a failed directory sync. | Informational | Documented under [editing and durability](#editing-durability-and-rotation) |
-| A delayed, split paste marker can corrupt input or stop the interface from responding. Reproduced with a test program, not over SSH. | Low | Open, on the [roadmap](roadmap.md#later-ideas) |
+| A delayed paste marker could change the value that Fort saved. | Low | Fixed after `22ad627`. Fort keeps split markers together. If it already handled the first byte as `Esc`, it rejects the late paste instead of applying it. The [terminal regression](../internal/acceptance/README.md#split-paste-over-ssh) passed locally and over loopback SSH. |
 
-Not covered: power loss, a real SSH session with a slow link, and the internals of `filippo.io/age` and the Go cryptography packages.
+The original review did not cover power loss, SSH or the internals of `filippo.io/age` and the Go cryptography packages. The later SSH regression adds 350 ms pauses at marker boundaries. It does not test general network failures.
 
 ## Independent vectors
 

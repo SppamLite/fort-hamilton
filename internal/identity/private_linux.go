@@ -3,7 +3,6 @@ package identity
 import (
 	"errors"
 	"fmt"
-
 	"os"
 	"path/filepath"
 	"time"

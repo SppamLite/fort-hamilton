@@ -36,12 +36,17 @@ func session(t *testing.T, binary, dir string, env, args []string, steps []step,
 
 func driveSession(t *testing.T, binary, dir string, env, args []string, steps []step, rows uint16, status int, pollLaunch func(*os.File, *os.Process)) string {
 	t.Helper()
-	master, terminal := testpty.Open(t, rows, 140)
-	defer func() { _ = master.Close() }()
 	ctx, cancel := context.WithTimeout(t.Context(), 45*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, binary, args...) //nolint:gosec // G204: explicitly selected Fort executable under test.
 	cmd.Dir, cmd.Env = dir, env
+	return driveTerminal(t, ctx, cancel, cmd, steps, rows, status, pollLaunch, io.WriteString)
+}
+
+func driveTerminal(t *testing.T, ctx context.Context, cancel context.CancelFunc, cmd *exec.Cmd, steps []step, rows uint16, status int, pollLaunch func(*os.File, *os.Process), send func(io.Writer, string) (int, error)) string {
+	t.Helper()
+	master, terminal := testpty.Open(t, rows, 140)
+	defer func() { _ = master.Close() }()
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = terminal, terminal, terminal
 	must(t, cmd.Start())
 	defer func() {
@@ -82,7 +87,7 @@ func driveSession(t *testing.T, binary, dir string, env, args []string, steps []
 		must(t, err)
 		output.Write(buf[:n])
 		if index < len(steps) && strings.Contains(output.String()[offset:], steps[index].prompt) {
-			_, err = io.WriteString(master, steps[index].keys)
+			_, err = send(master, steps[index].keys)
 			must(t, err)
 			offset = output.Len()
 			index++
