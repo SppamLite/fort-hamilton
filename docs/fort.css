@@ -23,12 +23,12 @@ a:hover, summary:hover { text-decoration-thickness: 2px; text-decoration-color: 
 :focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
 .symbols { position: absolute; width: 0; height: 0; }
 a svg { width: 1em; height: 1em; stroke: currentColor; stroke-width: 1.8; fill: none; vertical-align: -.14em; }
-header, footer, nav, .alternatives, h1 { display: flex; align-items: center; }
+header, footer, nav, h1 { display: flex; align-items: center; }
 header, footer { justify-content: space-between; }
 header { border-bottom: 4px solid; padding-bottom: 1.15rem; }
 h1 { gap: .55em; font-size: clamp(1.65rem, 4vw, 2.35rem); line-height: 1; letter-spacing: -.04em; }
 .mark { width: 1.78em; fill: currentColor; }
-nav, footer, .alternatives { font-size: .875rem; gap: .75rem 2rem; flex-wrap: wrap; }
+nav, footer { font-size: .875rem; gap: .75rem 2rem; flex-wrap: wrap; }
 
 .row { display: grid; grid-template-columns: 25% minmax(0, 1fr); column-gap: 3%; padding: 1.65rem 0 2.25rem; }
 section { border-top: 1px solid; }
@@ -37,22 +37,12 @@ section { border-top: 1px solid; }
 .motto span { display: block; }
 .motto, h2 { font-size: 1.25rem; line-height: 1.15; font-weight: bold; letter-spacing: -.03em; }
 h3 { font-size: 1rem; margin-bottom: .7rem; }
-h3 span { color: var(--muted); font-weight: normal; }
-.release { display: grid; gap: .35rem; justify-items: start; margin-top: 1.65rem; }
-.status { display: flex; align-items: center; gap: .5rem; font-size: .875rem; }
-.status::before { content: ""; width: .8em; height: .8em; background: var(--signal); }
-.files { border-block: 1px solid; }
+
 li + li { border-top: 1px solid var(--rule); }
 li a, summary { font-weight: bold; text-decoration: none; padding-block: .8rem; }
 li a:hover, summary:hover { background: var(--wash); }
 li a:active, summary:active { background: var(--signal); }
-.files a { display: grid; align-items: center; grid-template-columns: 6rem 1fr auto 1.2rem; gap: 1rem; }
-.files span, .files code, .note { color: var(--muted); font-weight: normal; font-size: .875rem; }
-.files a:active span { color: var(--ink); }
-.files code { overflow-wrap: anywhere; color: var(--ink); }
-.files span { white-space: nowrap; }
-.files svg { width: 1.1rem; height: 1.1rem; }
-.files a:hover code { text-decoration: underline; text-underline-offset: .2em; }
+.note { color: var(--muted); font-size: .875rem; }
 .note { margin-block: 1rem 1.25rem; }
 .note code { color: var(--ink); }
 .rail .note { max-width: 23ch; margin-bottom: 0; }
@@ -77,18 +67,14 @@ summary::after {
 details[open] summary::after { background-size: 100% 2px, 2px 0; }
 details p { padding: .5rem 0 1rem; font-size: .9375rem; }
 pre { background: var(--wash); font-size: .875rem; padding: 1rem; margin: 0 0 .75rem; white-space: pre-wrap; overflow-wrap: anywhere; }
-.alternatives { margin-top: 1rem; }
+
 figure a, img { display: block; }
 img { width: 100%; height: auto; }
 .guides a { font-weight: normal; }
 .guides li:first-child a { padding-top: 0; }
 footer { border-top: 4px solid; padding-top: 1rem; }
 
-@media (max-width: 56rem) {
-  .files a { grid-template-columns: 1fr auto 1.2rem; row-gap: .2rem; }
-  .files code { grid-row: 2; grid-column: 1 / -1; }
-  .status { font-size: .8125rem; }
-}
+
 @media (max-width: 44rem) {
   body { padding: 1.25rem; }
   header, .row { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.1rem; }
@@ -97,7 +83,5 @@ footer { border-top: 4px solid; padding-top: 1rem; }
   .row { padding-block: 1.4rem 1.8rem; }
   .motto span { display: inline-block; }
   .rail .note { max-width: none; margin-top: .75rem; }
-  .release { margin-top: .85rem; display: flex; gap: .5rem 1rem; justify-content: space-between; flex-wrap: wrap; }
-  .files code { font-size: .8125rem; }
-  .alternatives { column-gap: 1rem; }
+
 }

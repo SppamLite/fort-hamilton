@@ -6,7 +6,6 @@ Target fresh installs from Cloudsmith via APT on Debian 13 (`trixie`) `amd64`. E
 2. Review or edit the encrypted file without needing Podman.
 3. Run `fort up` to unlock the file and launch [Secret API](../examples/secret-api/) with rootless Podman.
 
-
 ## Before production use
 
 - [ ] Obtain an independent [format and implementation review](encryption.md#reviewer-brief) before shipping stable. Record the revision, reviewer, findings and resolutions. The earlier AI review leaves this open.
@@ -15,8 +14,7 @@ Target fresh installs from Cloudsmith via APT on Debian 13 (`trixie`) `amd64`. E
 
 ## Proposed cuts before tagging
 
-- [ ] Use [Secret API](../examples/secret-api/README.md) for both import and deployment in the [README](../README.md#installation). Link to APT and Debian runtime setup from the example. A source build and a [second demo](../examples/secrets-demo/) should be optional.
-- [ ] Retire `v0.7.0` provider advice from the README and [homepage](index.html) at release. Replace the [old screenshot](fort-editor.png) and `s` shortcut with the current [Save controls](../README.md#editor-controls). Move [past rehearsals](releases.md#deployment-test-record) to release notes.
+
 - [ ] Use only `<name>.fort.json` in discovery, help, errors and tests. Reject a bare `.fort.json` clearly. Drop special reuse of `fort-hamilton-testing.sources` from the [installer](install.sh), [guide](debian-install.md) and [tests](../dev/test/test-apt-installer.sh). Preserve duplicate-source and origin checks.
 - [ ] Leave logs and status to Podman. Remove Logs, key label renaming and public key browsing from the [menu](../internal/tui/model.go) and update [help](../cmd/fort/main.go). Preserve key recovery, rotation and conflict protection. Separate the [Debian kit](../internal/acceptance/README.md#debian-13-acceptance-kit) checks for isolation, cancellation and retry from its Logs UI test.
 
@@ -38,10 +36,10 @@ Use disposable accounts, dummy data and [example files](../examples/secret-api/)
 
 ## Sign-off
 
+- [ ] Move [past rehearsals](releases.md#deployment-test-record) from the guide to release notes when preparing the stable release notes.
 - [ ] Record the commit, tag, OS, APT origin, hashes, runtime versions, image digest and results in the release notes. Omit credentials and transcripts. Announce stable only after the public run passes. Follow [publication failure recovery](releases.md#if-publishing-fails) on any mismatch.
 
 ## Later ideas
-
 
 - Move `rewriteCompose` in [compose_secrets.go](../internal/project/compose_secrets.go) to a test file. Only tests call it. Simplify [`beginInput`](../internal/tui/editor.go) since every caller passes `false` for masking. Keep masking for value fields.
 - Revisit additional distribution formats, `fort stop`, wider mouse support, export, profiles, unattended operation and managed backups only when a concrete workflow needs them. Continue [monitoring the signed APT index](releases.md#monitor-the-signed-index).

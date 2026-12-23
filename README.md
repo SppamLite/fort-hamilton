@@ -11,24 +11,26 @@ The [version 1 encryption format](docs/encryption.md) needs independent security
 | I want to… | Start here |
 | --- | --- |
 | Install Fort | [Debian 13 with APT](#debian-13-via-apt), [Linux downloads](#linux-release-download) or [source build](#build-from-source) |
-| Try the editor | [Create a file](#create-an-encrypted-file), [import a `.env` file](#import-an-existing-dotenv-file) or [open the demo](examples/secrets-demo/) |
+| Try the editor | [Import the Secret API example](examples/secret-api/README.md#import-the-example-dotenv-file) or [create a file](#create-an-encrypted-file) |
 | Edit an existing file | [Unlock prompts](#unlock-prompts) and [editor controls](#editor-controls) |
 | Manage keys | [Backup and recovery](#key-backup-and-recovery), [key changes](#inspect-rename-or-rotate-keys) and [rotation limits](#security) |
-| Run services | [Secret API demo](examples/secret-api/), [Compose setup](docs/compose-secrets.md), [launch](#launch-with-fort-up) and [logs](#read-container-status-and-logs) |
+| Run services | [Launch Secret API](examples/secret-api/README.md#launch-the-demo), [Compose setup](docs/compose-secrets.md), [launch](#launch-with-fort-up) and [logs](#read-container-status-and-logs) |
 | Work on Fort | [Development](#development) and [release process](docs/releases.md) |
 | See planned work | [What’s next](docs/roadmap.md) |
 
 ## Installation
 
-Fort supports Linux `amd64` (`x86_64`) only. The [installation page](https://sppamlite.github.io/fort-hamilton/) lists release downloads. This README describes the current checkout. The `v0.7.0` release requires `podman-compose` 1.6.0 for launch. It skips launch review and does not warn about logout. For Debian 13’s packaged provider (1.3.0) and the launch controls below, [build from source](#build-from-source).
+Fort supports Linux `amd64` (`x86_64`) only. On Debian 13, start with [APT](#debian-13-via-apt). After installation, follow the [Secret API example](examples/secret-api/) to import a `.env` file, edit it without Podman, and launch the API on loopback. For a demo that does not launch containers, see the [editor-only example](examples/secrets-demo/).
+
+This README describes the current checkout. If you install an older release, use the README from its tag. The [installation page](https://sppamlite.github.io/fort-hamilton/) links to published releases.
 
 ### Debian 13 via APT
 
 If you use Debian’s `fort-validator`, use the [portable archive](#linux-release-download) instead. Both Debian packages install `/usr/bin/fort`. If you already installed Fort through APT, [upgrade without adding a second source](docs/debian-install.md#verify-and-upgrade).
 
-Choose [automatic installation](docs/debian-install.md#automatic-installation) with the [downloaded script](docs/install.sh) below or [manual installation](docs/debian-install.md#manual-installation). Both use the same signed [Cloudsmith](https://cloudsmith.com) repository.
+Follow the [Debian installation guide](docs/debian-install.md#install-today). It covers automatic and manual installation from the same signed Cloudsmith repository. You only need Podman on the machine that will run containers.
 
-With `curl`, `sudo` and `ca-certificates` installed, run this command as your normal user in an interactive terminal:
+For automatic installation, [read the installer](docs/install.sh) first. With `curl`, `sudo` and `ca-certificates` installed, run this command as your normal user in an interactive terminal:
 
 ```sh
 (installer=$(curl -fsSL --proto '=https' https://sppamlite.github.io/fort-hamilton/install.sh) && [ -n "$installer" ] && sh -c "$installer")
@@ -38,7 +40,7 @@ With `curl`, `sudo` and `ca-certificates` installed, run this command as your no
 
 For an installation without root, choose `fort-linux-amd64.tar.gz`. For a system package, choose the Debian `.deb` or Fedora `.rpm`. Neither package adds a repository for updates.
 
-Download one file and `SHA256SUMS` from the [same immutable v0.7.0 release](https://github.com/SppamLite/fort-hamilton/releases/tag/v0.7.0) into an empty directory. You do not need a GitHub account. In that directory, run this block in Bash and enter the exact filename:
+Choose a published version on [GitHub Releases](https://github.com/SppamLite/fort-hamilton/releases). Make sure that GitHub marks it `Immutable`. Download one package or archive and `SHA256SUMS` from that same release into an empty directory. You do not need a GitHub account. In that directory, run this block in Bash and enter the exact filename:
 
 ```bash
 unset verified
@@ -92,7 +94,7 @@ For a first run, start in an empty directory on a trusted machine. Use dummy val
 
 ## Import an existing dotenv file
 
-If the directory contains no encrypted file, `fort` offers to import `.env`, `.env.*` or `*.env`. It skips symbolic links and templates such as `.env.example` and `app.sample.env`. The [secrets demo](examples/secrets-demo/) includes a sample `.env.staging`.
+If the directory contains no encrypted file, `fort` offers to import `.env`, `.env.*` or `*.env`. It skips symbolic links and templates such as `.env.example` and `app.sample.env`. To practice with public sample data, [import the Secret API example](examples/secret-api/README.md#import-the-example-dotenv-file).
 
 1. Run `fort` in the project directory. Choose `Import <filename>`. If Fort finds several files, choose `Import env file…` and select one. Fort does not merge files.
 2. Choose a key name and a new private key path as in [Create an encrypted file](#create-an-encrypted-file).
@@ -190,7 +192,7 @@ After rotation or replacement, reopen the file to test it. Back up any new priva
 
 ## Launch with `fort up`
 
-Use [rootless Podman and a compatible Compose provider](docs/compose-secrets.md). Try the [Secret API demo](examples/secret-api/) with public credentials or follow the [standalone walkthrough](https://github.com/SppamLite/fort-secret-api#test-a-release-with-fort) to create your own.
+Use [rootless Podman and a compatible Compose provider](docs/compose-secrets.md). To try these steps with public sample data, follow the [Secret API example](examples/secret-api/README.md#launch-the-demo).
 
 1. [Select secrets in `compose.yaml`](docs/compose-secrets.md#opt-in-syntax) and [prepare the images](docs/compose-secrets.md#launch) under the deployment account.
 2. Transfer the encrypted document over a trusted channel. Put it beside the trusted `compose.yaml` on the server. Leave the private key file on your workstation.

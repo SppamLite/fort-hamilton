@@ -2,19 +2,36 @@
 
 Run the [standalone API](https://github.com/SppamLite/fort-secret-api) with a prebuilt image and two project files. Fort reads all 12 inputs from the encrypted document. It supplies 11 as environment variables and mounts `API_TOKEN` at `/run/secrets/api-token`. The API returns all 11 environment settings to authenticated callers. Do not put sensitive values in those settings.
 
-The [demo values](.env.staging) and [private key](secret-api-staging.private) are public. Anyone can decrypt this document and use the demo token. Never use them for real secrets or expose this demo to the network. The [Compose file](compose.yaml) publishes the API only on `127.0.0.1:8080`.
+Use this example only with public sample data. Do not expose it to the network. The [Compose file](compose.yaml) publishes the API only on `127.0.0.1:8080`.
+
+## Import the example dotenv file
+
+[Install Fort with APT on Debian 13](../../docs/debian-install.md#install-today), or choose [another installation method](../../README.md#installation). You do not need Podman to import or edit the file. To get the example files, extract the source archive for your version from [GitHub Releases](https://github.com/SppamLite/fort-hamilton/releases) or use a checkout of that tag. You do not need to build Fort.
+
+From the root of that directory, copy the [example dotenv file](.env.staging) to an empty directory and open Fort there:
+
+```sh
+edit_dir=$(mktemp -d) &&
+  cp examples/secret-api/.env.staging "$edit_dir/.env" &&
+  (cd "$edit_dir" && fort)
+```
+
+Follow the [dotenv import steps](../../README.md#import-an-existing-dotenv-file). Choose `Import .env` and enter `secret-api-staging` as the key name. Before you confirm, make sure that the review shows 12 variables and the output paths you expect. Fort saves `secret-api-staging.fort.json` and opens it with values hidden. It leaves `.env` unchanged. Keep the new private key outside the project.
 
 ## Launch the demo
 
-Use an interactive Linux `amd64` terminal with [Fort built from this checkout](../../README.md#build-from-source), rootless Podman and [a compatible Compose provider](../../docs/compose-secrets.md). Keep port 8080 free.
+On Debian 13, follow the [rootless Podman setup](../../internal/acceptance/README.md#debian-13-acceptance-kit) for the runtime packages and user account. You do not need to build or run the acceptance kit for this example. On other Linux systems, see the [supported Podman and Compose versions](../../docs/compose-secrets.md). Use an interactive terminal and keep port 8080 free.
 
-For a local test, run these commands from the Fort repository root. For a separate server, transfer only `compose.yaml` and `secret-api-staging.fort.json` to a new directory and enter that directory instead. Leave the key and `.env.staging` on the workstation.
+If you skipped the import, use the [bundled encrypted document](secret-api-staging.fort.json) and its [private key](secret-api-staging.private). Anyone can use that key and the demo token.
+
+On a separate deployment host, put only `compose.yaml` and `secret-api-staging.fort.json` in a new directory and enter it. Leave the private key and `.env` on the editing machine. To deploy an imported file on the same machine, quit the editor and run these commands in the same shell:
 
 ```sh
 demo_dir=$(mktemp -d) &&
-  cp examples/secret-api/compose.yaml examples/secret-api/secret-api-staging.fort.json "$demo_dir/" &&
+  cp examples/secret-api/compose.yaml "$edit_dir/secret-api-staging.fort.json" "$demo_dir/" &&
   cd "$demo_dir"
 ```
+
 
 Pull the pinned image and launch as the same non-root user. Fort does not pull or build images.
 
@@ -24,7 +41,7 @@ image=$(awk '$1 == "image:" {print $2}' compose.yaml) &&
   fort up
 ```
 
-[Review and confirm](../../README.md#review-before-you-confirm) the pinned image, the 11 environment variables and the token mount. At the [unlock prompt](../../README.md#unlock-prompts), paste only the key line from `secret-api-staging.private` on your workstation.
+[Review and confirm](../../README.md#review-before-you-confirm) the pinned image, the 11 environment variables and the token mount. At the [unlock prompt](../../README.md#unlock-prompts), paste only the key line from the matching private key file on your workstation.
 
 ## Check the running API
 
@@ -61,7 +78,7 @@ Expect HTTP `200` and the following JSON. The API reports the token’s file pat
 }
 ```
 
-To change `LOG_LEVEL`, edit the [encrypted document](secret-api-staging.fort.json) with Fort on your workstation. Replace the document in the deployment directory and run `fort up` again. Editing `.env.staging` alone has no effect. If you change `HTTP_PORT`, also update the container port in `compose.yaml` to match.
+To change `LOG_LEVEL`, edit the encrypted document with Fort on your workstation. Choose [Save](../../README.md#editor-controls), replace the document in the deployment directory and run `fort up` again. Editing the dotenv file alone has no effect. If you change `HTTP_PORT`, also update the container port in `compose.yaml` to match.
 
 Before deleting the temporary directory, follow the [project cleanup instructions](../../docs/compose-secrets.md#manual-cleanup). Podman stores containers and secrets outside the directory.
 

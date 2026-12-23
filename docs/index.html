@@ -10,7 +10,7 @@
 <body>
   <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
     <symbol id="external" viewBox="0 0 16 16"><path d="M3 13 13 3M4 3h9v9"/></symbol>
-    <symbol id="download" viewBox="0 0 16 16"><path d="M8 1v10M3 6l5 5 5-5M1 14h14"/></symbol>
+
   </svg>
   <header>
     <h1>
@@ -34,10 +34,7 @@
     <section id="installation" class="row" aria-labelledby="install-title">
       <div class="rail">
         <h2 id="install-title">Installation</h2>
-        <div class="release">
-          <a href="https://github.com/SppamLite/fort-hamilton/releases/tag/v0.7.0">v0.7.0 <svg aria-hidden="true"><use href="#external"/></svg></a>
-          <span class="status">Stable release</span>
-        </div>
+
       </div>
       <div>
 
@@ -66,43 +63,20 @@ sudo install -m644 "$HOME/fort-hamilton.sources" /etc/apt/sources.list.d/fort-ha
           <p>For package <code>X.Y.Z</code>, expect <code>/usr/bin/fort --version</code> to print <code>fort (vX.Y.Z)</code>. Run <code>fort</code> to open the editor.</p>
         </details>
         <p class="note">If you use Debian’s <code>fort-validator</code>, choose the portable archive instead. Both packages install <code>/usr/bin/fort</code>.</p>
-        <h3>Direct downloads for Linux / amd64 <span>(x86_64)</span></h3>
-        <ul class="files" aria-label="Release downloads">
-          <li><a href="https://github.com/SppamLite/fort-hamilton/releases/download/v0.7.0/fort-hamilton_0.7.0_amd64.deb">
-            <strong>Debian</strong><code>fort-hamilton_0.7.0_amd64.deb</code><span>amd64</span><svg aria-label="Download" role="img"><use href="#download"/></svg>
-          </a></li>
-          <li><a href="https://github.com/SppamLite/fort-hamilton/releases/download/v0.7.0/fort-linux-amd64.tar.gz">
-            <strong>Portable</strong><code>fort-linux-amd64.tar.gz</code><span>amd64</span><svg aria-label="Download" role="img"><use href="#download"/></svg>
-          </a></li>
-          <li><a href="https://github.com/SppamLite/fort-hamilton/releases/download/v0.7.0/fort-hamilton-0.7.0-1.x86_64.rpm">
-            <strong>Fedora</strong><code>fort-hamilton-0.7.0-1.x86_64.rpm</code><span>x86_64</span><svg aria-label="Download" role="img"><use href="#download"/></svg>
-          </a></li>
-        </ul>
-        <p class="note">Use the portable archive to install without root. Direct downloads don’t add a package repository.</p>
-        <details>
-          <summary>Verify and install the Debian download</summary>
-          <p>Download the Debian file above and <a href="https://github.com/SppamLite/fort-hamilton/releases/download/v0.7.0/SHA256SUMS">SHA256SUMS</a> from the same immutable release into an empty directory. In that directory, run:</p>
-          <pre><code>deb=fort-hamilton_0.7.0_amd64.deb
-awk -v file="$deb" '$2 == file' SHA256SUMS | sha256sum --strict -c - &amp;&amp;
-  sudo apt install --no-remove "./$deb"</code></pre>
-          <p>Expect the filename followed by <code>: OK</code> before installation. If verification fails, stop. After installation, check <code>/usr/bin/fort --version</code>.</p>
-        </details>
-        <div class="alternatives">
-          <a href="https://github.com/SppamLite/fort-hamilton#linux-release-download">Archive and RPM instructions</a>
-          <a href="https://github.com/SppamLite/fort-hamilton/releases/download/v0.7.0/SHA256SUMS">SHA256SUMS</a>
-        </div>
+        <h3>Direct downloads for Linux / amd64</h3>
+        <p>Choose a Debian package, an RPM or a portable archive from <a href="https://github.com/SppamLite/fort-hamilton/releases">GitHub Releases</a>. Use the portable archive to install without root. Follow the <a href="https://github.com/SppamLite/fort-hamilton#linux-release-download">download and verification instructions</a> before installing.</p>
       </div>
     </section>
 
     <section class="row" aria-labelledby="editor-title">
       <div class="rail">
-        <h2 id="editor-title">Secrets editor</h2>
-        <p class="note">Run <code>fort</code> and choose <strong>Create secrets</strong>. Name the key pair and edit secrets offline without Podman. Back up the private key separately.</p>
-        <p class="note">Transfer only the encrypted document (for example, <code>bath-beach-sandbox.fort.json</code>) to your Compose project. For <code>v0.7.0</code>, use <code>podman-compose</code> 1.6.0. Review the files before you run <code>fort up</code> and unlock at the prompt.</p>
+        <h2 id="editor-title">Try Secret API</h2>
+        <p class="note"><a href="https://github.com/SppamLite/fort-hamilton/tree/master/examples/secret-api/">Follow one example</a> to import a <code>.env</code> file and edit it offline. Then launch the API on loopback with rootless Podman.</p>
+        <p class="note">Use the example from the version you install. Keep the private key on your editing machine.</p>
       </div>
       <figure>
-        <a href="fort-editor.png"><img src="fort-editor.png" width="880" height="391" alt="Open full-size Fort editor screenshot: three example keys with hidden values, DB_PASSWORD selected, encrypted file saved."></a>
-        <figcaption class="note">Values stay hidden by default. Press <kbd>s</kbd> to save your encrypted document.</figcaption>
+        <a href="fort-editor.png"><img src="fort-editor.png" width="924" height="540" alt="Fort editor showing the 12 Secret API entries with values hidden and the Save button below the table."></a>
+        <figcaption class="note">After an edit, click <strong>Save</strong> or press <kbd>Shift+Tab</kbd>, then <kbd>Enter</kbd>, from the table. See the <a href="https://github.com/SppamLite/fort-hamilton#editor-controls">editor controls</a>.</figcaption>
       </figure>
     </section>
 
@@ -118,7 +92,7 @@ awk -v file="$deb" '$2 == file' SHA256SUMS | sha256sum --strict -c - &amp;&amp;
     </section>
   </main>
   <footer>
-    <a href="https://github.com/SppamLite/fort-hamilton/releases/tag/v0.7.0">Release notes</a>
+    <a href="https://github.com/SppamLite/fort-hamilton/releases">Release notes</a>
     <a href="https://github.com/SppamLite/fort-hamilton/issues">Report an issue</a>
   </footer>
   <script>
