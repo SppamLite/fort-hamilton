@@ -93,7 +93,11 @@ If you want services to continue after logout, run this command as the deploymen
 loginctl enable-linger
 ```
 
-If you need administrator approval, ask the administrator to enable lingering for the deployment account. This setting affects all of that account’s user services. Fort never changes it. Lingering alone does not start containers after a reboot.
+If you need administrator approval, ask the administrator to enable lingering for the deployment account. This setting affects all of that account’s user services. Fort never changes it.
+
+## Restart policies and reboot
+
+Fort passes each service’s `restart` setting, such as `always` or `unless-stopped`, to Compose unchanged. If you omit `restart`, Fort leaves it unset. Podman and the host’s startup configuration determine which containers start after a reboot. Lingering alone does not start containers. Fort does not install boot services or run `fort up` at startup. Do not put a private key in a service unit or on a command line.
 
 ## Naming and replacement
 

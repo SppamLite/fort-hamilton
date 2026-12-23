@@ -70,7 +70,7 @@ Use the same approved Fort executable for both runtime pairs. Record the source 
 2. Run the [general launch test](../internal/acceptance/README.md#test-fort-launch-rotation-and-logs) with rootless Podman 6.2.1 and `podman-compose` 1.6.0. Pass the approved executable with `-binary` as in [Prepare and publish](#prepare-and-publish). The Go test runs from `internal/acceptance/`.
 3. Test application access after rotation. Use distinct dummy values for each service and leave one value unselected. Make sure that only the intended services receive the selected values and that no value appears in arguments or logs. Test which container users can read each mount.
 4. Cancel a launch midway. Inspect the running generations and recover at the same resolved Compose path with the approved images, configuration, document and application data. Measure downtime before [removing unused resources](compose-secrets.md#manual-cleanup).
-5. Decide whether restart requires an operator. Test logout and a cold reboot before anyone logs in. Do not put a private key in a service unit or on a command line.
+5. On a systemd host, test the [lingering status](compose-secrets.md#keep-containers-running-after-logout) and launch warning with lingering disabled and enabled. Make sure that Fort leaves the account setting and each service’s `restart` policy unchanged. The host controls startup after reboot.
 6. Install the tagged Debian package in a clean guest. Compare the installed version and executable digest with the approved build. Keep the tested package and recovery instructions offline.
 
 ### Candidate results: `v0.8.0-rc.1` (2026-12-22)
@@ -83,7 +83,7 @@ The [candidate](https://github.com/SppamLite/fort-hamilton/releases/tag/v0.8.0-r
 | 2. General launch | The workstation passed launch, rotation, restart and log tests with the second runtime pair. | None for this candidate. |
 | 3. Application access | The observer received neither secret. The API accepted only the active token after rotation and restart. | Give two services distinct credentials and leave one value unselected. Test access as different container users. Inspect arguments and logs for leaks. |
 | 4. Interrupted launch | The kit forced the observer creation to fail. Fort retained both generations and recovered on retry. | Cancel a launch after changes start. Record the active generations, recovery steps and downtime. |
-| 5. Host restart | The container restarted without another unlock. | Decide whether an operator must intervene. Test logout and a cold boot before login. |
+| 5. Logout warning | The candidate predates the lingering warning. | Repeat the [development build rehearsal](#logout-rehearsal-with-the-development-build) with the final build. |
 | 6. Clean Debian install | The installed version and executable digest matched the candidate build. The API rehearsal over SSH and the Cockpit launch and log tests passed. | None for this candidate. |
 
 The [release roadmap](roadmap.md#prepare-releases) also calls for an Alpine launch, a review of packaged notices and a review of CI results. Test the [public installer](#test-the-cloudsmith-package) separately after stable publication.

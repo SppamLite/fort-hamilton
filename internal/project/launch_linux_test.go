@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"go.yaml.in/yaml/v4"
+
 	"fort-hamilton.sppamlitte.us/internal/identity"
 	"fort-hamilton.sppamlitte.us/internal/secrets"
 )
@@ -452,6 +454,27 @@ esac
 		i := strings.LastIndex(stat, ") ")
 		return i >= 0 && strings.HasPrefix(stat[i+2:], "Z ")
 	})
+}
+
+func TestComposePreservesRestartPolicy(t *testing.T) {
+	for _, policy := range []string{"always", "unless-stopped", "on-failure", "no"} {
+		data := strings.Replace(launchYAML, "  app:\n", "  app:\n    restart: "+strconv.Quote(policy)+"\n", 1)
+		cfg, err := rewriteCompose([]byte(data), "fort-sample", "gen")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var root yaml.Node
+		if err := yaml.Load(cfg.yaml, &root); err != nil {
+			t.Fatal(err)
+		}
+		services := field(root.Content[0], "services")
+		if got := text(field(field(services, "app"), "restart")); got != policy {
+			t.Fatalf("app restart policy = %q, want %q", got, policy)
+		}
+		if field(field(services, "helper"), "restart") != nil {
+			t.Fatal("Fort added a restart policy to helper")
+		}
+	}
 }
 
 func TestComposeSecretAPISelection(t *testing.T) {
