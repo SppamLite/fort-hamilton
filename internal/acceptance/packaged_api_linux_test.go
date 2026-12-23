@@ -427,6 +427,9 @@ func (p *packagedAPI) checkPruned(old, current []string) {
 }
 
 func TestPackagedAPIFixture(t *testing.T) {
+	if *mode == "self-test" || *mode == "debian13" {
+		t.Skip("the standalone Debian kit does not include the source checkout's Secret API example")
+	}
 	compose := read(t, "../../examples/secret-api/compose.yaml")
 	image, err := packagedFixtureImage(compose)
 	must(t, err)
