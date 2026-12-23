@@ -69,7 +69,7 @@ Use the same approved Fort executable for both runtime pairs. Record the source 
 1. Run the [Debian 13 acceptance kit](../internal/acceptance/README.md#debian-13-acceptance-kit) with rootless Podman 5.4.2 and `podman-compose` 1.3.0. The offline self-test does not count as a live run.
 2. Run the [general launch test](../internal/acceptance/README.md#test-fort-launch-rotation-and-logs) with rootless Podman 6.2.1 and `podman-compose` 1.6.0. Pass the approved executable with `-binary` as in [Prepare and publish](#prepare-and-publish). The Go test runs from `internal/acceptance/`.
 3. Test application access after rotation. Use distinct dummy values for each service and leave one value unselected. Make sure that only the intended services receive the selected values and that no value appears in arguments or logs. Test which container users can read each mount.
-4. Cancel a launch midway. Inspect the running generations and recover at the same resolved Compose path with the approved images, configuration, document and application data. Measure downtime before [removing unused resources](compose-secrets.md#manual-cleanup).
+4. Review the Debian kit’s [interruption tests](../internal/acceptance/interruption_linux_test.go). Make sure that cancellation stops the launch and preserves secrets that containers may still use. Record the retry times and [cleanup results](compose-secrets.md#automatic-cleanup).
 5. On a systemd host, test the [lingering status](compose-secrets.md#keep-containers-running-after-logout) and launch warning with lingering disabled and enabled. Make sure that Fort leaves the account setting and each service’s `restart` policy unchanged. The host controls startup after reboot.
 6. Install the tagged Debian package in a clean guest. Compare the installed version and executable digest with the approved build. Keep the tested package and recovery instructions offline.
 
@@ -82,17 +82,25 @@ The [candidate](https://github.com/SppamLite/fort-hamilton/releases/tag/v0.8.0-r
 | 1. Debian 13 kit | The installed package passed on Debian 13.8 `amd64` with the stock runtime pair. | None for this candidate. |
 | 2. General launch | The workstation passed launch, rotation, restart and log tests with the second runtime pair. | None for this candidate. |
 | 3. Application access | The observer received neither secret. The API accepted only the active token after rotation and restart. | Repeat the [multi-service tests](#multi-service-tests-with-the-development-build) with the final build. |
-| 4. Interrupted launch | The kit forced the observer creation to fail. Fort retained both generations and recovered on retry. | Cancel a launch after changes start. Record the active generations, recovery steps and downtime. |
+| 4. Interrupted launch | The kit forced the observer creation to fail. Fort retained both generations and recovered on retry. | Repeat the [interruption tests](#interruption-tests-with-the-development-build) with the final build. |
 | 5. Logout warning | The candidate predates the lingering warning. | Repeat the [development build rehearsal](#logout-rehearsal-with-the-development-build) with the final build. |
 | 6. Clean Debian install | The installed version and executable digest matched the candidate build. The API rehearsal over SSH and the Cockpit launch and log tests passed. | None for this candidate. |
 
-The [release roadmap](roadmap.md#prepare-releases) also calls for an Alpine launch, a review of packaged notices and a review of CI results. Test the [public installer](#test-the-cloudsmith-package) separately after stable publication.
+The [release roadmap](roadmap.md#prepare-releases) also calls for a review of packaged notices and CI results. Test the [public installer](#test-the-cloudsmith-package) separately after stable publication.
 
 ### Multi-service tests with the development build
 
 Both [live tests](../internal/acceptance/README.md#test-fort-launch-rotation-and-logs) passed on the runtime pairs above with the development executable from `87f0cf0` (SHA-256 `e72988a31f7a3b9eee2c34d8f58c61369f9b8241d142ffd1428e5e8b240bc375`). The tests used BusyBox `1.38.0` (image ID `62fb3ecf4ae7be92598fb8f9baabdfe99be22799b3785ae9eb8e84969982ecc8`).
 
 The services ran as container UIDs 0 and 1000. Each read its own file and environment token and the same shared file before rotation, after rotation and after restart. Fort staged five selected secrets and left the sixth value out. Both runtimes reported owner `0:0` and mode `0444` for the worker’s private mount. The file was private to the service, not to one user inside it. The Debian observer received neither mount nor the token.
+
+### Interruption tests with the development build
+
+The Debian 13.8 `amd64` kit passed with rootless Podman 5.4.2, `podman-compose` 1.3.0 and the same BusyBox image as the multi-service tests. The Fort executable from `01f117b` had SHA-256 `361962f1ff83d5a2618f73938d6e99535bda432acde5e0a242de2c6a82a1af2e`.
+
+During secret staging, `Esc` left the original containers and secrets intact. During observer creation, `Esc`, `Ctrl+C` and a direct `SIGHUP` each stopped the blocked subprocess. Fort retained both generations. A separate `fort up` restored all three services and removed the unused generations. The test did not simulate network loss.
+
+From launch through retry and verified application access, the runs took 32.781 seconds for `Esc`, 32.885 seconds for `Ctrl+C` and 32.515 seconds for `SIGHUP`. These intervals bound the possible downtime in this test. They do not measure the outage itself.
 
 ### Logout rehearsal with the development build
 

@@ -1,7 +1,6 @@
 package acceptance
 
 import (
-	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
@@ -103,11 +102,8 @@ func (p livePodman) checkCollision(launch func(string)) {
 	}
 }
 
-func (p livePodman) checkPartial(root, original string, old []string) []string {
+func (p livePodman) checkPartial(original string, old []string) []string {
 	p.t.Helper()
-	if !exists(filepath.Join(root, "injected")) {
-		p.t.Fatal("observer failure was not exercised")
-	}
 	if p.container("check") == original || len(p.containers("worker")) != 1 || len(p.containers("observer")) != 0 || len(p.containers("")) != 2 {
 		p.t.Fatal("expected check and worker after observer failure")
 	}

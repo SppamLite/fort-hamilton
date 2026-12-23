@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"math"
+	"os"
 	"os/exec"
 	"strings"
 	"testing"
@@ -23,6 +24,11 @@ func paste(text string) string { return "\x1b[200~" + text + "\x1b[201~" }
 
 // Never include the transcript or keystrokes in a failure report.
 func session(t *testing.T, binary, dir string, env, args []string, steps []step, rows uint16, status int) string {
+	t.Helper()
+	return driveSession(t, binary, dir, env, args, steps, rows, status, nil)
+}
+
+func driveSession(t *testing.T, binary, dir string, env, args []string, steps []step, rows uint16, status int, pollLaunch func(*os.File, *os.Process)) string {
 	t.Helper()
 	master, terminal := testpty.Open(t, rows, 140)
 	defer func() { _ = master.Close() }()
@@ -50,6 +56,9 @@ func session(t *testing.T, binary, dir string, env, args []string, steps []step,
 	for {
 		if ctx.Err() != nil {
 			t.Fatalf("terminal timed out after %d of %d steps", index, len(steps))
+		}
+		if pollLaunch != nil && index == len(steps) {
+			pollLaunch(master, cmd.Process)
 		}
 		ready, err := unix.Poll(poll, 200)
 		if errors.Is(err, unix.EINTR) {
@@ -83,11 +92,15 @@ func session(t *testing.T, binary, dir string, env, args []string, steps []step,
 	return output.String()
 }
 
+func unlockSteps(key string) []step {
+	return []step{{"y Confirm", "y"}, {"Enter the private key for fort-smoke:", paste(key)}, {mask, "\r"}}
+}
+
 func up(t *testing.T, binary, dir string, env []string, key, expectedError string, wrong bool) {
 	t.Helper()
 	var steps []step
 	if key != "" {
-		steps = []step{{"y Confirm", "y"}, {"Enter the private key for fort-smoke:", paste(key)}, {mask, "\r"}}
+		steps = unlockSteps(key)
 	}
 	if wrong {
 		steps = append(steps, step{"match fort-smoke", "\x1b"})

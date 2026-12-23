@@ -39,7 +39,7 @@ Add `fort stop` for the current project. Do not ask for a private key. Use the s
 
 ## Prepare releases
 
-Complete [live Debian 13 acceptance](releases.md#live-release-acceptance) for the Linux `amd64` release. Test the release on Alpine too. Test launch with the built executable and deployment files. Record the provider versions in the release notes.
+Complete [live Debian 13 acceptance](releases.md#live-release-acceptance) for the Linux `amd64` release. Test launch over SSH and in Cockpit with the built executable and deployment files. Record the provider versions in the release notes.
 
 Before each release, compare the [packaged licenses and notices](releases.md#licenses-and-source) with the dependency changes. Review the [CI results](releases.md#what-ci-checks) for data races and known vulnerabilities.
 

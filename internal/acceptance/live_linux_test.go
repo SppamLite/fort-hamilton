@@ -124,6 +124,14 @@ func (p livePodman) secrets() []string {
 	return ids
 }
 
+func (p livePodman) checkPruned(old []string) {
+	p.t.Helper()
+	current := p.secrets()
+	if len(current) != selectedSecrets || slices.ContainsFunc(current, func(id string) bool { return slices.Contains(old, id) }) {
+		p.t.Fatal("expected only fresh secrets after pruning all earlier generations")
+	}
+}
+
 func (p livePodman) containers(service string) []string {
 	args := []string{"ps", "-aq", "--no-trunc", "--filter", "label=com.docker.compose.project=" + p.scope}
 	if service != "" {
@@ -392,7 +400,10 @@ func runLive(t *testing.T, binary string, debian bool) {
 	if debian {
 		write(t, filepath.Join(root, "fail-observer"), "")
 		launch(read(t, key), partialFailure, false)
-		old = p.checkPartial(root, original, old)
+		if !exists(filepath.Join(root, "injected")) {
+			t.Fatal("observer failure was not exercised")
+		}
+		old = p.checkPartial(original, old)
 	}
 	launch(read(t, key), "", false)
 	rotated := p.checkValues(rotatedValue)
@@ -400,9 +411,10 @@ func runLive(t *testing.T, binary string, debian bool) {
 	if rotated == original || worker == originalWorker {
 		t.Fatal("rotation did not recreate both containers")
 	}
-	current := p.secrets()
-	if len(current) != selectedSecrets || slices.ContainsFunc(current, func(id string) bool { return slices.Contains(old, id) }) {
-		t.Fatal("expected only fresh secrets after pruning all earlier generations")
+	p.checkPruned(old)
+	if debian {
+		p.checkInterruptions(binary, project, env, read(t, key), func() { launch(read(t, key), "", false) })
+		rotated, worker = p.container("check"), p.container("worker")
 	}
 	p.run("restart", "--time", "2", rotated, worker)
 	p.checkValues(rotatedValue)

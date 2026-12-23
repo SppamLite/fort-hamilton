@@ -121,6 +121,10 @@ After Compose exits, Fort checks that every expected replica is running with the
 
 Do not reuse Fort’s secret names or labels outside Fort. Fort uses them to decide what it can remove. If a crash leaves unused secrets, a later successful `fort up` removes unused generations.
 
+To cancel a launch, press `Esc` or `Ctrl+C`. If the terminal stays connected, Fort reports whether Compose may have changed services. If the connection drops, Fort can cancel when it receives a hangup signal. A network outage alone does not guarantee that the signal arrives immediately.
+
+After reconnecting, inspect the containers in Cockpit or Podman. If the deployment is incomplete, review the files and images, then run `fort up` again from the same project directory. Fort does not retry automatically or roll back application data.
+
 ### Automatic cleanup
 
 Fort allows one minute to create all secrets for a launch and five minutes for Compose to start the stack. If either operation times out, Fort stops the corresponding process group. The same cleanup rules apply as for cancellation.

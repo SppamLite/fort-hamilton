@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"golang.org/x/sys/unix"
 )
@@ -58,6 +59,21 @@ func marker(root *os.Root, name string) bool {
 	return err == nil
 }
 
+// The lock lets the driver verify that cancellation stopped the blocked child.
+func pauseLaunch(root *os.Root, marker string) int {
+	f, err := root.Open(marker)
+	if err != nil {
+		return 125
+	}
+	defer func() { _ = f.Close() }()
+	if unix.Flock(int(f.Fd()), unix.LOCK_EX) != nil || root.Rename(marker, "paused") != nil {
+		return 125
+	}
+	time.Sleep(30 * time.Second)
+	_ = root.WriteFile("pause-timeout", nil, 0o600)
+	return 125
+}
+
 func record(dir string, args []string) int {
 	root, err := os.OpenRoot(dir)
 	if err != nil {
@@ -106,12 +122,20 @@ func record(dir string, args []string) int {
 			if f.Close() != nil || err != nil {
 				return reject()
 			}
+			if marker(root, "pause-staging") {
+				if info, err := root.Stat("staged"); err == nil && info.Size() == 2 {
+					return pauseLaunch(root, "pause-staging")
+				}
+			}
 		}
 	case "create", "run":
 		i := slices.Index(cmd, "--pull")
 		never := slices.Contains(cmd, "--pull=never") || (i >= 0 && i+1 < len(cmd) && cmd[i+1] == "never")
 		if !never || root.WriteFile("create-seen", nil, 0o600) != nil {
 			return reject()
+		}
+		if slices.Contains(cmd, "com.docker.compose.service=observer") && marker(root, "pause-observer") {
+			return pauseLaunch(root, "pause-observer")
 		}
 		if slices.Contains(cmd, "com.docker.compose.service=observer") && marker(root, "fail-observer") {
 			if root.Rename("fail-observer", "injected") != nil {
