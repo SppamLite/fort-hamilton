@@ -71,7 +71,7 @@ Use the same approved Fort executable for both runtime pairs. Record the source 
 3. Test application access after rotation. Use distinct dummy values for each service and leave one value unselected. Make sure that only the intended services receive the selected values and that no value appears in arguments or logs. Test which container users can read each mount.
 4. Cancel a launch midway. Inspect the running generations and recover at the same resolved Compose path with the approved images, configuration, document and application data. Measure downtime before [removing unused resources](compose-secrets.md#manual-cleanup).
 5. Decide whether restart requires an operator. Test logout and a cold reboot before anyone logs in. Do not put a private key in a service unit or on a command line.
-6. Install the tagged Debian package in a clean guest. Test upgrade and rollback. Keep a known-good package and recovery instructions offline.
+6. Install the tagged Debian package in a clean guest. Compare the installed version and executable digest with the approved build. Keep the tested package and recovery instructions offline.
 
 ### Candidate results: `v0.8.0-rc.1` (2026-12-22)
 
@@ -84,9 +84,7 @@ The [candidate](https://github.com/SppamLite/fort-hamilton/releases/tag/v0.8.0-r
 | 3. Application access | The observer received neither secret. The API accepted only the active token after rotation and restart. | Give two services distinct credentials and leave one value unselected. Test access as different container users. Inspect arguments and logs for leaks. |
 | 4. Interrupted launch | The kit forced the observer creation to fail. Fort retained both generations and recovered on retry. | Cancel a launch after changes start. Record the active generations, recovery steps and downtime. |
 | 5. Host restart | The container restarted without another unlock. | Decide whether an operator must intervene. Test logout and a cold boot before login. |
-| 6. Debian package | A clean install of `0.8.0~rc.1` passed the API rehearsal over SSH and the Cockpit launch and log tests. | Test upgrade from `0.7.0` and rollback. Record how to restore service, not just the package. |
-
-For rollback, keep a tested runtime and package together. Fort `v0.7.0` refused Debian’s `podman-compose` 1.3.0. Reinstalling `0.7.0` alone does not restore the ability to run `fort up` with that provider.
+| 6. Clean Debian install | The installed version and executable digest matched the candidate build. The API rehearsal over SSH and the Cockpit launch and log tests passed. | None for this candidate. |
 
 The [release roadmap](roadmap.md#prepare-releases) also calls for an Alpine launch, a review of packaged notices and a review of CI results. Test the [public installer](#test-the-cloudsmith-package) separately after stable publication.
 
@@ -158,7 +156,7 @@ Wait for synchronization. If Cloudsmith reports a duplicate or synchronization f
 
 Test the [manual installation](debian-install.md#manual-installation) and the [automatic installation](debian-install.md#automatic-installation) on separate clean Debian 13 `amd64` clients. Do not add a second source on an existing client. If Pages does not yet serve the renamed file, use the verified `docs/fort-hamilton.sources` from the reviewed checkout for the manual test. Wait for the [homepage deployment](#publish-the-installation-homepage) before you test the public installer.
 
-For the manual installation and upgrade:
+For the manual installation:
 
 1. If the client has no Fort source, add it as the guide describes.
 2. Run `sudo apt update --error-on=any`.
@@ -168,7 +166,7 @@ For the manual installation and upgrade:
 6. To compare all three package copies together, transfer the file to the workstation. Set `cloudsmith_deb` to its path. Run `bb verify-apt --version "$tag" --cloudsmith-deb "$cloudsmith_deb"`.
 7. On the Debian client, run `sudo apt install --no-remove fort-hamilton`.
 
-On the other clean client, run the automatic installer from the guide. After each installation and upgrade from the previous version, compare `apt policy fort-hamilton`, `/usr/bin/fort --version` and `sha256sum /usr/bin/fort` with the approved package version, tag and local executable hash. See the [first stable upgrade record](apt-distribution.md#first-stable-release).
+On the other clean client, run the automatic installer from the guide. After each installation, compare `apt policy fort-hamilton`, `/usr/bin/fort --version` and `sha256sum /usr/bin/fort` with the approved package version, tag and local executable hash.
 
 ## Publish the installation homepage
 

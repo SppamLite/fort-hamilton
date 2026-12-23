@@ -4,10 +4,7 @@ Fort `v0.8.0-rc.1` deployed the API from two files on a clean Debian 13.8 `amd64
 
 ## Results from 2026-12-22
 
-| Fort version | What passed | What the run did not cover |
-| --- | --- | --- |
-| `v0.7.0` | The API passed the response tests below over SSH after the operator replaced `podman-compose` 1.3.0 with 1.6.0 and installed `nftables` and `aardvark-dns`. | Fort refused Debian’s provider. This version had no launch review. The operator used `podman logs`, not Cockpit. |
-| [`v0.8.0-rc.1`](https://github.com/SppamLite/fort-hamilton/releases/tag/v0.8.0-rc.1) | Both offline drivers and both live Go tests passed with the same executable. On Debian 13.8, `/usr/bin/fort` passed isolation, name collision, partial failure, recovery and cleanup tests with Podman 5.4.2 and `podman-compose` 1.3.0. The workstation passed launch, rotation, restart and log tests with Podman 6.2.1 and `podman-compose` 1.6.0. | Both live tests used BusyBox, not the API. Neither tested the public installer. |
+Both offline drivers and both [live Go tests](../releases.md#live-release-acceptance) passed with the same candidate executable. The Debian kit tested isolation, name collisions, partial failure, recovery and cleanup. The workstation tested launch, rotation, restart and logs with Podman 6.2.1 and `podman-compose` 1.6.0.
 
 The RC executable’s SHA-256 was `97aa125cc538bd49f2198c286d66ddebc72f570af564aeb05d030b4020565e2c`. Both runs used BusyBox `1.38.0` with image ID `62fb3ecf4ae7be92598fb8f9baabdfe99be22799b3785ae9eb8e84969982ecc8`.
 

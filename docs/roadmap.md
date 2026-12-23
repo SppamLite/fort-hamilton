@@ -45,7 +45,7 @@ Before each release, compare the [packaged licenses and notices](releases.md#lic
 
 ## Package distribution
 
-The [first stable Cloudsmith release](apt-distribution.md#first-stable-release), `v0.7.0`, passed a clean Debian 13 `amd64` installation and an upgrade from `0.4.0~rc.4`. These tasks remain:
+Treat `v0.8.0` as the baseline for new installations. No existing deployments need migration. Upgrade and rollback tests against earlier releases are out of scope for this milestone.
 
 - [Publish the updated homepage](releases.md#publish-the-installation-homepage). Test the public installer in a fresh Debian 13 terminal.
 - Review the [signed index dates](apt-distribution.md#monitor-the-signed-index) to measure Cloudsmith's refresh interval. Decide whether to adjust the seven-day alert or set a maximum age on clients.
