@@ -201,6 +201,8 @@ Use local rootless Podman (Podman without root) 5.4.2 or newer and `podman-compo
 4. Review the resolved Compose path, encrypted document path and key name. For each service, check the image reference, image ID and digest. Check each variable name and alias against the destination file or environment variable. Fort hides the values.
 5. On the last page, press `y` to approve the plan or `Esc` to cancel. At the [unlock prompt](#unlock-prompts), paste the private key and unlock to launch. The `Up` menu option uses the same review.
 
+On systemd hosts, containers may stop when you log out of your last session. If Fort reports that user lingering is disabled, see [Keep containers running after logout](docs/compose-secrets.md#keep-containers-running-after-logout). The warning does not block launch.
+
 Fort authenticates the entire document before it sends selected values to Podman. Canceling at the prompt or failing authentication leaves containers untouched. Once Compose starts, a failure can leave some services updated and others unchanged.
 
 A launch can recreate all containers and interrupt service. Before Fort reports success, it checks that every planned container is running with the new generation. If Fort cannot verify the deployment, it keeps both old and new secrets. Test the application after launch to make sure that it uses the new credentials. Podman’s default secret store restricts access but does not encrypt secrets. Containers can restart without your private key. Use Podman or Cockpit to stop them. See [updates and cleanup](docs/compose-secrets.md#launch).

@@ -101,6 +101,26 @@ func launchModel(t *testing.T, command Command) (*model, *identity.PrivateKey, *
 	return m, key, c
 }
 
+func TestLingerWarningDoesNotBlockLaunch(t *testing.T) {
+	for _, command := range []Command{Home, Up} {
+		m, _, _ := launchModel(t, command)
+		for _, status := range []project.LingerStatus{project.LingerEnabled, project.LingerUnavailable, project.LingerUnknown, project.LingerDisabled} {
+			m.launchPlan.linger = status
+			m.startReview(confirmLaunch)
+			view := rendered(t, m)
+			for _, label := range []string{"Containers may stop when you log out", "loginctl enable-linger"} {
+				if strings.Contains(view, label) != (status == project.LingerDisabled) {
+					t.Fatalf("unexpected warning for status %v:\n%s", status, view)
+				}
+			}
+		}
+		press(m, 'y', 0)
+		if m.screen != unlock {
+			t.Fatal("disabled lingering blocked launch")
+		}
+	}
+}
+
 func TestLaunchUnlocksOnceWithoutAnEditor(t *testing.T) {
 	for _, command := range []Command{Home, Up} {
 		for _, mode := range []string{"paste", "retryAfterPath"} {

@@ -18,6 +18,7 @@ type launchPreview struct {
 	compose     string
 	name        string
 	secretCount int
+	linger      project.LingerStatus
 	services    []project.ServiceReview
 	run         func(context.Context, secrets.Document) (bool, error)
 }
@@ -42,6 +43,7 @@ func prepareProjectLaunch(ctx context.Context, local project.Project) (launchPre
 	return launchPreview{
 		hint: hint, revision: rev, compose: plan.ComposePath(), name: plan.Name(),
 		secretCount: plan.SecretCount(), services: plan.Review(), run: plan.Run,
+		linger: project.ProbeLinger(ctx),
 	}, nil
 }
 
@@ -81,6 +83,12 @@ func (m *model) launchReviewRows() []string {
 				add("File: /run/secrets/" + secret.Target)
 			}
 		}
+	}
+	if plan.linger == project.LingerDisabled {
+		for _, line := range wrap("User lingering is disabled. Containers may stop when you log out.", w) {
+			rows = append(rows, warn.Render(line))
+		}
+		add("To enable: loginctl enable-linger")
 	}
 	for _, line := range wrap("Only launch trusted Compose files. Services may access the host or be recreated.", w) {
 		rows = append(rows, warn.Render(line))

@@ -81,6 +81,20 @@ Before the unlock prompt, Fort resolves the Compose path and records the local i
 
 If Fort cannot find the provider, install `podman-compose` from the Debian 13 repository. On the `fort` home screen, press `r` to refresh the project and check both versions. Fort repeats the check before it asks for the private key and again before it stages secrets. Both programs must report one stable `major.minor.patch` version each. Fort rejects prereleases, ambiguous output and `podman-compose` 2.x or later. Fort runs [`podman --remote=false compose version`](https://docs.podman.io/en/latest/markdown/podman-compose.1.html) from a temporary directory outside the project with `podman-compose` selected. This test does not start containers, report their state or fall back to Docker Compose.
 
+## Keep containers running after logout
+
+On systemd hosts, user lingering keeps your account’s service manager running after the last SSH or Cockpit session closes. Without it, rootless containers may stop when you log out.
+
+If Fort finds Podman, the home screen shows the current account’s lingering status. Press `r` to refresh it. Both `Up` and `fort up` ask `loginctl` again before launch review. Only a confirmed `Disabled` status triggers a warning. `Unavailable` means Fort cannot find `loginctl` on an absolute `PATH` entry. `Unknown` means the query failed, timed out or returned an unexpected result. Neither status blocks launch.
+
+If you want services to continue after logout, run this command as the deployment user:
+
+```sh
+loginctl enable-linger
+```
+
+If you need administrator approval, ask the administrator to enable lingering for the deployment account. This setting affects all of that account’s user services. Fort never changes it. Lingering alone does not start containers after a reboot.
+
 ## Naming and replacement
 
 Fort derives the `fort-...` project name from the full path of `compose.yaml` after it resolves symbolic links. It resolves relative paths from that file’s directory. A link to the same file refers to the same project. Moving the file changes the project name, so keep the path the same for updates.

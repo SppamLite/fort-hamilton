@@ -120,6 +120,7 @@ type model struct {
 	height      int
 	action      homeAction
 	provider    project.ProviderStatus
+	linger      project.LingerStatus
 	probing     bool
 	notice      string
 	warning     bool
@@ -167,6 +168,7 @@ type refreshedMsg struct {
 type providerMsg struct {
 	podman string
 	status project.ProviderStatus
+	linger project.LingerStatus
 }
 
 func newModel(ctx context.Context, config Config, store Store) *model {
@@ -179,7 +181,11 @@ func (m *model) Init() tea.Cmd {
 	//exhaustive:enforce
 	switch m.config.Command {
 	case Home:
-		return nil
+		if m.config.Project.Podman == "" {
+			return nil
+		}
+		ctx := m.ctx
+		return func() tea.Msg { return project.ProbeLinger(ctx) }
 	case Up:
 		m.action = launchContainers
 		return m.reviewLaunch()
@@ -237,8 +243,14 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.probe {
 			return m, m.checkProvider(msg.project.Podman)
 		}
+	case project.LingerStatus:
+		// A refresh can finish before the initial home screen probe.
+		if m.linger == project.LingerUnchecked {
+			m.linger = msg
+		}
 	case providerMsg:
 		m.probing = false
+		m.linger = msg.linger
 		if msg.podman == m.config.Project.Podman {
 			m.provider = msg.status
 		}
@@ -431,7 +443,11 @@ func (m *model) refresh(checkProvider bool) tea.Cmd {
 func (m *model) checkProvider(podman string) tea.Cmd {
 	ctx := m.ctx
 	return func() tea.Msg {
-		return providerMsg{podman: podman, status: project.ProbeProvider(ctx, podman)}
+		msg := providerMsg{podman: podman, status: project.ProbeProvider(ctx, podman)}
+		if podman != "" {
+			msg.linger = project.ProbeLinger(ctx)
+		}
+		return msg
 	}
 }
 

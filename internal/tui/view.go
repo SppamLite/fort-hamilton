@@ -167,7 +167,13 @@ func (m *model) homeBody() []string {
 		body = append(body, indicator("✓", "Podman", "Available", good))
 	}
 	body = append(body, m.providerRow())
+	if p.Podman != "" {
+		body = append(body, m.lingerRow())
+	}
 	if m.framed() {
+		if p.Podman != "" && m.linger == project.LingerDisabled {
+			body = append(body, warn.Render("Containers may stop at logout."))
+		}
 		body = append(body, "")
 	}
 	first := m.firstHomeAction()
@@ -214,6 +220,29 @@ func (m *model) displayPath(path string) string {
 		return escaped(rel)
 	}
 	return escaped(path)
+}
+
+func (m *model) lingerRow() string {
+	const label = "User lingering"
+	//exhaustive:enforce
+	switch m.linger {
+	case project.LingerEnabled:
+		return indicator("✓", label, "Enabled", good)
+	case project.LingerDisabled:
+		row := indicator("!", label, "Disabled", warn)
+		const hint = " · loginctl enable-linger"
+		if ansi.StringWidth(row+hint) <= m.innerWidth() {
+			row += muted.Render(hint)
+		}
+		return row
+	case project.LingerUnavailable:
+		return indicator("○", label, "Unavailable", muted)
+	case project.LingerUnknown:
+		return indicator("?", label, "Unknown", muted)
+	case project.LingerUnchecked:
+		return indicator("…", label, "Checking…", muted)
+	}
+	return indicator("?", label, "Unknown", muted)
 }
 
 func (m *model) providerRow() string {

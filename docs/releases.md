@@ -88,6 +88,12 @@ The [candidate](https://github.com/SppamLite/fort-hamilton/releases/tag/v0.8.0-r
 
 The [release roadmap](roadmap.md#prepare-releases) also calls for an Alpine launch, a review of packaged notices and a review of CI results. Test the [public installer](#test-the-cloudsmith-package) separately after stable publication.
 
+### Logout rehearsal with the development build
+
+On Debian 13.8 `amd64` with systemd 257.13, Podman 5.4.2 and `podman-compose` 1.3.0, the [Secret API demo](../examples/secret-api/) returned HTTP 200 before logout in both runs. A separate administrator account tested `/healthz` 20 seconds after the last deployment session closed. The user manager’s stop delay was 10 seconds.
+
+With [lingering](compose-secrets.md#keep-containers-running-after-logout) disabled, Fort warned before unlock. The container stopped and the connection failed. With lingering enabled, Fort showed no logout warning. The same container process still served HTTP 200. This test did not cover a cold boot or the tagged candidate.
+
 ## Verify the downloads
 
 | File | Contents |

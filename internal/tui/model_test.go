@@ -106,16 +106,57 @@ func TestHomeShowsActionsWithoutPodman(t *testing.T) {
 	}
 }
 
+func TestHomeLingerRefresh(t *testing.T) {
+	bin := t.TempDir()
+	t.Setenv("PATH", bin)
+	m := fixture(t, project.FileMissing)
+	if m.Init() != nil {
+		t.Fatal("offline home should not start a probe without Podman")
+	}
+	m.config.Project.Podman = filepath.Join(bin, "podman")
+	if err := os.Symlink("/bin/false", m.config.Project.Podman); err != nil {
+		t.Fatal(err)
+	}
+	for i, tc := range []struct{ output, label string }{
+		{"no", "Disabled"}, {"yes", "Enabled"}, {"invalid", "Unknown"}, {"", "Unavailable"},
+	} {
+		path := filepath.Join(bin, "loginctl")
+		if tc.output == "" {
+			if err := os.Remove(path); err != nil {
+				t.Fatal(err)
+			}
+		} else if err := os.WriteFile(path, []byte("#!/bin/sh\necho "+tc.output), 0o700); err != nil { //nolint:gosec // Executable test stub in a private directory.
+			t.Fatal(err)
+		}
+		if i == 0 {
+			complete(t, m, m.Init())
+		} else {
+			_, probe := m.Update(press(m, 'r', 0)())
+			complete(t, m, probe)
+		}
+		view := rendered(t, m)
+		if !strings.Contains(view, "User lingering") || !strings.Contains(view, tc.label) || strings.Contains(view, "loginctl enable-linger") != (tc.output == "no") {
+			t.Fatalf("expected %s on home screen:\n%s", tc.label, view)
+		}
+	}
+}
+
 func TestHomeFitsTerminal(t *testing.T) {
-	m := fixture(t, project.FileRegular)
-	m.action = inspectKey
+	m := fixture(t, project.FileMissing)
+	m.config.Project.Podman = "/usr/bin/podman"
+	m.config.Project.Dotenv = []string{".env"}
+	m.linger = project.LingerDisabled
+	m.action = viewLogs
 	m.setNotice("Example warning.", true)
 	for _, size := range []tea.WindowSizeMsg{
 		{Width: 80, Height: 24}, {Width: 132, Height: 24}, {Width: 46, Height: 23}, {Width: 38, Height: 16}, {Width: 32, Height: 15}, {Width: 24, Height: 8},
 	} {
 		m.Update(size)
 		content := rendered(t, m)
-		if !m.tooSmall() && !strings.Contains(content, "› Key details") {
+		if strings.Contains(content, "loginctl") && !strings.Contains(content, "loginctl enable-linger") {
+			t.Fatal("home truncated the lingering command")
+		}
+		if !m.tooSmall() && !strings.Contains(content, "› Logs") {
 			t.Fatalf("selection disappeared at %d×%d", size.Width, size.Height)
 		}
 		lines := strings.Split(content, "\n")
