@@ -10,7 +10,7 @@ Fort generates one native age hybrid key pair (ML-KEM-768 + X25519) with `filipp
 
 Fort writes three `# ` comments to the private key file: the key name, UTC creation time and public key. The private key follows on one line that starts with `AGE-SECRET-KEY-PQ-1`.
 
-At the [masked prompt](../README.md#unlock-prompts), Fort requires the prefix at the start of the input. It ignores trailing ASCII spaces, tabs and line breaks. When Fort reads a key from a file, it also accepts comments, blank lines and leading ASCII spaces or tabs. It accepts CR, LF and CRLF line endings. The file must be a regular file with mode `0600` or `0400`. Both input methods accept up to 65,536 bytes of UTF-8 and reject multiple keys, plugins and classical-only keys.
+Both `fort up` and `Up` in the menu use the [masked prompt](../README.md#unlock-prompts). Fort does not read private key files. Paste only the line that starts with `AGE-SECRET-KEY-PQ-1`, not the file path or its comments. The prompt accepts up to 65,536 bytes and ignores trailing ASCII spaces, tabs and line breaks. Fort rejects multiple keys, plugins and classical-only keys.
 
 `Key details` shows public information before authentication. Never trust a filename, comment, key name or partial fingerprint. Never use a document field to infer a file path. Derive and compare the entire canonical public key.
 

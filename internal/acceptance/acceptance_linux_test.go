@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"fort-hamilton.sppamlitte.us/internal/identity"
@@ -51,9 +52,11 @@ func read(t *testing.T, path string) string {
 
 func readPrivateLine(t *testing.T, path string) string {
 	t.Helper()
-	key, err := identity.ReadPrivate(path)
-	must(t, err)
-	return key.ExportPrivate()
+	lines := strings.SplitN(read(t, path), "\n", 4)
+	if len(lines) != 4 {
+		t.Fatal("generated key file is missing the key line")
+	}
+	return strings.TrimSuffix(lines[3], "\n")
 }
 
 func write(t *testing.T, path, data string) {
@@ -84,7 +87,7 @@ func workerToken(token string) string {
 
 func TestLaunchFixtures(t *testing.T) {
 	dir := makeFixtures(t, t.TempDir())
-	key, err := identity.ReadPrivate(filepath.Join(dir, "launch.private"))
+	key, err := identity.Parse(readPrivateLine(t, filepath.Join(dir, "launch.private")))
 	must(t, err)
 	for file, token := range map[string]string{"initial.json": initialValue, "rotated.json": rotatedValue} {
 		got, _, err := (secrets.FileStore{}).Open(filepath.Join(dir, file), key)

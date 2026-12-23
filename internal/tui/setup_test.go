@@ -16,6 +16,21 @@ import (
 	"fort-hamilton.sppamlitte.us/internal/secrets"
 )
 
+func parseSavedKey(t *testing.T, path string) *identity.PrivateKey {
+	t.Helper()
+	data := readFile(t, path)
+	defer clear(data)
+	lines := bytes.SplitN(data, []byte{'\n'}, 4)
+	if len(lines) != 4 {
+		t.Fatal("generated key file is missing the key line")
+	}
+	key, err := identity.Parse(string(lines[3]))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return key
+}
+
 func TestSetupNamesBothFilesAndOpensEditor(t *testing.T) {
 	config := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", config)
@@ -45,10 +60,7 @@ func TestSetupNamesBothFilesAndOpensEditor(t *testing.T) {
 	if m.screen != editor || m.session == nil || m.config.Project.Encrypted.Path != encrypted || !strings.Contains(rendered(t, m), "Back it up") {
 		t.Fatal("setup did not open the new document in the editor and show backup instructions")
 	}
-	key, err := identity.ReadPrivate(private)
-	if err != nil {
-		t.Fatal(err)
-	}
+	key := parseSavedKey(t, private)
 	doc := secrets.Document{{Key: "APP_TOKEN", Value: "dummy"}}
 	if err := m.session.Add(doc[0]); err != nil {
 		t.Fatal(err)
@@ -230,9 +242,7 @@ func TestRotationFailurePreservesBothKeys(t *testing.T) {
 	if m.screen != setupResult || !m.warning || !strings.Contains(m.result, "keep both private keys") {
 		t.Fatal("missing recovery instructions after only one write succeeded")
 	}
-	if _, err := identity.ReadPrivate(path); err != nil {
-		t.Fatal(err)
-	}
+	_ = parseSavedKey(t, path)
 	if _, _, err := m.store.Open(m.config.Project.Encrypted.Path, key); err != nil {
 		t.Fatal("old private key no longer works")
 	}
@@ -289,11 +299,7 @@ func TestAuthenticatedKeyChanges(t *testing.T) {
 			if _, _, err := m.store.Open(file, key); !errors.Is(err, secrets.ErrWrongKey) {
 				t.Fatal("old private key still works")
 			}
-			var err error
-			key, err = identity.ReadPrivate(path)
-			if err != nil {
-				t.Fatal(err)
-			}
+			key = parseSavedKey(t, path)
 		case renameKey:
 			name = "renamed"
 		}

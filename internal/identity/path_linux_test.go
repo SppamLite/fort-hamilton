@@ -143,9 +143,7 @@ func TestNoSymlinks(t *testing.T) {
 		if got, err := ResolvePath(project, path); got != "" || err == nil {
 			t.Fatal("resolved a symlink")
 		}
-		if got, err := ReadPrivate(path); got != nil || err == nil {
-			t.Fatal("read through a symlink")
-		}
+
 		if err := key.WritePrivate(path, "test"); err == nil {
 			t.Fatal("wrote through a symlink")
 		}

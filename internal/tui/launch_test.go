@@ -146,9 +146,11 @@ func TestLaunchUnlocksOnceWithoutAnEditor(t *testing.T) {
 				if err := key.WritePrivate(path, "different-comment"); err != nil {
 					t.Fatal(err)
 				}
-				m.Update(tea.PasteMsg{Content: "@" + path})
-				if cmd := press(m, tea.KeyEnter, 0); cmd != nil || m.screen != unlock || !m.warning || len(m.private.data) != 0 || c.calls != 0 || m.notice != keyPrefixError || strings.Contains(rendered(t, m), "changed-name.private") {
-					t.Fatal("a valid key path must be rejected without echoing it or launching")
+				for _, input := range []string{path, "@" + path} {
+					m.Update(tea.PasteMsg{Content: input})
+					if cmd := press(m, tea.KeyEnter, 0); cmd != nil || m.screen != unlock || !m.warning || len(m.private.data) != 0 || c.calls != 0 || m.notice != keyPrefixError || strings.Contains(rendered(t, m), "changed-name.private") {
+						t.Fatal("a valid key path must be rejected without echoing it or launching")
+					}
 				}
 			}
 			m.Update(tea.PasteMsg{Content: key.ExportPrivate() + "\r\n"})

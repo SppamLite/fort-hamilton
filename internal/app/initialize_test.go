@@ -9,7 +9,6 @@ import (
 
 	"fort-hamilton.sppamlitte.us/internal/app"
 	"fort-hamilton.sppamlitte.us/internal/identity"
-
 	"fort-hamilton.sppamlitte.us/internal/secrets"
 )
 
@@ -45,18 +44,31 @@ func TestConcurrentInitializeDifferentFilenames(t *testing.T) {
 	if !strings.Contains(loser.err.Error(), "private key saved") || !strings.Contains(loser.err.Error(), loser.keyPath) {
 		t.Fatalf("missing key recovery guidance: %v", loser.err)
 	}
-	if _, err := identity.ReadPrivate(loser.keyPath); err != nil {
-		t.Fatalf("losing setup did not retain its private key: %v", err)
-	}
+	_ = parseSavedKey(t, loser.keyPath)
 	entries, err := os.ReadDir(dir)
 	if err != nil || len(entries) != 1 || entries[0].Name() != filepath.Base(winner.path) {
 		t.Fatalf("expected only %q, discovered %v: %v", winner.path, entries, err)
 	}
-	key, err := identity.ReadPrivate(winner.keyPath)
-	if err != nil {
-		t.Fatal(err)
-	}
+	key := parseSavedKey(t, winner.keyPath)
 	if _, _, err := store.Open(winner.path, key); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func parseSavedKey(t *testing.T, path string) *identity.PrivateKey {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer clear(data)
+	lines := strings.SplitN(string(data), "\n", 4)
+	if len(lines) != 4 {
+		t.Fatal("generated key file is missing the key line")
+	}
+	key, err := identity.Parse(lines[3])
+	if err != nil {
+		t.Fatal(err)
+	}
+	return key
 }

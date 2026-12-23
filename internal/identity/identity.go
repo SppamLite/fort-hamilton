@@ -6,7 +6,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"strings"
-	"unicode/utf8"
 
 	"filippo.io/age"
 )
@@ -44,41 +43,7 @@ func Parse(input string) (*PrivateKey, error) {
 	if len(input) > maxPrivateSize {
 		return nil, errTooLarge
 	}
-	return parsePrivateLine(strings.TrimRight(input, " \t\r\n"))
-}
-
-// parsePrivateFile accepts blank lines and descriptive comments around one key.
-func parsePrivateFile(input string) (*PrivateKey, error) {
-	if len(input) > maxPrivateSize {
-		return nil, errTooLarge
-	}
-	if !utf8.ValidString(input) {
-		return nil, errors.New("invalid private key text")
-	}
-	var encoded string
-	for input != "" {
-		line := input
-		if end := strings.IndexAny(input, "\r\n"); end >= 0 {
-			line, input = input[:end], input[end+1:]
-		} else {
-			input = ""
-		}
-		line = strings.Trim(line, " \t")
-		if line == "" || strings.HasPrefix(line, "#") {
-			continue
-		}
-		if encoded != "" {
-			return nil, errors.New("enter exactly one private key")
-		}
-		encoded = line
-	}
-	if encoded == "" {
-		return nil, errors.New("a private key is required")
-	}
-	return parsePrivateLine(encoded)
-}
-
-func parsePrivateLine(encoded string) (*PrivateKey, error) {
+	encoded := strings.TrimRight(input, " \t\r\n")
 	if !strings.HasPrefix(encoded, privateKeyPrefix) {
 		return nil, errors.New("start with " + privateKeyPrefix)
 	}

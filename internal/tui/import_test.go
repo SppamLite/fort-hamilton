@@ -10,7 +10,6 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"fort-hamilton.sppamlitte.us/internal/identity"
 	"fort-hamilton.sppamlitte.us/internal/project"
 	"fort-hamilton.sppamlitte.us/internal/secrets"
 )
@@ -81,10 +80,7 @@ func TestDotenvImportSavesSelectedFileDirectly(t *testing.T) {
 	if view := rendered(t, m); strings.Contains(view, value) || !strings.Contains(view, "Imported 3 variables") {
 		t.Fatal("import did not keep the saved value masked")
 	}
-	key, err := identity.ReadPrivate(private)
-	if err != nil {
-		t.Fatal(err)
-	}
+	key := parseSavedKey(t, private)
 	want := secrets.Document{{Key: "Z_TOKEN", Value: value}, {Key: "EMPTY"}, {Key: "A_CERT", Value: "first second"}}
 	for i, row := range want {
 		if got, err := m.session.Entry(i); err != nil || got != row {

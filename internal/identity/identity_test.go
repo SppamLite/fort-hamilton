@@ -116,27 +116,12 @@ func TestRedaction(t *testing.T) {
 	}
 }
 
-func TestParsePrivateFile(t *testing.T) {
-	key := newKey(t)
-	encoded := key.ExportPrivate()
-	for _, eol := range []string{"\n", "\r\n", "\r"} {
-		input := strings.Join([]string{"", "# key name: ../ignored", "# public key: not trusted", "", "\t" + encoded + " ", "# trailing comment", ""}, eol)
-		got, err := parsePrivateFile(input)
-		if err != nil || got.PublicKey() != key.PublicKey() || got.ExportPrivate() != encoded {
-			t.Fatal("failed to parse a key file with comments")
-		}
-	}
-	atLimit := "#" + strings.Repeat("x", maxPrivateSize-len(encoded)-2) + "\n" + encoded
-	if _, err := parsePrivateFile(atLimit); err != nil {
-		t.Fatal(err)
-	}
-}
-
 const prefixError = "start with AGE-SECRET-KEY-PQ-1"
 
 func TestParsePaste(t *testing.T) {
 	key := newKey(t)
-	for _, ending := range []string{"", "\n", "\r", "\r\n", "\t \r\n"} {
+	atLimit := strings.Repeat(" ", maxPrivateSize-len(key.ExportPrivate()))
+	for _, ending := range []string{"", "\n", "\r", "\r\n", "\t \r\n", atLimit} {
 		got, err := Parse(key.ExportPrivate() + ending)
 		if err != nil || got.PublicKey() != key.PublicKey() {
 			t.Fatal("failed to parse the private key line")

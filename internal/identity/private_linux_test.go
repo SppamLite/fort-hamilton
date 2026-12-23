@@ -8,7 +8,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
-	"strings"
+
 	"testing"
 	"time"
 
@@ -50,14 +50,7 @@ func TestWritePrivate(t *testing.T) {
 	if files, err := os.ReadDir(filepath.Dir(path)); err != nil || len(files) != 1 {
 		t.Fatal("unexpected extra file beside private key")
 	}
-	renamed := filepath.Join(base, "renamed")
-	if err := os.Rename(path, renamed); err != nil {
-		t.Fatal(err)
-	}
-	got, err := ReadPrivate(renamed)
-	if err != nil || got.PublicKey() != key.PublicKey() {
-		t.Fatal("renamed private key did not round-trip")
-	}
+
 }
 
 func TestAgeKeygen(t *testing.T) {
@@ -85,9 +78,11 @@ func TestAgeKeygen(t *testing.T) {
 	if err != nil {
 		t.Fatal("age-keygen failed to generate a test key")
 	}
-	parsed, err := parsePrivateFile(string(data))
+	trimmed := bytes.TrimRight(data, "\r\n")
+	line := trimmed[bytes.LastIndexByte(trimmed, '\n')+1:]
+	parsed, err := Parse(string(line))
 	if err != nil || !bytes.Contains(data, []byte("# public key: "+parsed.PublicKey())) {
-		t.Fatal("could not import a commented age-keygen file")
+		t.Fatal("could not parse the key line from age-keygen")
 	}
 }
 
@@ -217,61 +212,5 @@ func TestPartialCleanup(t *testing.T) {
 	}
 	if _, err := os.Stat(dir + "/other"); err != nil {
 		t.Fatal("cleanup removed a different inode")
-	}
-}
-
-func TestReadPrivate(t *testing.T) {
-	dir := t.TempDir()
-	path := filepath.Join(dir, "do-not-echo")
-	if key, err := ReadPrivate(path); key != nil || !errors.Is(err, os.ErrNotExist) {
-		t.Fatal("missing file not reported")
-	}
-	key := newKey(t)
-	for _, data := range []string{"", "# do-not-echo", "# \xff\n" + key.ExportPrivate(), key.ExportPrivate() + "\n" + key.ExportPrivate(), key.ExportPrivate() + "\n#" + strings.Repeat("x", maxPrivateSize)} {
-		if err := os.WriteFile(path, []byte(data), 0o600); err != nil {
-			t.Fatal(err)
-		}
-		if got, err := ReadPrivate(path); got != nil || err == nil || strings.Contains(err.Error(), "do-not-echo") || strings.Contains(err.Error(), key.ExportPrivate()) {
-			t.Fatal("invalid private key accepted or error leaked input")
-		}
-	}
-	data := "# public key: ignored\r\n\r\n" + key.ExportPrivate() + "\r\n"
-	if err := os.WriteFile(path, []byte(data), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Chmod(path, 0o640); err != nil { //nolint:gosec // Deliberately unsafe permissions on a dummy key.
-		t.Fatal(err)
-	}
-	if got, err := ReadPrivate(path); got != nil || err == nil {
-		t.Fatal("accepted a group-readable key")
-	}
-	if err := os.Chmod(path, 0o400); err != nil {
-		t.Fatal(err)
-	}
-	if got, err := ReadPrivate(path); err != nil || got.PublicKey() != key.PublicKey() {
-		t.Fatal("failed to load a read-only key with comments")
-	}
-}
-
-func TestReadPrivateRejectsNonRegularFiles(t *testing.T) {
-	dir := t.TempDir()
-	fifo := filepath.Join(dir, "fifo")
-	if err := unix.Mkfifo(fifo, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	for _, path := range []string{dir, fifo} {
-		rejected := make(chan bool, 1)
-		go func() {
-			key, err := ReadPrivate(path)
-			rejected <- key == nil && err != nil
-		}()
-		select {
-		case ok := <-rejected:
-			if !ok {
-				t.Fatal("non-regular file accepted")
-			}
-		case <-time.After(2 * time.Second):
-			t.Fatal("reading a non-regular file blocked")
-		}
 	}
 }

@@ -3,25 +3,13 @@ package identity
 import (
 	"errors"
 	"fmt"
-	"io"
+
 	"os"
 	"path/filepath"
 	"time"
 
 	"golang.org/x/sys/unix"
 )
-
-func privateParent(path string, create bool) (int, string, error) {
-	if !validFilePath(path) {
-		return -1, "", errPath
-	}
-	parent, leaf := filepath.Split(path)
-	if parent == "" {
-		parent = "."
-	}
-	dir, err := walkDirectory(parent, create)
-	return dir, leaf, err
-}
 
 // WritePrivate explicitly exports a key to a new 0600 file. Pass the resolved
 // destination in a trusted directory. Never replace an existing file or link.
@@ -32,7 +20,14 @@ func (k *PrivateKey) WritePrivate(path, name string) error {
 	if err := ValidateName(name); err != nil {
 		return err
 	}
-	dir, leaf, err := privateParent(path, true)
+	if !validFilePath(path) {
+		return errPath
+	}
+	parent, leaf := filepath.Split(path)
+	if parent == "" {
+		parent = "."
+	}
+	dir, err := walkDirectory(parent, true)
 	if err != nil {
 		return err
 	}
@@ -93,42 +88,4 @@ func removePartial(dir int, name string, fd int) {
 			_ = unix.Fsync(dir)
 		}
 	}
-}
-
-// ReadPrivate reads one private key from an owner-only regular file, never
-// following symlinks. Filenames and comments do not identify or verify keys.
-func ReadPrivate(path string) (*PrivateKey, error) {
-	dir, leaf, err := privateParent(path, false)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = unix.Close(dir) }()
-	fd, err := unix.Openat(dir, leaf, unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_NOCTTY|unix.O_CLOEXEC, 0)
-	if errors.Is(err, unix.ELOOP) {
-		return nil, errors.New("private key file must not be a link")
-	}
-	if errors.Is(err, unix.ENOENT) {
-		return nil, fmt.Errorf("private key: %w", os.ErrNotExist)
-	}
-	if err != nil {
-		return nil, errors.New("could not open the private key file")
-	}
-	file := os.NewFile(uintptr(fd), "private key file")
-	defer func() { _ = file.Close() }()
-	info, err := file.Stat()
-	if err != nil || !info.Mode().IsRegular() {
-		return nil, errors.New("private key file must be a regular file")
-	}
-	if info.Mode() != 0o600 && info.Mode() != 0o400 {
-		return nil, errors.New("set private key file permissions to 0600 or 0400")
-	}
-	if info.Size() > maxPrivateSize {
-		return nil, errTooLarge
-	}
-	data, err := io.ReadAll(io.LimitReader(file, maxPrivateSize+1))
-	defer clear(data)
-	if err != nil {
-		return nil, errors.New("could not read the private key file")
-	}
-	return parsePrivateFile(string(data))
 }

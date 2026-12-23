@@ -56,8 +56,8 @@ func TestInitializationFailure(t *testing.T) {
 	if _, err := Initialize(store, path, keyPath, "demo", nil); !errors.Is(err, secrets.ErrBusy) || !strings.Contains(err.Error(), "private key saved") {
 		t.Fatal("missing partial initialization guidance")
 	}
-	if _, err := identity.ReadPrivate(keyPath); err != nil {
-		t.Fatal(err)
+	if info, err := os.Lstat(keyPath); err != nil || info.Mode() != 0o600 {
+		t.Fatal("failed setup did not preserve the owner-only private key file")
 	}
 	if _, err := Initialize(secrets.FileStore{}, path, keyPath, "demo", nil); !errors.Is(err, os.ErrExist) {
 		t.Fatal("key collision not refused")
