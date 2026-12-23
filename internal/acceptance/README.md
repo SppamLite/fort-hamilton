@@ -67,9 +67,9 @@ podman --remote=false pull docker.io/library/busybox:1.38.0
 
 The pull downloads the image once. The test does not pull or build images. It requires the Debian programs at `/usr/bin/podman` and `/usr/bin/podman-compose`, rootless Podman 5.4.2 and `podman-compose` 1.3.0. It runs the launch checks below and these additional checks:
 
-1. An observer gets neither the mounted file nor the token. It contacts the application by service name over the internal network. The application returns a digest of both dummy credentials that it read at startup. The observer must receive the expected digest before rotation, after recovery and after restart.
+1. A third service, the observer, gets neither file nor the token. It contacts `check` by service name over the internal network. The application returns a digest of its private file and environment token that it read at startup. The observer must receive the expected digest before rotation, after recovery and after restart.
 2. A stopped container outside the project holds a requested name. Fort must refuse the launch without replacing or starting that container or changing the original deployment.
-3. During rotation, the test wrapper returns exit code 125 for the observer's creation. Fort must report partial failure and retain both generations. A retry must restore both services and remove the unused secrets.
+3. During rotation, the test wrapper returns exit code 125 for the observer's creation. Fort must report partial failure and retain both generations. A retry must restore all three services and remove the unused secrets.
 
 Record the source revision, executable digest, runtime versions, image ID and results. Do not record keys or terminal transcripts. If the run fails, inspect the disposable guest before discarding it. A container restart does not test logout or a cold reboot.
 
@@ -100,9 +100,10 @@ The test refuses to reuse a project with existing containers, secrets, or a pod.
 
 - Fort rejects missing project files and a symlink in place of the encrypted document. After the test confirms the launch, a wrong key with the right name prompts a retry. Before unlock, Fort can only ask Podman for the runtime versions and local image details.
 - Fort masks a multiline key paste with comments. After the paste, the test looks for private key text and dummy plaintext in the project’s top-level files.
-- Only the two selected values reach the container. Neither appears in Podman command arguments or in the Podman process environment.
+- `check` runs as container UID 0 and `worker` as UID 1000. Each reads its own `/run/secrets/app-token` and `FORT_SMOKE_TOKEN` and the same `/run/secrets/shared` file. The test compares hashes from inside each container and reports the worker mount’s owner, group and mode. Fort leaves permissions to Podman.
+- Five secrets must exist for the project. The sixth value has a declaration but no service requests it. The recorder rejects dummy values in Podman arguments and its process environment. The test also scans container logs.
 - A missing image stops the launch without changing the running container or its secrets.
-- A second launch rotates the token, replaces the container, and removes the old secrets. The container can restart without another unlock.
+- A second launch rotates both environment tokens, replaces both containers and removes the old secrets. The test repeats the access checks after rotation and after restart without another unlock.
 - After the test deletes the document and both keys, `Logs` lists the stopped container as `exited` and shows the last 100 lines from standard output and standard error. The test does not follow live logs.
 
 The test removes its containers and secrets, removes the matching empty pod without force, and makes sure that none remain.

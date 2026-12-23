@@ -19,6 +19,8 @@ import (
 
 const liveImage = "docker.io/library/busybox:1.38.0"
 
+const selectedSecrets = 5 // Two private files, two private environment values and one shared file.
+
 const liveCompose = `services:
   check:
     image: ` + liveImage + `
@@ -37,7 +39,26 @@ const liveCompose = `services:
       - source: smoke-env
         target: FORT_SMOKE_TOKEN
         type: env
+      - source: shared
+        target: shared
+  worker:
+    image: ` + liveImage + `
+    network_mode: none
+    depends_on: [check]
+    user: "1000:1000"
+    command: ["sleep", "86400"]
+    secrets:
+      - source: worker-file
+        target: app-token
+      - source: worker-env
+        target: FORT_SMOKE_TOKEN
+        type: env
+      - source: shared
+        target: shared
 secrets:
+  worker-file: {x-fort-sops: WORKER_FILE}
+  worker-env: {x-fort-sops: WORKER_TOKEN}
+  shared: {x-fort-sops: SHARED}
   smoke-file: {x-fort-sops: APP_ENV}
   smoke-env: {x-fort-sops: API_TOKEN}
   unused: {x-fort-sops: OPTIONAL_VALUE}
@@ -156,8 +177,11 @@ func (p livePodman) prepare() {
 		}
 	})
 	p.t.Cleanup(func() {
-		for _, id := range p.containers("") {
-			p.remove("rm", "-f", "-t", "2", id)
+		// Podman can refuse to remove a container while a dependent still exists.
+		for _, service := range []string{"observer", "worker", "check"} {
+			for _, id := range p.containers(service) {
+				p.remove("rm", "-f", "-t", "2", id)
+			}
 		}
 	})
 }
@@ -169,16 +193,43 @@ func checkLivePlaintext(t *testing.T, data, source string) {
 	}
 }
 
+func (p livePodman) checkLogs(id string) {
+	p.t.Helper()
+	logs, err := liveCommand(p.path, p.env, 10*time.Second, true, "--remote=false", "logs", id)
+	must(p.t, err)
+	checkLivePlaintext(p.t, logs, "container logs")
+}
+
+func (p livePodman) checkService(service, uid, file, token string) string {
+	p.t.Helper()
+	id := p.container(service)
+	// Hash inside the container. Check the entire set of mounts and dummy
+	// environment values so an extra delivery under another name also fails.
+	out := p.run("exec", id, "sh", "-ec", `
+		id -u
+		cd /run/secrets
+		sha256sum *
+		env | grep 'private-sample-' | sha256sum
+	`)
+	want := strings.Join([]string{
+		uid,
+		liveDigest(file) + "  app-token",
+		liveDigest(sharedValue) + "  shared",
+		liveDigest("FORT_SMOKE_TOKEN="+token+"\n") + "  -",
+	}, "\n")
+	if out != want {
+		p.t.Fatalf("%s: unexpected user, mounted files or environment secrets", service)
+	}
+	p.checkLogs(id)
+	return id
+}
+
 func (p livePodman) checkValues(expected string) string {
 	p.t.Helper()
-	id := p.container("check")
+	id := p.checkService("check", "0", fileValue, expected)
+	p.checkService("worker", "1000", workerFile, workerToken(expected))
 	if p.debian {
-		p.checkApplication(id, expected)
-	}
-	fileHash, _, _ := strings.Cut(p.run("exec", id, "sha256sum", "/run/secrets/app-token"), " ")
-	envHash, _, _ := strings.Cut(p.run("exec", id, "sh", "-c", `printf "%s" "$FORT_SMOKE_TOKEN" | sha256sum`), " ")
-	if fileHash != liveDigest(fileValue) || envHash != liveDigest(expected) {
-		p.t.Fatal("mounted or environment secret bytes did not match")
+		p.checkApplication(expected)
 	}
 	return id
 }
@@ -271,9 +322,19 @@ func runLive(t *testing.T, binary string, debian bool) {
 		}
 	}
 	env := append(slices.Clone(inspection), "AMBIENT_SECRET=private-sample-ambient")
+	const partialFailure = "staged secrets were retained"
 	launch := func(unlock, expectedError string, wrongKey bool) {
 		t.Helper()
 		up(t, binary, project, env, unlock, expectedError, wrongKey)
+		staged := filepath.Join(root, "staged")
+		if !wrongKey && (expectedError == "" || expectedError == partialFailure) {
+			if len(read(t, staged)) != selectedSecrets {
+				t.Fatal("expected one staging attempt per selected secret")
+			}
+			must(t, os.Remove(staged))
+		} else if exists(staged) {
+			t.Fatal("preflight or unlock failure staged secrets")
+		}
 	}
 	p.prepare()
 	launch("", "needs a regular compose.yaml", false)
@@ -304,13 +365,15 @@ func runLive(t *testing.T, binary string, debian bool) {
 		}
 	}
 	original := p.checkValues(initialValue)
+	originalWorker := p.container("worker")
+	t.Log("Worker mount UID:GID and mode:", p.run("exec", originalWorker, "stat", "-c", "%u:%g %a", "/run/secrets/app-token"))
 	old := p.secrets()
-	if len(old) != 2 {
-		t.Fatal("expected exactly two staged secrets")
+	if len(old) != selectedSecrets {
+		t.Fatal("unexpected number of staged secrets")
 	}
 	unchanged := func() {
 		t.Helper()
-		if !slices.Equal(p.secrets(), old) || p.checkValues(initialValue) != original {
+		if !slices.Equal(p.secrets(), old) || p.checkValues(initialValue) != original || p.container("worker") != originalWorker {
 			t.Fatal("failed launch changed the original stack")
 		}
 	}
@@ -328,24 +391,26 @@ func runLive(t *testing.T, binary string, debian bool) {
 	must(t, os.Rename(filepath.Join(fixtures, "rotated.json"), encrypted))
 	if debian {
 		write(t, filepath.Join(root, "fail-observer"), "")
-		launch(read(t, key), "staged secrets were retained", false)
+		launch(read(t, key), partialFailure, false)
 		old = p.checkPartial(root, original, old)
 	}
 	launch(read(t, key), "", false)
 	rotated := p.checkValues(rotatedValue)
-	if rotated == original {
-		t.Fatal("rotation did not recreate the container")
+	worker := p.container("worker")
+	if rotated == original || worker == originalWorker {
+		t.Fatal("rotation did not recreate both containers")
 	}
 	current := p.secrets()
-	if len(current) != 2 || slices.Contains(old, current[0]) || slices.Contains(old, current[1]) {
-		t.Fatal("expected two fresh secrets after pruning all earlier generations")
+	if len(current) != selectedSecrets || slices.ContainsFunc(current, func(id string) bool { return slices.Contains(old, id) }) {
+		t.Fatal("expected only fresh secrets after pruning all earlier generations")
 	}
-	p.run("restart", "--time", "2", rotated)
+	p.run("restart", "--time", "2", rotated, worker)
 	p.checkValues(rotatedValue)
 	name := strings.TrimLeft(p.run("inspect", "--format", "{{.Name}}", rotated), "/")
 	if debian {
 		p.run("rm", "-f", "-t", "2", p.container("observer"))
 	}
+	p.run("rm", "-f", "-t", "2", worker)
 	p.run("stop", "--time", "5", rotated)
 	for _, path := range []string{encrypted, key, wrong} {
 		must(t, os.Remove(path))

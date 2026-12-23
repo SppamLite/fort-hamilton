@@ -81,12 +81,18 @@ The [candidate](https://github.com/SppamLite/fort-hamilton/releases/tag/v0.8.0-r
 | --- | --- | --- |
 | 1. Debian 13 kit | The installed package passed on Debian 13.8 `amd64` with the stock runtime pair. | None for this candidate. |
 | 2. General launch | The workstation passed launch, rotation, restart and log tests with the second runtime pair. | None for this candidate. |
-| 3. Application access | The observer received neither secret. The API accepted only the active token after rotation and restart. | Give two services distinct credentials and leave one value unselected. Test access as different container users. Inspect arguments and logs for leaks. |
+| 3. Application access | The observer received neither secret. The API accepted only the active token after rotation and restart. | Repeat the [multi-service tests](#multi-service-tests-with-the-development-build) with the final build. |
 | 4. Interrupted launch | The kit forced the observer creation to fail. Fort retained both generations and recovered on retry. | Cancel a launch after changes start. Record the active generations, recovery steps and downtime. |
 | 5. Logout warning | The candidate predates the lingering warning. | Repeat the [development build rehearsal](#logout-rehearsal-with-the-development-build) with the final build. |
 | 6. Clean Debian install | The installed version and executable digest matched the candidate build. The API rehearsal over SSH and the Cockpit launch and log tests passed. | None for this candidate. |
 
 The [release roadmap](roadmap.md#prepare-releases) also calls for an Alpine launch, a review of packaged notices and a review of CI results. Test the [public installer](#test-the-cloudsmith-package) separately after stable publication.
+
+### Multi-service tests with the development build
+
+Both [live tests](../internal/acceptance/README.md#test-fort-launch-rotation-and-logs) passed on the runtime pairs above with the development executable from `87f0cf0` (SHA-256 `e72988a31f7a3b9eee2c34d8f58c61369f9b8241d142ffd1428e5e8b240bc375`). The tests used BusyBox `1.38.0` (image ID `62fb3ecf4ae7be92598fb8f9baabdfe99be22799b3785ae9eb8e84969982ecc8`).
+
+The services ran as container UIDs 0 and 1000. Each read its own file and environment token and the same shared file before rotation, after rotation and after restart. Fort staged five selected secrets and left the sixth value out. Both runtimes reported owner `0:0` and mode `0444` for the worker’s private mount. The file was private to the service, not to one user inside it. The Debian observer received neither mount nor the token.
 
 ### Logout rehearsal with the development build
 

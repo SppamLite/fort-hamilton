@@ -97,7 +97,7 @@ func up(t *testing.T, binary, dir string, env []string, key, expectedError strin
 	if expectedError != "" {
 		status = 1
 	}
-	out := session(t, binary, dir, env, []string{"up"}, steps, 48, status)
+	out := session(t, binary, dir, env, []string{"up"}, steps, 72, status)
 	review, unlock := strings.Index(out, "Confirm launch"), strings.Index(out, "Enter the private key for")
 	if key == "" && (review >= 0 || unlock >= 0) {
 		t.Fatal("preflight reached review or unlock")

@@ -95,6 +95,18 @@ func record(dir string, args []string) int {
 	switch cmd[0] {
 	case "pull", "build":
 		return reject()
+	case "secret":
+		if len(cmd) > 1 && cmd[1] == "create" {
+			// Count staging attempts without reading or copying secret stdin.
+			f, err := root.OpenFile("staged", os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+			if err != nil {
+				return reject()
+			}
+			_, err = f.WriteString(".")
+			if f.Close() != nil || err != nil {
+				return reject()
+			}
+		}
 	case "create", "run":
 		i := slices.Index(cmd, "--pull")
 		never := slices.Contains(cmd, "--pull=never") || (i >= 0 && i+1 < len(cmd) && cmd[i+1] == "never")

@@ -28,6 +28,10 @@ secrets:
 
 Prefer a mounted file if the application can read one. The default, `type: mount`, takes a filename directly under `/run/secrets`. Use the `podman-compose` extension `type: env` only for an environment variable.
 
+Each service gets only the secrets it references. Two services can share a source or use the same target name for different sources. A top-level declaration alone does not send a value to Podman.
+
+Set the application user in the image or the Compose service’s `user` field. Fort uses Podman’s default ownership and permissions for mounted files. It does not read container permissions from `.env` or accept `uid`, `gid` or `mode` on a managed secret reference. Other processes in the same container may be able to read the file. Only deploy trusted images and Compose files. A host mount or access to the Podman socket can expose data outside the service’s assigned secrets.
+
 For secrets that Fort manages, follow these rules:
 
 - Put only `x-fort-sops` under each top-level alias.

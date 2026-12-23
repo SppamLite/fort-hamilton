@@ -63,7 +63,17 @@ const (
 	fileValue    = ` private-sample-first 'one' "two" \next `
 	initialValue = "private-sample-env"
 	rotatedValue = "private-sample-rotated"
+	workerFile   = "private-sample-worker-file"
+	sharedValue  = "private-sample-shared"
+	unusedValue  = "private-sample-unselected"
 )
+
+func workerToken(token string) string {
+	if token == initialValue {
+		return "private-sample-worker-before"
+	}
+	return "private-sample-worker-after"
+}
 
 func TestLaunchFixtures(t *testing.T) {
 	dir := makeFixtures(t, t.TempDir())
@@ -75,7 +85,10 @@ func TestLaunchFixtures(t *testing.T) {
 		want := secrets.Document{
 			{Key: "API_TOKEN", Value: token},
 			{Key: "APP_ENV", Value: fileValue},
-			{Key: "OPTIONAL_VALUE"},
+			{Key: "OPTIONAL_VALUE", Value: unusedValue},
+			{Key: "SHARED", Value: sharedValue},
+			{Key: "WORKER_FILE", Value: workerFile},
+			{Key: "WORKER_TOKEN", Value: workerToken(token)},
 		}
 		if !slices.Equal(got, want) {
 			t.Errorf("unexpected credentials in %s", file)
@@ -95,7 +108,14 @@ func makeFixtures(t *testing.T, root string) string {
 	must(t, err)
 	must(t, wrong.WritePrivate(filepath.Join(dir, "wrong.private"), name))
 	for file, token := range map[string]string{"initial.json": initialValue, "rotated.json": rotatedValue} {
-		doc := secrets.Document{{Key: "API_TOKEN", Value: token}, {Key: "APP_ENV", Value: fileValue}, {Key: "OPTIONAL_VALUE"}}
+		doc := secrets.Document{
+			{Key: "API_TOKEN", Value: token},
+			{Key: "APP_ENV", Value: fileValue},
+			{Key: "WORKER_FILE", Value: workerFile},
+			{Key: "WORKER_TOKEN", Value: workerToken(token)},
+			{Key: "SHARED", Value: sharedValue},
+			{Key: "OPTIONAL_VALUE", Value: unusedValue},
+		}
 		_, err := (secrets.FileStore{}).Create(filepath.Join(dir, file), doc, name, key)
 		must(t, err)
 	}

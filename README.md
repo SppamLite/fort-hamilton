@@ -4,6 +4,8 @@ Your secrets. Your machine.
 
 Fort Hamilton (`fort`) is a terminal editor for application secrets on Linux. It encrypts the values you normally put in a `.env` file and saves them in `<name>.fort.json`. You can edit the file offline without Podman or a key service.
 
+Keep using a local `.env` file during development. Your application can read the same environment variables in production without a Fort library or decryption code.
+
 To start services on a server, transfer the encrypted file, not the private key. Run `fort up` beside `compose.yaml`, review the launch plan and unlock the file at the prompt. Each service gets only the secrets you select for it.
 
 The [version 1 encryption format](docs/encryption.md) needs independent security review before production use.
@@ -160,6 +162,8 @@ In the value field, Fort treats backslashes literally. For example, `\n` means t
 Fort encrypts values, not variable names, the key name or the public key. Unchanged entries remain recognizable across saves. Anyone with the public key can create a new valid file, and an older valid file can replace the current one. Before launch, make sure that both project files come from a trusted source and match the intended revision.
 
 Fort uses a random master key for each new document. Rotate it before 1 million value encryptions across all copies that share it. Never reach `2^32` encryptions with one key. Count individual value encryptions, including empty values, repeated edits, branches and restored backups, not saves or current rows. Fort cannot track all copies. If you do not know the history, rotate before editing and replace stale copies.
+
+A copy of the deployment directory alone does not reveal the encrypted values. During `fort up`, Fort unlocks the whole document in memory and sends only the selected values to Podman. Podman’s default secret store can retain those values in plaintext. Anyone who controls the deployment account or the host may be able to read deployed secrets without the private key.
 
 A compromised host, clipboard or terminal can expose keys and values. Go cannot guarantee that it erases all copies from memory. See the [encryption format](docs/encryption.md) for how Fort protects values, saves files and recovers after an interruption.
 

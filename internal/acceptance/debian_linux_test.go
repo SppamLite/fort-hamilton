@@ -10,7 +10,7 @@ import (
 )
 
 func debianCompose(network string) string {
-	app := strings.Replace(liveCompose, "    network_mode: none\n", "", 1)
+	app := strings.ReplaceAll(liveCompose, "    network_mode: none\n", "")
 	app = strings.Replace(app, "        seq 101", `        set -e
         mkdir -p /tmp/www
         (cat /run/secrets/app-token; printenv FORT_SMOKE_TOKEN) | sha256sum > /tmp/www/proof
@@ -19,7 +19,7 @@ func debianCompose(network string) string {
 	return strings.Replace(app, "\nsecrets:\n", `
   observer:
     image: `+liveImage+`
-    depends_on: [check]
+    depends_on: [worker]
     command: ["sleep", "86400"]
 networks:
   default:
@@ -67,14 +67,14 @@ func (p livePodman) checkBaseline(binary string) {
 	p.t.Log("BusyBox image ID:", p.run("images", "--no-trunc", "-q", liveImage))
 }
 
-func (p livePodman) checkApplication(app, expected string) {
+func (p livePodman) checkApplication(expected string) {
 	p.t.Helper()
 	observer := p.container("observer")
-	all := p.containers("")
-	if len(all) != 2 || app == observer || !slices.Contains(all, app) || !slices.Contains(all, observer) {
-		p.t.Fatalf("expected only check and observer, got %v", all)
+	if len(p.containers("")) != 3 {
+		p.t.Fatal("expected only check, worker and observer")
 	}
-	p.run("exec", observer, "sh", "-ec", `test ! -e /run/secrets/app-token && test -z "${FORT_SMOKE_TOKEN+x}"`)
+	p.run("exec", observer, "sh", "-ec", `test ! -e /run/secrets/app-token && test ! -e /run/secrets/shared && test -z "${FORT_SMOKE_TOKEN+x}"`)
+	p.checkLogs(observer)
 	proof := liveDigest(fileValue + expected + "\n")
 	for attempt := range 15 {
 		out := p.run("exec", observer, "sh", "-c", "wget -q -T 1 -O - http://check:8080/proof || :")
@@ -85,11 +85,6 @@ func (p livePodman) checkApplication(app, expected string) {
 			p.t.Fatal("observer did not receive proof of the expected application credentials")
 		}
 		time.Sleep(250 * time.Millisecond)
-	}
-	for _, id := range []string{observer, app} {
-		logs, err := liveCommand(p.path, p.env, 10*time.Second, true, "--remote=false", "logs", id)
-		must(p.t, err)
-		checkLivePlaintext(p.t, logs, "container logs")
 	}
 }
 
@@ -113,11 +108,11 @@ func (p livePodman) checkPartial(root, original string, old []string) []string {
 	if !exists(filepath.Join(root, "injected")) {
 		p.t.Fatal("observer failure was not exercised")
 	}
-	if p.container("check") == original || len(p.containers("observer")) != 0 || len(p.containers("")) != 1 {
-		p.t.Fatal("expected only the updated application after observer failure")
+	if p.container("check") == original || len(p.containers("worker")) != 1 || len(p.containers("observer")) != 0 || len(p.containers("")) != 2 {
+		p.t.Fatal("expected check and worker after observer failure")
 	}
 	retained := p.secrets()
-	if len(retained) != 4 || !slices.Contains(retained, old[0]) || !slices.Contains(retained, old[1]) {
+	if len(retained) != 2*len(old) || slices.ContainsFunc(old, func(id string) bool { return !slices.Contains(retained, id) }) {
 		p.t.Fatal("failed launch did not retain both generations")
 	}
 	return retained
