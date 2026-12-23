@@ -62,7 +62,7 @@ Before you publish:
 
 ## Live release acceptance
 
-Live Debian 13 `amd64` acceptance is still pending. Before production use, complete the [security review and recovery rehearsals](roadmap.md#review-native-encryption-before-production) and the tests below. Use a disposable non-root account and dummy credentials only. Do not run failure tests on production.
+Before production use, complete the [security review and recovery rehearsals](roadmap.md#review-native-encryption-before-production) and the tests below. Use a disposable non-root account and dummy credentials only. Do not run failure tests on production.
 
 Use the same approved Fort executable for both runtime pairs. Record the source revision, executable digest, runtime versions, image IDs, results and downtime. Do not record keys, values or terminal transcripts.
 
@@ -72,6 +72,23 @@ Use the same approved Fort executable for both runtime pairs. Record the source 
 4. Cancel a launch midway. Inspect the running generations and recover at the same resolved Compose path with the approved images, configuration, document and application data. Measure downtime before [removing unused resources](compose-secrets.md#manual-cleanup).
 5. Decide whether restart requires an operator. Test logout and a cold reboot before anyone logs in. Do not put a private key in a service unit or on a command line.
 6. Install the tagged Debian package in a clean guest. Test upgrade and rollback. Keep a known-good package and recovery instructions offline.
+
+### Candidate results: `v0.8.0-rc.1` (2026-12-22)
+
+The [candidate](https://github.com/SppamLite/fort-hamilton/releases/tag/v0.8.0-rc.1) at `5719b991aec82cabc5bef0edf7e2c903000cf510` passed both live Go tests. Both used the executable with SHA-256 `97aa125cc538bd49f2198c286d66ddebc72f570af564aeb05d030b4020565e2c`. These results apply to the candidate only. Repeat the checklist with the final tagged build before claiming acceptance for `v0.8.0`.
+
+| Test | Candidate evidence | Still needed |
+| --- | --- | --- |
+| 1. Debian 13 kit | The installed package passed on Debian 13.8 `amd64` with the stock runtime pair. | None for this candidate. |
+| 2. General launch | The workstation passed launch, rotation, restart and log tests with the second runtime pair. | None for this candidate. |
+| 3. Application access | The observer received neither secret. The API accepted only the active token after rotation and restart. | Give two services distinct credentials and leave one value unselected. Test access as different container users. Inspect arguments and logs for leaks. |
+| 4. Interrupted launch | The kit forced the observer creation to fail. Fort retained both generations and recovered on retry. | Cancel a launch after changes start. Record the active generations, recovery steps and downtime. |
+| 5. Host restart | The container restarted without another unlock. | Decide whether an operator must intervene. Test logout and a cold boot before login. |
+| 6. Debian package | A clean install of `0.8.0~rc.1` passed the API rehearsal over SSH and the Cockpit launch and log tests. | Test upgrade from `0.7.0` and rollback. Record how to restore service, not just the package. |
+
+For rollback, keep a tested runtime and package together. Fort `v0.7.0` refused Debian’s `podman-compose` 1.3.0. Reinstalling `0.7.0` alone does not restore the ability to run `fort up` with that provider.
+
+The [release roadmap](roadmap.md#prepare-releases) also calls for an Alpine launch, a review of packaged notices and a review of CI results. Test the [public installer](#test-the-cloudsmith-package) separately after stable publication.
 
 ## Verify the downloads
 
