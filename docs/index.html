@@ -34,7 +34,7 @@
     <section id="installation" class="row" aria-labelledby="install-title">
       <div class="rail">
         <h2 id="install-title">Installation</h2>
-
+        <p class="note"><a id="latest-release" href="https://github.com/SppamLite/fort-hamilton/releases/latest">Latest release</a></p>
       </div>
       <div>
 
@@ -96,6 +96,14 @@ sudo install -m644 "$HOME/fort-hamilton.sources" /etc/apt/sources.list.d/fort-ha
     <a href="https://github.com/SppamLite/fort-hamilton/issues">Report an issue</a>
   </footer>
   <script>
+    const release = document.getElementById('latest-release');
+    fetch('https://api.github.com/repos/SppamLite/fort-hamilton/releases/latest', { referrerPolicy: 'no-referrer' })
+      .then(response => response.ok ? response.json() : null)
+      .then(data => {
+        if (data?.tag_name) release.textContent = `Latest release: ${data.tag_name}`;
+      })
+      .catch(() => { /* Keep the link if GitHub is unavailable. */ });
+
     const copy = document.getElementById('copy-command');
     if (navigator.clipboard?.writeText) {
       copy.hidden = false;
