@@ -42,9 +42,9 @@
         <p>Both methods use the same signed <a href="https://cloudsmith.com">Cloudsmith</a> repository. APT offers updates during normal package upgrades.</p>
         <details id="automatic-install" open>
           <summary>Automatic installation</summary>
-          <p>Copy and paste this command into a terminal as your normal user. It runs a downloaded script to configure APT and install Fort. Then launch <code>fort</code>.</p>
+          <p>Run this command as your normal user in Bash, Fish or <code>sh</code>. It downloads a script that configures APT and installs the latest stable Fort package from Cloudsmith. Run <code>fort --version</code> to see the installed version.</p>
           <div class="command">
-            <pre><code id="install-command">(installer=$(curl -fsSL --proto '=https' https://sppamlite.github.io/fort-hamilton/install.sh) &amp;&amp; [ -n "$installer" ] &amp;&amp; sh -c "$installer")</code></pre>
+            <pre><code id="install-command">sh -c 'installer=$(curl -fsSL --proto "=https" https://sppamlite.github.io/fort-hamilton/install.sh) &amp;&amp; [ -n "$installer" ] &amp;&amp; exec sh -c "$installer"'</code></pre>
             <button type="button" id="copy-command" hidden aria-live="polite">Copy</button>
           </div>
           <p class="note"><a href="install.sh">Inspect the installer</a> · Requires <code>curl</code>, <code>sudo</code> and <code>ca-certificates</code>.</p>

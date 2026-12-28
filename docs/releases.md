@@ -166,7 +166,7 @@ Pages replaces the entire site. Always stage all five files together. Cloudsmith
 
 Before deployment:
 
-1. Review [index.html](index.html) in a browser. If the page features a new release, update the status, tag, asset links, filenames, verification commands and launch instructions in the page and README together. Use a screenshot from that build with dummy values hidden.
+1. Review [index.html](index.html) in a browser. The latest release link follows GitHub, and the installer uses the signed APT candidate. A new version alone needs no Pages deployment. If you change the one-line command, update the homepage, [README](../README.md#debian-13-via-apt) and [Debian guide](debian-install.md#automatic-installation) together. Test the command in Bash, Fish and `sh`. If you feature a specific release, keep the tag, download links and instructions consistent with the README. Use a screenshot from that build with dummy values hidden.
 2. Inspect [install.sh](install.sh) as executable code that users run directly from Pages.
 3. With [Babashka](../README.md#development) and rootless Podman, run `bb apt-check-installer`.
 4. To inspect the exact files locally, run `mkdir -p dist && bb stage-homepage --site dist/homepage` from the repository root. Set `--site` to a new directory under an existing parent. Staging refuses to overwrite an existing path.

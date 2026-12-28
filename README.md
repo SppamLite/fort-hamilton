@@ -30,10 +30,10 @@ If you use Debian’s `fort-validator`, use the [portable archive](#linux-releas
 
 Follow the [Debian installation guide](docs/debian-install.md#install-today). It covers automatic and manual installation from the same signed Cloudsmith repository. You only need Podman on the machine that will run containers.
 
-For automatic installation, [read the installer](docs/install.sh) first. With `curl`, `sudo` and `ca-certificates` installed, run this command as your normal user in an interactive terminal:
+The [installer](docs/install.sh) refreshes APT and installs the latest stable Fort package available from Cloudsmith. Read the script first. With `curl`, `sudo` and `ca-certificates` installed, run this command as your normal user in an interactive terminal. It works in Bash, Fish and `sh`:
 
 ```sh
-(installer=$(curl -fsSL --proto '=https' https://sppamlite.github.io/fort-hamilton/install.sh) && [ -n "$installer" ] && sh -c "$installer")
+sh -c 'installer=$(curl -fsSL --proto "=https" https://sppamlite.github.io/fort-hamilton/install.sh) && [ -n "$installer" ] && exec sh -c "$installer"'
 ```
 
 ### Linux release download

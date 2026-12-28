@@ -12,13 +12,15 @@ If you use Debian’s `fort-validator`, choose the [portable archive](../README.
 
 [Read the script](install.sh) before you run it. You must trust GitHub Pages to deliver the script. Its checksum protects the APT source file, not the script itself. To use a checksum from an independently trusted copy of this guide, [install manually](#manual-installation).
 
-With `curl` installed, run this command as your normal user in an interactive terminal. Do not pipe it into `sudo sh`.
+With `curl` installed, run this command as your normal user in an interactive terminal. It works in Bash, Fish and `sh`. Do not pipe it into `sudo sh`.
 
 ```sh
-(installer=$(curl -fsSL --proto '=https' https://sppamlite.github.io/fort-hamilton/install.sh) && [ -n "$installer" ] && sh -c "$installer")
+sh -c 'installer=$(curl -fsSL --proto "=https" https://sppamlite.github.io/fort-hamilton/install.sh) && [ -n "$installer" ] && exec sh -c "$installer"'
 ```
 
 The command runs the script only after a successful, nonempty download. The installer reuses either unchanged `.sources` file. It uses `sudo` only to add a missing source, refresh APT and install the exact [candidate from Cloudsmith](#2-refresh-apt-and-check-the-candidate) without removing packages. It then compares the installed version with the candidate and makes sure that `fort` resolves to `/usr/bin/fort`.
+
+The installer follows the signed APT index, not the latest GitHub tag. A new release becomes available through APT after Cloudsmith publishes the package and updates the index. Run `apt policy fort-hamilton` to see the installed version and the candidate.
 
 If APT fails, the new source stays in place. Fix the reported error before you retry. Review edited or duplicate entries before you proceed. For a separate manual entry, continue at [step 2](#2-refresh-apt-and-check-the-candidate).
 
