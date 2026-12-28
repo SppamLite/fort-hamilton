@@ -49,6 +49,26 @@ func TestParseDotenvAssignments(t *testing.T) {
 	}
 }
 
+func TestParseDotenvLiteralDollars(t *testing.T) {
+	t.Setenv("NAME", "must-not-expand")
+	for _, value := range []string{
+		"$scrypt$ln=17,r=8,p=1$",
+		"$2b$12$abc123",
+		"prefix$NAME$_$2$*$@$#$?$-$$$!",
+	} {
+		for _, quote := range []string{"", `"`, "'"} {
+			input := "DASHBOARD_PASSWORD_HASH=" + quote + value + quote
+			got, err := ParseDotenv(strings.NewReader(input))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(got) != 1 || got[0] != (Entry{Key: "DASHBOARD_PASSWORD_HASH", Value: value}) {
+				t.Fatal("dotenv import changed a literal dollar value")
+			}
+		}
+	}
+}
+
 func TestParseDotenvEmpty(t *testing.T) {
 	for _, input := range []string{"", " \t\r\n # comment\n# no final newline", "\t"} {
 		got, err := ParseDotenv(strings.NewReader(input))
@@ -80,7 +100,7 @@ func TestParseDotenvSyntaxErrors(t *testing.T) {
 		{"unquoted backtick", "SECRET_KEY=`secret-command`", "command substitution", 1},
 		{"double-quoted backtick", "SECRET_KEY=\"`secret-command`\"", "command substitution", 1},
 		{"unsupported escape", `SECRET_KEY="secret\q"`, "unsupported double-quoted escape", 1},
-		{"escaped backslash before dollar", `SECRET_KEY="\\$NAME"`, "dollar expansion", 1},
+		{"escaped backslash before dollar", `SECRET_KEY="\\${NAME}"`, "dollar expansion", 1},
 		{"quoted continuation", "SECRET_KEY=\"secret\\\r\nnext\"", "continuations are not supported", 1},
 		{"unterminated escape", `SECRET_KEY="secret\`, "incomplete double-quoted escape", 1},
 		{"unterminated quote", "# comment\r\nSECRET_KEY='secret\ncontinues", "unterminated quoted value", 2},
@@ -104,7 +124,7 @@ func TestParseDotenvSyntaxErrors(t *testing.T) {
 	for _, escape := range "abfnrtv" {
 		checkDotenvError(t, strings.NewReader(`SECRET_KEY="secret\`+string(escape)+`"`), 1, "unsupported double-quoted escape")
 	}
-	for _, expression := range []string{"$NAME", "$_", "${NAME}", "$(cmd)", "$((1+1))", "$[1+1]", "$2", "$*", "$@", "$#", "$?", "$-", "$$", "$!"} {
+	for _, expression := range []string{"${NAME}", "$(cmd)", "$((1+1))", "$[1+1]"} {
 		for _, quote := range []string{"", `"`} {
 			checkDotenvError(t, strings.NewReader("SECRET_KEY="+quote+expression+quote), 1, "dollar expansion")
 		}

@@ -34,9 +34,9 @@ const (
 // literal; double quotes allow escaping backslash, double quote, dollar, and
 // backtick with a backslash.
 //
-// In unquoted and double-quoted values, bare backticks and dollars followed by
-// an ASCII letter, digit, underscore, or one of {([*@#?-$! are rejected.
-// Other dollars are literal. Unquoted values also reject quotes, backslashes,
+// Unquoted and double-quoted values reject bare backticks and the shell
+// expression prefixes ${, $( and $[. Other dollar signs are literal.
+// Unquoted values also reject quotes, backslashes,
 // the operators ;&|<>() and a tilde at the start or just after a colon. No
 // globbing or other expansions are performed. Use quotes to disambiguate
 // literal data. The input is limited to 8 MiB, in addition to Document limits.
@@ -223,12 +223,7 @@ func dotenvValueEnd(text []byte) bool {
 func isDotenvSpace(c byte) bool { return c == ' ' || c == '\t' }
 
 func dotenvExpansion(afterDollar []byte) bool {
-	if len(afterDollar) == 0 {
-		return false
-	}
-	c := afterDollar[0]
-	return 'A' <= c && c <= 'Z' || 'a' <= c && c <= 'z' || '0' <= c && c <= '9' ||
-		strings.IndexByte("_{([*@#?-$!", c) >= 0
+	return len(afterDollar) > 0 && strings.IndexByte("{([", afterDollar[0]) >= 0
 }
 
 func dotenvError(line int, reason string) error {

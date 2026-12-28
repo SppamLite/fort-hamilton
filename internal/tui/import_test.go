@@ -34,8 +34,8 @@ func importFixture(t *testing.T, files map[string]string) *model {
 }
 
 func TestDotenvImportSavesSelectedFileDirectly(t *testing.T) {
-	const value = "dummy-do-not-show!"
-	const source = "Z_TOKEN='" + value + "'\nEMPTY=\nA_CERT=\"first second\"\n"
+	const value = "$scrypt$ln=17,r=8,p=1$dummy$do-not-show!"
+	const source = "Z_TOKEN=" + value + "\nEMPTY=\nA_CERT=\"first second\"\n"
 	m := importFixture(t, map[string]string{
 		".env":         "not a valid assignment\n",
 		".env.staging": source,

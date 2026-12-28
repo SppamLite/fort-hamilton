@@ -108,7 +108,8 @@ Fort accepts UTF-8 files up to 8 MiB. The [same value limits](#editor-controls) 
 
 - Write `KEY=value` or `export KEY=value`. Comments and empty values are valid.
 - Quote values that contain spaces. Write each value on one line. In double quotes, use `\\` for a backslash and `\"` for a double quote. Fort rejects escapes such as `\n` and `\t`.
-- Use single quotes for literal text such as `$NAME` or `${NAME}`. Fort does not expand references, read values from the process environment or run shell commands.
+- You can import `DASHBOARD_PASSWORD_HASH=$scrypt$ln=17,r=8,p=1$` without quotes. Fort keeps `$NAME` as written. It does not read values from the process environment or run shell commands.
+- If a value contains `${`, `$(` or `$[`, use single quotes, for example `TEMPLATE='${NAME}'`.
 
 ## The TUI
 
